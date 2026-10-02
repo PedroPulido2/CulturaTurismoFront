@@ -2,9 +2,9 @@
 
 import React, { useState } from "react";
 import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { AlertCircle, ArrowRight, Calendar, CheckSquare, Hash, Lock, Mail, Phone, Sun, User, } from "lucide-react";
+import { AlertCircle, ArrowRight, Calendar, CheckSquare, Hash, Lock, Mail, Phone, Sun, User } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { canAccessAdmin, clearSession, login, registerProfile } from "@/lib/auth";
+import { canAccessAdmin, clearSession, login, registerUsuario } from "@/lib/auth";
 import { ROUTES } from "@/lib/routes";
 
 export default function Autenticacion() {
@@ -17,7 +17,7 @@ export default function Autenticacion() {
   const [successMsg, setSuccessMsg] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const [idPerfil, setIdPerfil] = useState("");
+  const [idUsuario, setIdUsuario] = useState("");
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
   const [fechaNacimiento, setFechaNacimiento] = useState("");
@@ -50,25 +50,25 @@ export default function Autenticacion() {
     }
 
     if (Number.isNaN(birthDate.getTime()) || age < 18) {
-      throw new Error("Debes ser mayor de 18 anos para registrarte.");
+      throw new Error("Debes ser mayor de 18 años para registrarte.");
     }
 
     if (!/^\d{7,15}$/.test(telefono)) {
-      throw new Error("El telefono debe contener solo numeros y tener minimo 7 digitos.");
+      throw new Error("El teléfono debe contener solo números y tener mínimo 7 dígitos.");
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(correo)) {
-      throw new Error("Ingresa un correo electronico valido.");
+      throw new Error("Ingresa un correo electrónico válido.");
     }
 
     if (!/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,}$/.test(password)) {
       throw new Error(
-        "La contrasena debe tener minimo 8 caracteres, una mayuscula, una minuscula y un numero.",
+        "La contraseña debe tener mínimo 8 caracteres, una mayúscula, una minúscula y un número."
       );
     }
 
     if (password !== confirmPassword) {
-      throw new Error("Las contrasenas no coinciden.");
+      throw new Error("Las contraseñas no coinciden.");
     }
   };
 
@@ -81,37 +81,39 @@ export default function Autenticacion() {
     try {
       if (isLogin) {
         const session = await login({ correo, password });
+        const userProfile = session.profile;
 
-        if (!canAccessAdmin(session.profile)) {
+        if (!canAccessAdmin(userProfile)) {
           clearSession();
-          throw new Error("Solo administradores y super administradores pueden iniciar sesion.");
+          throw new Error("Solo administradores y super administradores pueden iniciar sesión.");
         }
 
-        setSuccessMsg("Inicio de sesion exitoso.");
+        setSuccessMsg("Inicio de sesión exitoso.");
         router.push(ROUTES.admin);
         return;
       }
 
       validateRegister();
 
-      await registerProfile({
-        id_perfil: idPerfil,
+      // Ajustado para enviar num_documento como entero y teléfono como entero según el backend
+      await registerUsuario({
+        tipo_identificacion: tipoIdentificacion,
+        num_documento: parseInt(idUsuario, 10),
         nombre,
         apellido,
         correo,
         fecha_nacimiento: fechaNacimiento,
         genero,
-        telefono,
-        tipo_identificacion: tipoIdentificacion,
+        telefono: parseInt(telefono, 10),
         password,
       });
 
-      setSuccessMsg("Usuario registrado exitosamente. Ahora puedes iniciar sesion.");
+      setSuccessMsg("Usuario registrado exitosamente. Ahora puedes iniciar sesión.");
       setIsLogin(true);
       setPassword("");
       setConfirmPassword("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ocurrio un error inesperado.");
+      setError(err instanceof Error ? err.message : "Ocurrió un error inesperado.");
     } finally {
       setIsLoading(false);
     }
@@ -142,13 +144,13 @@ export default function Autenticacion() {
             {isLogin ? "Bienvenido de vuelta" : "Crea tu cuenta"}
           </h2>
           <p className="mt-2 text-sm text-gray-600">
-            {isLogin ? "Acceso exclusivo para administradores" : "Ya tienes cuenta? "}
+            {isLogin ? "Acceso exclusivo para administradores" : "¿Ya tienes cuenta? "}
             <button
               onClick={toggleAuthMode}
               type="button"
               className={`${isLogin ? "hidden" : "inline"} font-medium text-[#00A859] hover:text-[#008f4c] transition-colors focus:outline-none focus:underline`}
             >
-              Inicia sesion
+              Inicia sesión
             </button>
           </p>
         </div>
@@ -180,18 +182,19 @@ export default function Autenticacion() {
             <div className={!isLogin ? "grid grid-cols-1 md:grid-cols-2 gap-4" : "space-y-4"}>
               {!isLogin && (
                 <>
-                  <Field label="Tipo Identificacion">
-                    <select required value={tipoIdentificacion} onChange={(e) => setTipoIdentificacion(e.target.value)} className="block w-full px-3 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-[#00A859] focus:border-[#00A859] sm:text-sm">
+                  <Field label="Tipo Identificación">
+                    <select required value={tipoIdentificacion} onChange={(e) => setTipoIdentificacion(e.target.value)} 
+                    className="block w-full px-3 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-[#00A859] focus:border-[#00A859] sm:text-sm">
                       <option value="">Seleccione...</option>
-                      <option value="CC">Cedula de Ciudadania</option>
-                      <option value="CE">Cedula de Extranjeria</option>
+                      <option value="CC">Cédula de Ciudadanía</option>
+                      <option value="CE">Cédula de Extranjería</option>
                       <option value="PA">Pasaporte</option>
                     </select>
                   </Field>
 
-                  <Field label="Numero de Documento">
+                  <Field label="Número de Documento">
                     <InputWithIcon icon={<Hash className="h-5 w-5" />}>
-                      <input type="number" required value={idPerfil} onChange={(e) => setIdPerfil(e.target.value)} className={inputClassName} placeholder="1002558634" />
+                      <input type="text" required value={idUsuario} onChange={(e) => setIdUsuario(e.target.value)} className={inputClassName} placeholder="1002558634" />
                     </InputWithIcon>
                   </Field>
 
@@ -213,39 +216,46 @@ export default function Autenticacion() {
                     </InputWithIcon>
                   </Field>
 
-                  <Field label="Genero">
-                    <select required value={genero} onChange={(e) => setGenero(e.target.value)} className="block w-full px-3 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-[#00A859] focus:border-[#00A859] sm:text-sm">
+                  <Field label="Género">
+                    <select required value={genero} onChange={(e) => setGenero(e.target.value)} 
+                    className="block w-full px-3 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-[#00A859] focus:border-[#00A859] sm:text-sm">
                       <option value="">Seleccione...</option>
-                      <option value="M">Masculino</option>
-                      <option value="F">Femenino</option>
-                      <option value="O">Otro</option>
+                      <option value="Masculino">Masculino</option>
+                      <option value="Femenino">Femenino</option>
+                      <option value="Otro">Otro</option>
                     </select>
                   </Field>
 
-                  <Field label="Telefono">
+                  <Field label="Teléfono">
                     <InputWithIcon icon={<Phone className="h-5 w-5" />}>
-                      <input type="tel" required value={telefono} onChange={(e) => setTelefono(e.target.value.replace(/\D/g, "").slice(0, 15))} className={inputClassName} placeholder="3162765898" />
+                      <input type="tel" required value={telefono} onChange={(e) => setTelefono(e.target.value.replace(/\D/g, "").slice(0, 15))} 
+                          className={inputClassName} placeholder="3162765898" />
                     </InputWithIcon>
                   </Field>
                 </>
               )}
 
-              <Field label="Correo electronico">
+              <Field label="Correo electrónico">
                 <InputWithIcon icon={<Mail className="h-5 w-5" />}>
                   <input type="email" required value={correo} onChange={(e) => setCorreo(e.target.value)} className={inputClassName} placeholder="usuario@correo.com" />
                 </InputWithIcon>
               </Field>
 
-              <Field label="Contrasena">
+              <Field label="Contraseña">
                 <InputWithIcon icon={<Lock className="h-5 w-5" />}>
                   <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className={inputClassName} placeholder="********" />
                 </InputWithIcon>
               </Field>
-
+              {isLogin && (
+                  <button type="button" onClick={() => router.push(ROUTES.peticionCambioContrasena)} className="text-sm text-[#00A859] hover:text-[#008f4c] transition-colors focus:outline-none focus:underline">
+                    ¿Olvidaste tu contraseña?
+                  </button>
+              )}
               {!isLogin && (
-                <Field label="Confirmar contrasena">
+                <Field label="Confirmar contraseña">
                   <InputWithIcon icon={<Lock className="h-5 w-5" />}>
-                    <input type="password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className={`${inputClassName} ${confirmPassword && password !== confirmPassword ? "border-red-400 ring-1 ring-red-400" : ""}`} placeholder="********" />
+                    <input type="password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} 
+                        className={`${inputClassName} ${confirmPassword && password !== confirmPassword ? "border-red-400 ring-1 ring-red-400" : ""}`} placeholder="********" />
                   </InputWithIcon>
                 </Field>
               )}
@@ -258,7 +268,7 @@ export default function Autenticacion() {
               disabled={isLoading}
               className={`w-full flex justify-center items-center py-3 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white transition-all ${isLoading ? "bg-gray-400 cursor-not-allowed" : "bg-[#00A859] hover:bg-[#008f4c]"}`}
             >
-              {isLoading ? "Procesando..." : isLogin ? "Iniciar sesion" : "Crear cuenta"}
+              {isLoading ? "Procesando..." : isLogin ? "Iniciar sesión" : "Crear cuenta"}
               {!isLoading && <ArrowRight className="ml-2 h-4 w-4" />}
             </motion.button>
           </motion.form>

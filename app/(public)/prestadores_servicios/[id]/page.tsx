@@ -24,7 +24,7 @@ export default function PrestadorDetailPage() {
     const params = useParams()
     const searchParams = useSearchParams()
     const [shareOpen, setShareOpen] = useState(false)
-    const id = params?.id ? Number(params.id) : null
+    const id = params?.id ? String(params.id) : null
     const typeParam = searchParams?.get("type")?.toLowerCase()
 
     // --- ESTADOS PARA DATOS REALES ---
@@ -43,7 +43,6 @@ export default function PrestadorDetailPage() {
                 let data = null
                 let finalCategory = ""
 
-                // Mapeo entre cómo se llama en Laravel y cómo se procesa en tu Front
                 const endpoints = [
                     { key: "hotel", route: "hotel", frontendCat: "hotel" },
                     { key: "restaurante", route: "restaurant", frontendCat: "restaurante" },
@@ -58,7 +57,7 @@ export default function PrestadorDetailPage() {
                             const res = await fetch(apiUrl(`${target.route}/${id}`))
                             if (res.ok) {
                                 const result = await res.json()
-                                if (result.success || result.id || result.id_prestador) {
+                                if (result.success || result.id || result.id_hotel || result.id_restaurante || result.id_agencia) {
                                     data = result.data || result
                                     finalCategory = target.frontendCat
                                 }
@@ -69,54 +68,66 @@ export default function PrestadorDetailPage() {
                     }
                 }
 
-                // PASO 2: Si no se encontró mediante el parámetro, escaneamos secuencialmente los 3 endpoints (Auto-detect)
+                // PASO 2: Si no se encontró mediante el parámetro, escaneamos secuencialmente los endpoints
                 if (!data) {
                     for (const endpoint of endpoints) {
                         try {
                             const res = await fetch(apiUrl(`${endpoint.route}/${id}`))
                             if (res.ok) {
                                 const result = await res.json()
-                                // Si el backend responde exitosamente o devuelve el objeto con id
-                                if (result.success || result.id || result.id_prestador) {
+                                if (result.success || result.id || result.id_hotel || result.id_restaurante || result.id_agencia) {
                                     data = result.data || result
                                     finalCategory = endpoint.frontendCat
-                                    break // Frenamos el bucle porque ya encontramos el correcto
+                                    break
                                 }
                             }
                         } catch (e) {
-                            // Ignorar error 404 y continuar buscando en la siguiente tabla
+                            // Ignorar error y continuar
                         }
                     }
                 }
 
-                // Si después de buscar en todo lado no hay respuesta, lanzamos un error global
-                if (!data) throw new Error("Prestador no encontrado en ninguna categoría")
+                if (!data) {
+                    setPrestador(null)
+                    return
+                }
 
+                // Formatear las fotos desde la relación centralizada
                 const fotosFormateadas = (data.fotos || []).map((foto: any, index: number) => ({
                     id: foto.id_foto || index,
-                    url: gdriveUrl(foto.url_foto || foto.url || ""),
+                    url: gdriveUrl(foto.url_foto || ""),
                     alt: `Fotografía de ${data.nombre}`,
+                    is_portada: foto.is_portada,
                 }))
 
                 if (fotosFormateadas.length === 0) {
                     fotosFormateadas.push({
                         id: 1,
                         url: "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1200",
-                        alt: "Imagen por defecto"
+                        alt: "Imagen por defecto",
+                        is_portada: true
                     })
                 }
 
-                // Normalización de la dirección
+                // Extraer redes sociales
+                const listaRedes = data.redes_sociales || data.redesSociales || [];
+                const redInstagram = listaRedes.find((r: any) => r.nombre?.toLowerCase().includes("instagram"));
+                const redFacebook = listaRedes.find((r: any) => r.nombre?.toLowerCase().includes("facebook"));
+                const redWeb = listaRedes.find((r: any) => r.nombre?.toLowerCase().includes("web") || r.nombre?.toLowerCase().includes("sitio"));
+
                 const direccionFinal = typeof data.direccion === 'object' && data.direccion
                     ? data.direccion.direccion
                     : (data.direccion || "Sogamoso, Boyacá")
 
-                // Guardamos en el estado unificado
+                // Guardamos en el estado unificado sin duplicar llamadas
                 setPrestador({
                     ...data,
                     categoria: finalCategory,
                     fotos: fotosFormateadas,
-                    direccion: direccionFinal
+                    direccion: direccionFinal,
+                    instagram: redInstagram?.pivot?.url || data.instagram,
+                    facebook: redFacebook?.pivot?.url || data.facebook,
+                    website: redWeb?.pivot?.url || data.website,
                 })
 
             } catch (error) {

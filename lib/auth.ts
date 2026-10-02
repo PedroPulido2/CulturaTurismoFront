@@ -6,15 +6,42 @@ export const AUTH_TOKEN_KEY = "sogamoso_auth_token";
 export const AUTH_USER_KEY = "sogamoso_auth_user";
 export const AUTH_RESPONSE_KEY = "sogamoso_auth_response";
 
+export type AuthModule = {
+  id_modulo?: number | string;
+  nombre?: string;
+  pivot?: {
+    usuario_id_usuario?: number | string;
+    modulo_id_modulo?: number | string;
+    asignado_por?: number | string;
+    fecha_asignacion?: string;
+  };
+  [key: string]: unknown;
+};
+
+export type AuthRole = {
+  id_rol?: number | string;
+  nombre?: string;
+  pivot?: {
+    usuario_id_usuario?: number | string;
+    rol_id_rol?: number | string;
+  };
+  [key: string]: unknown;
+};
+
 export type AuthProfile = {
-  id_perfil?: string | number;
-  id?: string | number;
+  id_usuario?: string | number;
+  tipo_identificacion?: string;
+  num_documento?: number | string;
   nombre?: string;
   apellido?: string;
   correo?: string;
-  role?: string | number;
-  rol?: string | number;
-  estado?: string;
+  fecha_nacimiento?: string;
+  genero?: string;
+  telefono?: number | string;
+  fecha_creacion?: string;
+  url_foto?: string | null;
+  roles?: AuthRole[];
+  modulos?: AuthModule[];
   [key: string]: unknown;
 };
 
@@ -24,15 +51,16 @@ export type LoginPayload = {
 };
 
 export type RegisterPayload = {
-  id_perfil: string;
+  tipo_identificacion: string;
+  num_documento: number | string;
   nombre: string;
   apellido: string;
   correo: string;
   fecha_nacimiento: string;
   genero: string;
-  telefono: string;
-  tipo_identificacion: string;
+  telefono: number | string;
   password: string;
+  url_foto?: File | null;
 };
 
 function apiUrl(path: string) {
@@ -81,6 +109,7 @@ function extractToken(data: unknown) {
   return typeof token === "string" ? token : null;
 }
 
+// Extractor adaptado a la estructura de Usuario con roles y modulos en arreglo
 function extractProfile(data: unknown): AuthProfile | null {
   if (!data || typeof data !== "object") {
     return null;
@@ -91,23 +120,46 @@ function extractProfile(data: unknown): AuthProfile | null {
     record.data && typeof record.data === "object"
       ? (record.data as Record<string, unknown>)
       : null;
+
   const candidates = [
     record.user,
     record.usuario,
     record.profile,
-    record.perfil,
     dataRecord?.user,
     dataRecord?.usuario,
     dataRecord?.profile,
-    dataRecord?.perfil,
     dataRecord,
+    record,
   ];
 
-  const profile = candidates.find(
-    (value) => value && typeof value === "object" && !Array.isArray(value),
-  );
+  for (const candidate of candidates) {
+    if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+      const rec = candidate as Record<string, unknown>;
+      
+      const hasUserFields =
+        rec.correo ||
+        rec.email ||
+        rec.id_usuario ||
+        rec.num_documento ||
+        rec.nombre ||
+        rec.roles;
 
-  return profile ? (profile as AuthProfile) : null;
+      const isGenericWrapper =
+        rec.success !== undefined &&
+        rec.token !== undefined &&
+        !rec.correo &&
+        !rec.email &&
+        !rec.id_usuario &&
+        !rec.nombre &&
+        !rec.roles;
+
+      if (hasUserFields && !isGenericWrapper) {
+        return rec as AuthProfile;
+      }
+    }
+  }
+
+  return null;
 }
 
 export async function login(payload: LoginPayload) {
@@ -123,19 +175,26 @@ export async function login(payload: LoginPayload) {
   const data = await readJsonResponse(response);
 
   if (!response.ok) {
-    throw new Error(getResponseMessage(data, "No se pudo iniciar sesion."));
+    throw new Error(getResponseMessage(data, "No se pudo iniciar sesión."));
   }
 
   const token = extractToken(data);
   let profile = extractProfile(data);
 
-  // Always fetch the full profile to ensure perm_* fields are included,
-  // since some login responses omit permission fields.
-  const fullProfile = await getProfileByEmail(payload.correo).catch(() => null);
-  if (fullProfile) {
-    profile = { ...profile, ...fullProfile };
-  } else if (!profile) {
-    profile = null;
+  // Si el login no trajo el perfil completo, lo buscamos mediante la ruta del back /profiles/e/{email}
+  if (token && (!profile || !profile.roles)) {
+    try {
+      const fullProfile = await getProfileByEmail(payload.correo, token);
+      if (fullProfile) {
+        profile = { ...profile, ...fullProfile };
+      }
+    } catch {
+      // Si falla la búsqueda adicional, mantenemos lo extraído previamente
+    }
+  }
+
+  if (!profile) {
+    profile = { correo: payload.correo };
   }
 
   saveSession(token, profile, data);
@@ -143,19 +202,30 @@ export async function login(payload: LoginPayload) {
   return { token, profile, data };
 }
 
-export async function registerProfile(payload: RegisterPayload) {
-  const formData = new FormData();
+export async function registerUsuario(payload: RegisterPayload) {
+  // Soporta envío con FormData en caso de que incluya imagen (url_foto) o JSON plano
+  let fetchBody: BodyInit;
+  let headers: Record<string, string> = {
+    Accept: "application/json",
+  };
 
-  Object.entries(payload).forEach(([key, value]) => {
-    formData.append(key, value);
-  });
+  if (payload.url_foto instanceof File) {
+    const formData = new FormData();
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        formData.append(key, value as any);
+      }
+    });
+    fetchBody = formData;
+  } else {
+    headers["Content-Type"] = "application/json";
+    fetchBody = JSON.stringify(payload);
+  }
 
   const response = await fetch(apiUrl("/profiles/registro"), {
     method: "POST",
-    headers: {
-      Accept: "application/json",
-    },
-    body: formData,
+    headers,
+    body: fetchBody,
   });
 
   const data = await readJsonResponse(response);
@@ -167,17 +237,21 @@ export async function registerProfile(payload: RegisterPayload) {
   return data;
 }
 
-export async function getProfileByEmail(correo: string) {
-  const response = await fetch(apiUrl(`/profiles/e/${encodeURIComponent(correo)}`), {
-    headers: {
-      Accept: "application/json",
-    },
-  });
+export async function getProfileByEmail(correo: string, token?: string | null) {
+  const authToken = token || getStoredToken();
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
 
+  if (authToken) {
+    headers["Authorization"] = `Bearer ${authToken}`;
+  }
+
+  const response = await fetch(apiUrl(`/profiles/e/${encodeURIComponent(correo)}`), { headers });
   const data = await readJsonResponse(response);
 
   if (!response.ok) {
-    throw new Error(getResponseMessage(data, "No se pudo cargar el perfil."));
+    throw new Error(getResponseMessage(data, "No se pudo cargar el perfil del usuario."));
   }
 
   return extractProfile(data) || (data as AuthProfile);
@@ -237,69 +311,98 @@ export function getProfileName(profile: AuthProfile | null) {
   return fullName || String(profile.correo || "Administrador");
 }
 
-export function getProfileRole(profile: AuthProfile | null) {
-  const role = getRoleValue(profile);
+// Extracción de roles desde el arreglo relacional devuelto por Eloquent (`roles: [{ id_rol: 2, nombre: "Administrador", ... }]`)
+function getPrimaryRoleId(profile: AuthProfile | null): number | string | undefined {
+  if (!profile) return undefined;
 
-  if (role === 1 || role === "1" || role === "superadmin") {
+  if (Array.isArray(profile.roles) && profile.roles.length > 0) {
+    const firstRole = profile.roles[0];
+    if (typeof firstRole === "object" && firstRole !== null) {
+      return firstRole.id_rol ?? (firstRole as any).id;
+    }
+    return firstRole as any;
+  }
+
+  return (profile as any).id_rol ?? (profile as any).role ?? (profile as any).rol;
+}
+
+export function getProfileRole(profile: AuthProfile | null) {
+  if (!profile) return "Visitante";
+
+  // Comprobar nombre de roles en el arreglo
+  if (Array.isArray(profile.roles)) {
+    for (const r of profile.roles) {
+      if (typeof r === "object" && r !== null && typeof r.nombre === "string") {
+        const nameLower = r.nombre.toLowerCase();
+        if (nameLower.includes("super")) return "Superadministrador";
+        if (nameLower.includes("admin")) return "Administrador";
+      }
+    }
+  }
+
+  const roleId = getPrimaryRoleId(profile);
+
+  if (roleId === 1 || roleId === "1" || String(roleId).toLowerCase().includes("super")) {
     return "Superadministrador";
   }
 
-  if (role === 0 || role === "0" || role === 2 || role === "2" || role === "admin") {
+  if (roleId === 2 || roleId === "2" || String(roleId).toLowerCase().includes("admin")) {
     return "Administrador";
   }
 
-  return "Usuario";
-}
-
-function getRoleValue(profile: AuthProfile | null) {
-  return profile?.role ?? profile?.rol;
+  return "Visitante";
 }
 
 export function isSuperAdmin(profile: AuthProfile | null) {
-  const role = getRoleValue(profile);
-  return role === 1 || role === "1" || role === "superadmin";
+  if (!profile) return false;
+
+  if (Array.isArray(profile.roles)) {
+    for (const r of profile.roles) {
+      if (typeof r === "object" && r !== null && typeof r.nombre === "string") {
+        if (r.nombre.toLowerCase().includes("super")) return true;
+      }
+    }
+  }
+
+  const roleId = getPrimaryRoleId(profile);
+  return roleId === 1 || roleId === "1" || String(roleId).toLowerCase().includes("super");
 }
 
 export function isAdmin(profile: AuthProfile | null) {
-  const role = getRoleValue(profile);
+  if (!profile) return false;
 
-  return (
-    role === 0 ||
-    role === "0" ||
-    role === 2 ||
-    role === "2" ||
-    role === "admin"
-  );
-}
+  if (isSuperAdmin(profile)) return true;
 
-function isPermissionEnabled(value: unknown) {
-  return value === true || value === "true" || value === 1 || value === "1";
-}
-
-export function hasFullAdminPermissions(profile: AuthProfile | null) {
-  if (!profile) {
-    return false;
+  if (Array.isArray(profile.roles)) {
+    for (const r of profile.roles) {
+      if (typeof r === "object" && r !== null && typeof r.nombre === "string") {
+        const nameLower = r.nombre.toLowerCase();
+        if (nameLower.includes("administrador") || nameLower.includes("admin")) return true;
+      }
+    }
   }
 
-  if (isSuperAdmin(profile)) {
-    return true;
-  }
+  const roleId = getPrimaryRoleId(profile);
+  return roleId === 2 || roleId === "2" || String(roleId).toLowerCase().includes("admin");
+}
 
-  const hasDashboardPermission = Object.prototype.hasOwnProperty.call(profile, "perm_dashboard");
-  const hasStatsPermission = Object.prototype.hasOwnProperty.call(profile, "perm_estadisticas");
-  const dashboardEnabled = isPermissionEnabled(profile.perm_dashboard) || isPermissionEnabled(profile.perm_estadisticas);
+// Verificación de módulos asignados mediante la tabla pivote Usuario_Modulo
+export function hasModulePermission(profile: AuthProfile | null, moduleName: string) {
+  if (!profile) return false;
+  if (isSuperAdmin(profile) || isAdmin(profile)) return true;
 
-  return (
-    isPermissionEnabled(profile.perm_atractivos) &&
-    isPermissionEnabled(profile.perm_prestadores_servicios) &&
-    isPermissionEnabled(profile.perm_servicios_culturales) &&
-    isPermissionEnabled(profile.perm_agenda_eventos) &&
-    (!(hasDashboardPermission || hasStatsPermission) || dashboardEnabled)
-  );
+  if (!Array.isArray(profile.modulos)) return false;
+
+  const target = moduleName.toLowerCase();
+  return profile.modulos.some((mod) => {
+    if (!mod || typeof mod !== "object") return false;
+    const name = String(mod.nombre || "").toLowerCase();
+    return name.includes(target);
+  });
 }
 
 export function canManageUsers(profile: AuthProfile | null) {
-  return hasFullAdminPermissions(profile);
+  return isSuperAdmin(profile) || isAdmin(profile);
 }
 
 export function canAccessAdmin(profile: AuthProfile | null) {
@@ -307,7 +410,7 @@ export function canAccessAdmin(profile: AuthProfile | null) {
     return true;
   }
 
-  return getAllowedAdminSections(profile).length > 0;
+  return Array.isArray(profile?.modulos) && profile.modulos.length > 0;
 }
 
 export function getAllowedAdminSections(profile: AuthProfile | null) {
@@ -321,23 +424,17 @@ export function getAllowedAdminSections(profile: AuthProfile | null) {
 
   const sections: string[] = [];
 
-  if (isPermissionEnabled(profile.perm_atractivos)) {
-    sections.push("attractions");
+  if (Array.isArray(profile.modulos)) {
+    profile.modulos.forEach((mod) => {
+      const nombreMod = String(mod.nombre || "").toLowerCase();
+      if (nombreMod.includes("atractivo") && !sections.includes("attractions")) sections.push("attractions");
+      if ((nombreMod.includes("hotel") || nombreMod.includes("restaurante") || nombreMod.includes("agencia") || nombreMod.includes("guia") || nombreMod.includes("prestador")) && !sections.includes("providers")) sections.push("providers");
+      if (nombreMod.includes("cultural") && !sections.includes("cultural-services")) sections.push("cultural-services");
+      if (nombreMod.includes("evento") && !sections.includes("events")) sections.push("events");
+    });
   }
 
-  if (isPermissionEnabled(profile.perm_prestadores_servicios)) {
-    sections.push("providers");
-  }
-
-  if (isPermissionEnabled(profile.perm_servicios_culturales)) {
-    sections.push("cultural-services");
-  }
-
-  if (isPermissionEnabled(profile.perm_agenda_eventos)) {
-    sections.push("events");
-  }
-
-  if (isPermissionEnabled(profile.perm_dashboard) || isPermissionEnabled(profile.perm_estadisticas)) {
+  if (sections.length > 0 && !sections.includes("dashboard")) {
     sections.unshift("dashboard");
   }
 
@@ -349,5 +446,6 @@ export function getInitialAdminSection(profile: AuthProfile | null) {
     return "roles";
   }
 
-  return getAllowedAdminSections(profile)[0] || "sin-permisos";
+  const allowed = getAllowedAdminSections(profile);
+  return allowed[0] || "sin-permisos";
 }

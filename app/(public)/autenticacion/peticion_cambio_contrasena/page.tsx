@@ -1,0 +1,168 @@
+"use client";
+
+import React, { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckSquare, Mail } from "lucide-react";
+import Link from "next/link";
+import { ROUTES } from "@/lib/routes";
+
+export default function SolicitarRecuperacionPage() {
+  const [correo, setCorreo] = useState("");
+  const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError("");
+    setSuccessMsg("");
+
+    if (!/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(correo)) {
+      setError("Ingresa un correo electrónico válido.");
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      // AQUÍ VA LA LLAMADA A TU BACKEND O SERVICIO DE ENVÍO DE CORREO
+      // Ejemplo: await requestPasswordResetEmail({ correo });
+      
+      // Simulación de respuesta de red
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+
+      setSuccessMsg(
+        "Si el correo está registrado en el sistema, recibirás un enlace de recuperación en unos minutos."
+      );
+      setCorreo("");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Ocurrió un error al procesar la solicitud. Inténtalo nuevamente."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+      {/* Decoración gráfica al estilo del Proyecto Alcaldía */}
+      <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-[#00A859] rounded-full mix-blend-multiply blur-3xl opacity-10" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-[#7B1B1B] rounded-full mix-blend-multiply blur-3xl opacity-10" />
+
+      <div className="max-w-md w-full space-y-8 bg-white p-10 rounded-2xl shadow-xl z-10 relative border border-gray-100">
+        <div className="text-center">
+          <motion.div
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ type: "spring", stiffness: 260, damping: 20 }}
+            className="mx-auto h-16 w-16 bg-[#00A859]/10 rounded-full flex items-center justify-center mb-4"
+          >
+            <Mail className="h-8 w-8 text-[#00A859]" />
+          </motion.div>
+          <h2 className="mt-2 text-3xl font-extrabold text-gray-900 tracking-tight">
+            ¿Olvidaste tu contraseña?
+          </h2>
+          <p className="mt-2 text-sm text-gray-600">
+            Ingresa tu correo electrónico registrado y te enviaremos las instrucciones para restablecerla.
+          </p>
+        </div>
+
+        <AnimatePresence mode="wait">
+          <motion.form
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="space-y-5"
+            onSubmit={handleSubmit}
+          >
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-red-50 border-l-4 border-red-500 p-3 flex items-center gap-2 text-red-700 text-sm rounded"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span className="flex-1">{error}</span>
+              </motion.div>
+            )}
+
+            {successMsg && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-green-50 border-l-4 border-[#00A859] p-3 flex items-center gap-2 text-green-700 text-sm rounded"
+              >
+                <CheckSquare className="h-4 w-4 shrink-0" />
+                <span className="flex-1">{successMsg}</span>
+              </motion.div>
+            )}
+
+            <Field label="Correo electrónico">
+              <InputWithIcon icon={<Mail className="h-5 w-5" />}>
+                <input
+                  type="email"
+                  required
+                  disabled={isLoading}
+                  value={correo}
+                  onChange={(e) => setCorreo(e.target.value)}
+                  className={inputClassName}
+                  placeholder="admin@alcaldia.gov.co"
+                />
+              </InputWithIcon>
+            </Field>
+
+            <motion.button
+              whileHover={!isLoading ? { scale: 1.01 } : {}}
+              whileTap={!isLoading ? { scale: 0.99 } : {}}
+              type="submit"
+              disabled={isLoading}
+              className={`w-full flex justify-center items-center py-3 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white transition-all ${
+                isLoading
+                  ? "bg-gray-400 cursor-not-allowed"
+                  : "bg-[#00A859] hover:bg-[#008f4c]"
+              }`}
+            >
+              {isLoading ? "Enviando enlace..." : "Enviar enlace de recuperación"}
+              {!isLoading && <ArrowRight className="ml-2 h-4 w-4" />}
+            </motion.button>
+
+            <div className="text-center mt-4">
+              <Link
+                href={ROUTES.autenticacion}
+                className="inline-flex items-center text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
+              >
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Volver al inicio de sesión
+              </Link>
+            </div>
+          </motion.form>
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+const inputClassName =
+  "appearance-none block w-full pl-10 px-3 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-[#00A859] focus:border-[#00A859] sm:text-sm disabled:bg-gray-100 disabled:text-gray-500 transition-colors";
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <label className="block text-sm font-medium text-gray-700">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function InputWithIcon({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="relative mt-1">
+      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+        {icon}
+      </div>
+      {children}
+    </div>
+  );
+}

@@ -1,9 +1,7 @@
 // prestadores-service.ts
 import type { Prestador, Guia } from "./types"
 import { useAlert } from "@/components/global-alert"
-
 import { apiUrl, API_BASE as API_URL } from "@/lib/api"
-
 
 async function safeFetchJson(url: string) {
     try {
@@ -25,6 +23,14 @@ async function safeFetchJson(url: string) {
     }
 }
 
+/**
+ * Convierte de forma segura valores booleanos, numéricos (1/0) o string ('1'/'0') a booleano real.
+ */
+function parseBoolean(val: any): boolean {
+    if (val === true || val === 1 || val === "1" || val === "true") return true;
+    if (val === false || val === 0 || val === "0" || val === "false") return false;
+    return val === undefined ? true : Boolean(val);
+}
 
 // =========================================================================
 // 1. OBTENER Y NORMALIZAR TODOS LOS PRESTADORES Y GUÍAS
@@ -53,7 +59,7 @@ export async function fetchAllPrestadoresYGuias() {
                 telefono: h.celular || "N/A",
                 email: h.correo || "",
                 fotosOriginales: h.fotos || [],
-                isvisible: h.isvisible === true || h.isvisible === undefined,
+                isvisible: parseBoolean(h.isvisible),
             })))
         }
 
@@ -70,7 +76,7 @@ export async function fetchAllPrestadoresYGuias() {
                 telefono: r.celular || "N/A",
                 email: r.correo || "",
                 fotosOriginales: r.fotos || [],
-                isvisible: r.isvisible === true || r.isvisible === undefined,
+                isvisible: parseBoolean(r.isvisible),
             })))
         }
 
@@ -87,13 +93,12 @@ export async function fetchAllPrestadoresYGuias() {
                 telefono: a.celular || "N/A",
                 email: a.correo || "",
                 fotosOriginales: a.fotos || [],
-                isvisible: a.isvisible === true || a.isvisible === undefined,
+                isvisible: parseBoolean(a.isvisible),
             })))
         }
 
         let normalizedGuias: Guia[] = []
         if (jsonGuias.success && jsonGuias.data) {
-            // Debajo de: if (jsonGuias.success && jsonGuias.data) {
             normalizedGuias = jsonGuias.data.map((g: any) => ({
                 ...g,
                 id: (g.id_guia || g.id).toString(),
@@ -101,11 +106,11 @@ export async function fetchAllPrestadoresYGuias() {
                 nombre: g.nombre || "",
                 apellido: "",
                 documento: g.n_cedula?.toString() || "",
-                tipo_documento: "CC", // Valor por defecto
+                tipo_documento: "CC",
                 telefono: g.celular?.toString() || "",
                 email: g.correo || "",
+                isvisible: parseBoolean(g.isvisible),
 
-                // Mapeo para los campos adicionales
                 idiomas: typeof g.idiomas === 'string'
                     ? g.idiomas.split(',').map((s: string) => s.trim())
                     : [],
@@ -113,7 +118,6 @@ export async function fetchAllPrestadoresYGuias() {
                     ? g.especialidad.split(',').map((s: string) => s.trim())
                     : [],
 
-                // Otros campos que el formulario pueda necesitar
                 fecha_registro: g.created_at || new Date().toISOString(),
                 numero_tarjeta: g.rnt || ""
             }))
@@ -148,8 +152,6 @@ export async function savePrestadorService(
         : `${API_URL}/${rutaBase}/register`
 
     const formData = new FormData()
-
-    // Barremos dinámicamente todo lo que el formulario envíe
     const keysToIgnore = ['imageFiles', 'fotosAEliminar', 'id', 'rawId', 'categoria', 'fotosOriginales']
 
     Object.keys(data).forEach((key) => {
@@ -170,7 +172,6 @@ export async function savePrestadorService(
 
     if (data.fotosAEliminar && data.fotosAEliminar.length > 0) {
         const idsValidos = data.fotosAEliminar.filter((id: any) => id !== undefined && id !== null && id !== "");
-
         idsValidos.forEach((idFoto: any, index: number) => {
             formData.append(`fotos_a_eliminar[${index}]`, idFoto.toString());
         });
@@ -202,20 +203,12 @@ export async function savePrestadorService(
 // =========================================================================
 export async function saveGuiaService(data: any, editingGuia: any | null) {
     const isEditing = !!editingGuia
-
-    // CORRECCIÓN 1: Apuntamos al endpoint correcto en singular
-    // (Ajusta '/guide/register' si tu ruta de creación en Laravel exige el '/register')
     const url = isEditing
         ? `${API_URL}/guide/${editingGuia.rawId}`
         : `${API_URL}/guide`
 
-    // CORRECCIÓN 2: Tomamos toda la data exacta que envía el nuevo formulario
-    const payload = {
-        ...data
-    }
+    const payload = { ...data }
 
-    // CORRECCIÓN 3: Si Laravel espera los arrays (idiomas, especialidad) como texto 
-    // separado por comas en la BD, los transformamos aquí antes de enviar.
     if (Array.isArray(payload.idiomas)) {
         payload.idiomas = payload.idiomas.join(', ')
     }
@@ -233,9 +226,8 @@ export async function saveGuiaService(data: any, editingGuia: any | null) {
     })
 
     if (!response.ok) {
-        // Capturamos el mensaje de error de validación de Laravel para saber exactamente qué falló
         const errorData = await response.json().catch(() => ({}));
-        console.error(" Error de validación en Laravel (Guías):", errorData);
+        console.error("Error de validación en Laravel (Guías):", errorData);
         throw new Error(errorData.message || "Error al guardar el guía en el servidor");
     }
 
@@ -243,7 +235,7 @@ export async function saveGuiaService(data: any, editingGuia: any | null) {
 }
 
 // =========================================================================
-// 4. ELIMINAR PRESTADOR O GUÍA (CORREGIDO CON ENPOINTS Y CAPTURA DE ERRORES)
+// 4. ELIMINAR PRESTADOR O GUÍA
 // =========================================================================
 export async function deletePrestadorService(prestador: Prestador) {
     const endpointMap = {
@@ -256,14 +248,11 @@ export async function deletePrestadorService(prestador: Prestador) {
 
     const response = await fetch(`${API_URL}/${rutaBase}/${rawId}`, {
         method: "DELETE",
-        headers: {
-            "Accept": "application/json"
-        }
+        headers: { "Accept": "application/json" }
     })
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        console.error(` Error del backend al eliminar prestador (${response.status}):`, errorData);
-        // Lanzamos el error con el mensaje específico del servidor para que el front lo muestre
+        console.error(`Error del backend al eliminar prestador (${response.status}):`, errorData);
         throw new Error(errorData.message || "No se pudo eliminar el prestador debido a un error en el servidor.");
     }
 
@@ -275,14 +264,12 @@ export async function deleteGuiaService(guia: Guia) {
 
     const response = await fetch(`${API_URL}/guide/${rawId}`, {
         method: "DELETE",
-        headers: {
-            "Accept": "application/json"
-        }
+        headers: { "Accept": "application/json" }
     })
 
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        console.error(` Error del backend al eliminar guía (${response.status}):`, errorData);
+        console.error(`Error del backend al eliminar guía (${response.status}):`, errorData);
         throw new Error(errorData.message || "No se pudo eliminar el guía debido a un error en el servidor.");
     }
 
@@ -290,22 +277,31 @@ export async function deleteGuiaService(guia: Guia) {
 }
 
 // =========================================================================
-// 5. MODIFICAR VISIBILIDAD (PATCH)
+// 5. MODIFICAR VISIBILIDAD (PATCH) - CORREGIDO Y ROBUSTO
 // =========================================================================
 export async function togglePrestadorVisibilityService(
     rawId: number | string,
     categoria: string,
     isvisible: boolean
 ) {
-    // CORRECCIÓN CRÍTICA: Rutas en singular y en inglés coincidiendo con Laravel
     const endpointMap: Record<string, string> = {
+        hotel: "hotel",
+        restaurante: "restaurant",
+        agencia: "agency",
+        guia: "guide",
         Hotel: "hotel",
         Restaurante: "restaurant",
         Agencia: "agency",
         Guia: "guide"
     }
 
-    const rutaBase = endpointMap[categoria]
+    const categoriaKey = categoria?.trim() || ""
+    const rutaBase = endpointMap[categoriaKey] || endpointMap[categoriaKey.toLowerCase()]
+
+    if (!rutaBase) {
+        throw new Error(`Categoría no válida para actualizar visibilidad: ${categoria}`)
+    }
+
     const url = `${API_URL}/${rutaBase}/${rawId}/visibility`
 
     const response = await fetch(url, {
@@ -314,14 +310,18 @@ export async function togglePrestadorVisibilityService(
             "Content-Type": "application/json",
             "Accept": "application/json"
         },
-        // Enviamos el booleano puro para pasar la validación 'required|boolean'
-        body: JSON.stringify({ isvisible: isvisible }),
+        // CORRECCIÓN: Enviamos 'is_visible' que es lo que el validador de Laravel exige, 
+        // y dejamos 'isvisible' por si acaso.
+        body: JSON.stringify({ 
+            is_visible: isvisible,
+            isvisible: isvisible 
+        }),
     })
 
     const textData = await response.text()
 
     if (!response.ok) {
-        console.error(` Error del backend en visibilidad (${response.status}):`, textData)
+        console.error(`Error del backend en visibilidad (${response.status}):`, textData)
         throw new Error(`Error HTTP: ${response.status}`)
     }
 

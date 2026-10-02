@@ -8,19 +8,11 @@ import { Card } from "@/components/ui/card"
 import { MapPin, Phone, ArrowRight, Facebook, Instagram, Globe, Mail, Languages, Award } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-export type ProviderCategory =
-  | "Hotel"
-  | "Restaurante"
-  | "Agencia"
-  | "Guia"
-  | "hotel"
-  | "restaurante"
-  | "agencia"
-  | "guia"
+export type ProviderCategory = "hotel" | "restaurante" | "agencia" | "guia"
 
 export interface Provider {
   isvisible: boolean
-  id: string | number
+  id: string
   name: string
   category: ProviderCategory
   direccion: string
@@ -30,7 +22,7 @@ export interface Provider {
   instagram?: string
   facebook?: string
   website?: string
-  // Nuevos campos opcionales específicos para Guías Turísticos
+  // Campos opcionales específicos para Guías Turísticos
   apellido?: string
   telefono?: string
   email?: string
@@ -42,32 +34,32 @@ export interface Provider {
   fecha_registro?: string
 }
 
-const categoryLabels: Record<string, string> = {
+export const categoryLabels: Record<ProviderCategory, string> = {
   hotel: "Hotel",
   restaurante: "Restaurante",
   agencia: "Agencia de Viajes",
   guia: "Guía Turístico",
 }
 
-const categoryColors: Record<string, string> = {
+export const categoryColors: Record<ProviderCategory, string> = {
   hotel: "bg-emerald-600",
   restaurante: "bg-amber-600",
   agencia: "bg-indigo-600",
   guia: "bg-[#d4a84b]",
 }
 
-interface ProviderCardProps {
+export interface ProviderCardProps {
   provider: Provider
 }
 
 export function ProviderCard({ provider }: ProviderCardProps) {
   const [isExpanded, setIsExpanded] = useState(false)
 
-  const normalizedCategory = provider.category?.toLowerCase() || "hotel"
-  const cleanId = String(provider.id).replace(/^[a-zA-Z_]+/, "")
+  const normalizedCategory: ProviderCategory = provider.category || "hotel"
+  const cleanId = String(provider.id).replace(/^[a-zA-Z]+_/, "")
 
   // =========================================================================
-  // 1. RENDERIZADO EXCLUSIVO PARA GUÍAS TURÍSTICOS (Sin foto, diseño admin)
+  // 1. RENDERIZADO EXCLUSIVO PARA GUÍAS TURÍSTICOS
   // =========================================================================
   if (normalizedCategory === "guia") {
     const fullName = `${provider.name || ""} ${provider.apellido || ""}`.trim()
@@ -215,7 +207,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
   }
 
   // =========================================================================
-  // 2. RENDERIZADO ORIGINAL (Hoteles, Restaurantes, Agencias - con foto)
+  // 2. RENDERIZADO PARA PROVEEDORES (Hoteles, Restaurantes, Agencias)
   // =========================================================================
   const fallback = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800";
   const titleWords = provider.name.split(" ")

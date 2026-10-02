@@ -15,7 +15,7 @@ import ShareModal from "@/components/share-section"
 
 export default function AtractivoDetailPage() {
   const params = useParams()
-  const id = params?.id ? Number(params.id) : null
+  const id = params?.id ? String(params.id) : null
 
   // --- ESTADOS PARA MANEJAR DATOS REALES ---
   const [atractivo, setAtractivo] = useState<any>(null)
