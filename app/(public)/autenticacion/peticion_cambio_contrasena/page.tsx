@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { AlertCircle, ArrowLeft, ArrowRight, CheckSquare, Mail } from "lucide-react";
 import Link from "next/link";
 import { ROUTES } from "@/lib/routes";
+import { apiUrl } from "@/lib/api";
 
 export default function SolicitarRecuperacionPage() {
   const [correo, setCorreo] = useState("");
@@ -25,14 +26,25 @@ export default function SolicitarRecuperacionPage() {
     setIsLoading(true);
 
     try {
-      // AQUÍ VA LA LLAMADA A TU BACKEND O SERVICIO DE ENVÍO DE CORREO
-      // Ejemplo: await requestPasswordResetEmail({ correo });
-      
-      // Simulación de respuesta de red
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const response = await fetch(apiUrl("/password/olvide"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ correo }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        const msg =
+          data && typeof data === "object" && typeof data.message === "string"
+            ? data.message
+            : "Ocurrió un error al procesar la solicitud. Inténtalo nuevamente.";
+        throw new Error(msg);
+      }
 
       setSuccessMsg(
-        "Si el correo está registrado en el sistema, recibirás un enlace de recuperación en unos minutos."
+        data?.message ??
+          "Si el correo está registrado en el sistema, recibirás un enlace de recuperación en unos minutos."
       );
       setCorreo("");
     } catch (err) {

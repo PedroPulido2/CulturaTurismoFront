@@ -2,8 +2,18 @@
 
 import { apiUrl as _apiUrl, API_BASE as API_BASE_URL, API_ORIGIN } from "./api";
 
-const FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?w=800&h=500&fit=crop";
+export const FALLBACK_IMAGES = [
+  "https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?w=800&h=1000&fit=crop", // Festividad dorada / ámbar
+  "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800&h=1000&fit=crop", // Concierto rojo vino / borgoña
+  "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&h=1000&fit=crop", // Luces neón violeta / púrpura
+  "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?w=800&h=1000&fit=crop", // Parque verde esmeralda / naturaleza
+  "https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?w=800&h=1000&fit=crop", // Festival nocturno azul medianoche
+  "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&h=1000&fit=crop", // Noche cálida ocre / dorada
+  "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800&h=1000&fit=crop", // Carnaval cultural carmesí
+  "https://images.unsplash.com/photo-1506157786151-b8491531f063?w=800&h=1000&fit=crop", // Atardecer turquesa y naranja
+];
+
+export const FALLBACK_IMAGE = FALLBACK_IMAGES[0];
 
 export type BackendEvent = {
   id_evento?: string | number;
@@ -219,7 +229,7 @@ function getAddress(value: BackendEvent["direccion"]) {
   return "Sogamoso, Boyaca";
 }
 
-export function mapBackendEvent(event: BackendEvent): EventRecord {
+export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
   const fotos = (event.fotos || [])
     .map((foto) => ({
       id: String(foto.id_foto || foto.id || foto.url_foto || ""),
@@ -227,7 +237,11 @@ export function mapBackendEvent(event: BackendEvent): EventRecord {
     }))
     .filter((foto) => foto.url);
 
-  const imageUrl = normalizeUrl(event.url_foto) || fotos[0]?.url || FALLBACK_IMAGE;
+  const rawUrl = normalizeUrl(event.url_foto) || fotos[0]?.url;
+  const rawId = event.id_evento || event.id;
+  const parsedId = typeof rawId === "number" ? rawId : parseInt(String(rawId || "").replace(/\D/g, "") || String(index), 10);
+  const fallbackImg = FALLBACK_IMAGES[Math.abs(Number.isNaN(parsedId) ? index : parsedId) % FALLBACK_IMAGES.length];
+  const imageUrl = rawUrl || fallbackImg;
   const fechaInicio = String(event.fecha_inicio || "");
   const fechaFin = String(event.fecha_fin || "");
 

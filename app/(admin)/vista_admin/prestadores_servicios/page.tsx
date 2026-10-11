@@ -52,15 +52,15 @@ export default function AdminPrestadoresPage() {
         loadData()
     }, [])
 
-    const handleToggleActivePrestador = async (id: string, isvisible: boolean) => {
+    const handleToggleActivePrestador = async (id: string, is_visible: boolean) => {
         const target = prestadores.find(p => p.id === id)
         if (!target) return
 
-        setPrestadores(prev => prev.map(p => p.id === id ? { ...p, isvisible } : p))
+        setPrestadores(prev => prev.map(p => p.id === id ? { ...p, is_visible } : p))
         try {
-            await togglePrestadorVisibilityService((target as any).rawId, target.categoria, isvisible)
+            await togglePrestadorVisibilityService((target as any).rawId, target.categoria, is_visible)
         } catch (error) {
-            setPrestadores(prev => prev.map(p => p.id === id ? { ...p, isvisible: !isvisible } : p))
+            setPrestadores(prev => prev.map(p => p.id === id ? { ...p, is_visible: !is_visible } : p))
             alert("No se pudo cambiar la visibilidad.")
         }
     }
@@ -174,7 +174,7 @@ interface PrestadoresTableProps {
     isLoading: boolean
     onEditPrestador: (prestador: Prestador) => void
     onDeletePrestador: (id: string) => void
-    onToggleActive: (id: string, isvisible: boolean) => void
+    onToggleActive: (id: string, is_visible: boolean) => void
     onEditGuia: (guia: Guia) => void
     onDeleteGuia: (id: string) => void
     onAdd: () => void
@@ -516,12 +516,12 @@ export function PrestadoresTable({
                                         <TableCell>
                                             <div className="flex flex-col items-center justify-center gap-1">
                                                 <Switch
-                                                    checked={prestador.isvisible}
+                                                    checked={prestador.is_visible}
                                                     onCheckedChange={(checked) => onToggleActive(prestador.id, checked)}
-                                                    aria-label={`${prestador.isvisible ? "Desactivar" : "Activar"} ${prestador.nombre}`}
+                                                    aria-label={`${prestador.is_visible ? "Desactivar" : "Activar"} ${prestador.nombre}`}
                                                 />
-                                                <span className={`text-[10px] font-medium uppercase tracking-wider ${prestador.isvisible ? "text-emerald-600" : "text-gray-400"}`}>
-                                                    {prestador.isvisible ? "Activo" : "Inactivo"}
+                                                <span className={`text-[10px] font-medium uppercase tracking-wider ${prestador.is_visible ? "text-emerald-600" : "text-gray-400"}`}>
+                                                    {prestador.is_visible ? "Activo" : "Inactivo"}
                                                 </span>
                                             </div>
                                         </TableCell>

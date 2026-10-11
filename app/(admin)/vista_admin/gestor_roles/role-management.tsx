@@ -52,15 +52,13 @@ import {
   XCircle,
   UserPlus,
   KeyRound,
-  Eye,
-  EyeOff,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   type AdminPermissions,
   type AdminUser,
   type CreateAdminPayload,
-  changeUserPassword,
+  sendPasswordResetEmail,
   createAdminUser,
   deleteAdminUser,
   getAdminUsers,
@@ -105,7 +103,6 @@ const EMPTY_CREATE_FORM: CreateAdminPayload = {
   nombre: "",
   apellido: "",
   correo: "",
-  password: "",
   fecha_nacimiento: "",
   genero: "",
   telefono: "",
@@ -186,11 +183,8 @@ export function RoleManagement() {
   const [createForm, setCreateForm] = useState<CreateAdminPayload>(EMPTY_CREATE_FORM)
   const [createError, setCreateError] = useState("")
   const [pwDialogOpen, setPwDialogOpen] = useState(false)
-  const [pwForm, setPwForm] = useState({ password: "", confirm: "" })
   const [pwError, setPwError] = useState("")
-  const [isChangingPw, setIsChangingPw] = useState(false)
-  const [showPw, setShowPw] = useState(false)
-  const [showConfirmPw, setShowConfirmPw] = useState(false)
+  const [isSendingPwEmail, setIsSendingPwEmail] = useState(false)
 
   const loadUsers = useCallback(async () => {
     try {
@@ -298,35 +292,22 @@ export function RoleManagement() {
   }
 
   const openPwDialog = () => {
-    setPwForm({ password: "", confirm: "" })
     setPwError("")
-    setShowPw(false)
-    setShowConfirmPw(false)
     setPwDialogOpen(true)
   }
 
-  const handleChangePassword = async (e: React.SyntheticEvent<HTMLFormElement>) => {
-    e.preventDefault()
+  const handleSendPasswordEmail = async () => {
     if (!selectedUser) return
-    if (pwForm.password !== pwForm.confirm) {
-      setPwError("Las contraseñas no coinciden.")
-      return
-    }
-    if (pwForm.password.length < 8) {
-      setPwError("La contraseña debe tener al menos 8 caracteres.")
-      return
-    }
-    setIsChangingPw(true)
+    setIsSendingPwEmail(true)
     setPwError("")
     try {
-      await changeUserPassword(selectedUser, pwForm.password)
+      const msg = await sendPasswordResetEmail(selectedUser)
       setPwDialogOpen(false)
-      setPwForm({ password: "", confirm: "" })
-      setMessage(`Contraseña de ${selectedUser.nombre} ${selectedUser.apellido} actualizada correctamente.`)
+      setMessage(msg)
     } catch (err) {
-      setPwError(err instanceof Error ? err.message : "No se pudo cambiar la contraseña.")
+      setPwError(err instanceof Error ? err.message : "No se pudo enviar el correo.")
     } finally {
-      setIsChangingPw(false)
+      setIsSendingPwEmail(false)
     }
   }
 
@@ -692,18 +673,9 @@ export function RoleManagement() {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="create-password">Contraseña</Label>
-              <Input
-                id="create-password"
-                type="password"
-                placeholder="Mínimo 8 caracteres"
-                value={createForm.password}
-                onChange={(e) => updateCreateField("password", e.target.value)}
-                required
-                minLength={8}
-              />
-            </div>
+            <p className="text-sm text-muted-foreground bg-blue-50 border border-blue-200 rounded-lg p-3">
+              El usuario recibirá un correo electrónico para activar su cuenta y definir su propia contraseña.
+            </p>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -854,93 +826,53 @@ export function RoleManagement() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Change Password Dialog */}
+      {/* Send Password Reset Email Dialog */}
       <Dialog open={pwDialogOpen} onOpenChange={(open) => { if (!open) setPwDialogOpen(false) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <KeyRound className="size-5 text-primary" />
-              Cambiar Contraseña
+              Restablecer Contraseña
             </DialogTitle>
             <DialogDescription>
-              Nueva contraseña para{" "}
-              <strong>{selectedUser?.nombre} {selectedUser?.apellido}</strong>.
+              Se enviará un correo a{" "}
+              <strong>{selectedUser?.correo}</strong> con un enlace para que{" "}
+              <strong>{selectedUser?.nombre} {selectedUser?.apellido}</strong> defina una nueva contraseña.
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleChangePassword} className="space-y-4">
+          <div className="space-y-4">
             {pwError && <InlineAlert type="error" message={pwError} />}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="pw-new">Nueva contraseña</Label>
-              <div className="relative">
-                <Input
-                  id="pw-new"
-                  type={showPw ? "text" : "password"}
-                  placeholder="Mínimo 8 caracteres"
-                  value={pwForm.password}
-                  onChange={(e) => setPwForm((p) => ({ ...p, password: e.target.value }))}
-                  required
-                  minLength={8}
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPw((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  tabIndex={-1}
-                >
-                  {showPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-              </div>
-            </div>
+            <p className="text-sm text-muted-foreground">
+              Por seguridad, la contraseña solo puede ser definida por el propio usuario
+              a través del enlace enviado a su correo registrado.
+            </p>
+          </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="pw-confirm">Confirmar contraseña</Label>
-              <div className="relative">
-                <Input
-                  id="pw-confirm"
-                  type={showConfirmPw ? "text" : "password"}
-                  placeholder="Repite la contraseña"
-                  value={pwForm.confirm}
-                  onChange={(e) => setPwForm((p) => ({ ...p, confirm: e.target.value }))}
-                  required
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPw((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  tabIndex={-1}
-                >
-                  {showConfirmPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-              </div>
-            </div>
-
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setPwDialogOpen(false)}
-                disabled={isChangingPw}
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                disabled={isChangingPw}
-                className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                {isChangingPw ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <KeyRound className="size-4" />
-                )}
-                {isChangingPw ? "Guardando..." : "Cambiar Contraseña"}
-              </Button>
-            </DialogFooter>
-          </form>
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPwDialogOpen(false)}
+              disabled={isSendingPwEmail}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSendPasswordEmail}
+              disabled={isSendingPwEmail}
+              className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              {isSendingPwEmail ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Mail className="size-4" />
+              )}
+              {isSendingPwEmail ? "Enviando..." : "Enviar correo de restablecimiento"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

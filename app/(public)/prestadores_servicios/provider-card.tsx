@@ -5,7 +5,7 @@ import Link from "next/link"
 import { gdriveUrl } from "@/lib/events"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import { MapPin, Phone, ArrowRight, Facebook, Instagram, Globe, Mail, Languages, Award } from "lucide-react"
+import { MapPin, Phone, ArrowRight, Facebook, Instagram, Globe, Mail, Languages, Award, Utensils } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 export type ProviderCategory = "hotel" | "restaurante" | "agencia" | "guia"
@@ -16,13 +16,17 @@ export interface Provider {
   name: string
   category: ProviderCategory
   direccion: string
+  id_tipo_cocina?: number | string | null
   correo?: string
   celular?: string
   imageUrl: string
   instagram?: string
   facebook?: string
   website?: string
-  // Campos opcionales específicos para Guías Turísticos
+  tipo_cocina?: {
+    id_tipo_cocina?: number | string | null
+    nombre?: string
+  } | string
   apellido?: string
   telefono?: string
   email?: string
@@ -57,6 +61,12 @@ export function ProviderCard({ provider }: ProviderCardProps) {
 
   const normalizedCategory: ProviderCategory = provider.category || "hotel"
   const cleanId = String(provider.id).replace(/^[a-zA-Z]+_/, "")
+
+  // Extraer el nombre del tipo de cocina (soportando objeto o string)
+  const tipoCocinaNombre =
+    typeof provider.tipo_cocina === "string"
+      ? provider.tipo_cocina
+      : provider.tipo_cocina?.nombre
 
   // =========================================================================
   // 1. RENDERIZADO EXCLUSIVO PARA GUÍAS TURÍSTICOS
@@ -193,7 +203,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
             )}
           </div>
 
-          {/* Franja animada inferior y botón flotante de acción */}
+          {/* Franja animada inferior */}
           <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#d4a84b] via-[#6b1d1d] to-[#d4a84b] transform origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-700 ease-out" />
           
           <div className="absolute bottom-4 right-4 opacity-0 group-hover:opacity-100 transform translate-x-4 group-hover:translate-x-0 transition-all duration-500">
@@ -209,7 +219,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
   // =========================================================================
   // 2. RENDERIZADO PARA PROVEEDORES (Hoteles, Restaurantes, Agencias)
   // =========================================================================
-  const fallback = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800";
+  const fallback = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800"
   const titleWords = provider.name.split(" ")
   const shortTitle = titleWords.slice(0, 6).join(" ") + (titleWords.length > 6 ? "..." : "")
 
@@ -244,10 +254,10 @@ export function ProviderCard({ provider }: ProviderCardProps) {
           )}
         />
 
-        {/* Categoría */}
+        {/* Categoría y Badge de Tipo de Cocina */}
         <div
           className={cn(
-            "absolute left-5 top-5 transition-all duration-500",
+            "absolute left-5 top-5 flex flex-wrap items-center gap-2 transition-all duration-500",
             isExpanded ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2",
             "group-hover:opacity-100 group-hover:translate-y-0"
           )}
@@ -255,6 +265,12 @@ export function ProviderCard({ provider }: ProviderCardProps) {
           <Badge className={cn("text-white border-0", categoryColors[normalizedCategory])}>
             {categoryLabels[normalizedCategory]}
           </Badge>
+
+          {normalizedCategory === "restaurante" && tipoCocinaNombre && (
+            <Badge className="bg-orange-600/90 text-white border-0 backdrop-blur-sm">
+              {tipoCocinaNombre}
+            </Badge>
+          )}
         </div>
 
         {/* Título */}
@@ -285,8 +301,15 @@ export function ProviderCard({ provider }: ProviderCardProps) {
               "group-hover:max-h-80 group-hover:opacity-100 group-hover:mt-4"
             )}
           >
-            {/* Contacto */}
+            {/* Contacto y Tipo de Cocina */}
             <div className="space-y-3 text-sm text-white/85">
+              {normalizedCategory === "restaurante" && tipoCocinaNombre && (
+                <div className="flex items-center gap-2">
+                  <Utensils className="h-4 w-4 text-orange-400 shrink-0" />
+                  <span className="font-semibold text-orange-200">{tipoCocinaNombre}</span>
+                </div>
+              )}
+
               {provider.correo && (
                 <div className="flex items-center gap-2">
                   <MapPin className="h-4 w-4 text-emerald-400 shrink-0" />

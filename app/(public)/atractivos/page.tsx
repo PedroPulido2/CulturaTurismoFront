@@ -4,14 +4,14 @@ import { useState, useMemo, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { gdriveUrl } from "@/lib/events"
 import { apiUrl } from "@/lib/api"
-import { Button } from "@/components/ui/button"
 import { MuiscaSunIcon } from "@/components/icon-sol"
-import { Filter, ChevronRight, Loader2 } from "lucide-react"
+import { Search, X, SlidersHorizontal } from "lucide-react"
 import { categories } from "./data"
 import type { AttractionCategory, Attraction } from "./types"
 import { AttractionCard } from "./attraction-card"
 import { useAlert } from "@/components/global-alert"
 import { ROUTES } from "@/lib/routes"
+
 
 // Definimos la estructura exacta que viene de tu backend en Laravel
 interface BackendFoto {
@@ -34,6 +34,7 @@ interface BackendAtractivo {
 
 export default function AttractionsSection() {
   const [activeCategory, setActiveCategory] = useState<AttractionCategory>("Todos")
+  const [searchQuery, setSearchQuery] = useState("")
   const [attractions, setAttractions] = useState<Attraction[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const router = useRouter()
@@ -43,9 +44,6 @@ export default function AttractionsSection() {
   const handleNavigateToDetail = (id: number | string) => {
     router.push(`${ROUTES.atractivos}/${id}`)
   }
-
-
-
 
   useEffect(() => {
     const fetchAtractivos = async () => {
@@ -64,12 +62,12 @@ export default function AttractionsSection() {
             return visibleValue === undefined || visibleValue === true || visibleValue === 1 || visibleValue === "1";
           });
 
-
           const mappedData: Attraction[] = (visibleItems || []).map((item: BackendAtractivo) => {
 
             const rawUrl = item.fotos && item.fotos.length > 0
-              ? item.fotos[0].url_foto
+              ? (item.fotos.find((f: any) => f.is_portada) || item.fotos[0]).url_foto
               : "";
+
             const imageUrl = rawUrl
               ? gdriveUrl(rawUrl)
               : "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800";
@@ -99,72 +97,310 @@ export default function AttractionsSection() {
     fetchAtractivos();
   }, []);
 
-  const filteredAttractions = useMemo(() => (
-    activeCategory === "Todos"
-      ? attractions
-      : attractions.filter((a: Attraction) => a.category === activeCategory)
-  ), [activeCategory, attractions]);
+const filteredAttractions = useMemo(() => {
+  const query = searchQuery.trim().toLowerCase()
+
+  return attractions.filter((attraction: Attraction) => {
+    const matchesCategory =
+      activeCategory === "Todos" ||
+      attraction.category === activeCategory
+
+    const matchesSearch =
+      query === "" ||
+      (attraction.title ?? "").toLowerCase().includes(query)
+
+    return matchesCategory && matchesSearch
+  })
+}, [activeCategory, attractions, searchQuery])
 
   return (
-    <section className="relative bg-background py-16 sm:py-24" aria-labelledby="attractions-title">
-      <div className="absolute top-0 right-0 opacity-5 pointer-events-none" aria-hidden="true">
-        <MuiscaSunIcon className="h-64 w-64 text-gold" />
+    <section
+      className="relative min-h-screen bg-gray-50 py-28"
+      aria-labelledby="attractions-title"
+    >
+
+      {/* =====================================================
+          DECORACIÓN DE FONDO
+      ====================================================== */}
+
+      <div
+        className="pointer-events-none absolute right-0 top-0 overflow-hidden opacity-[0.025]"
+        aria-hidden="true"
+      >
+        <MuiscaSunIcon className="h-72 w-72 text-[#6b1d1d]" />
       </div>
 
-      <div className="mx-auto max-w-[1370px] px-4 sm:px-6 lg:px-8">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-12">
-          <div>
-            <span className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-widest text-primary mb-2">
-              <MuiscaSunIcon className="h-5 w-5 text-gold" />
-              Sogamoso Ciudad del Sol
-            </span>
-            <h2 id="attractions-title" className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Atractivos Turísticos
-            </h2>
-            <p className="mt-2 text-muted-foreground max-w-2xl">
-              Descubre la riqueza histórica, natural y arqueológica del principal centro cultural de Boyacá.
+
+      {/* =====================================================
+          CONTENEDOR PRINCIPAL
+      ====================================================== */}
+
+      <div className="mx-auto max-w-[1650px] px-4 sm:px-6 lg:px-6">
+
+        {/* ===================================================
+            ENCABEZADO
+        ==================================================== */}
+        <section className="relative mb-7 overflow-hidden rounded-3xl bg-[#6b1d1d] px-6 py-8 text-white shadow-lg sm:px-10 sm:py-10">
+          {/* Decoración */}
+          <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-white/5" />
+          <div className="pointer-events-none absolute -bottom-24 -left-20 h-56 w-56 rounded-full bg-[#c9a227]/10" />
+          <div className="relative z-10 max-w-4xl">
+
+            {/* Marca */}
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-sm">
+              <MuiscaSunIcon className="h-4 w-4 text-[#e1bd45]" />
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-white/90"> Sogamoso · Ciudad del Sol </span>
+            </div>
+
+            {/* Título */}
+            <h1 className="max-w-3xl text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl"> Atractivos turísticos
+              <span className="block text-[#e1bd45]"> de Sogamoso </span>
+
+            </h1>
+
+            {/* Descripción */}
+            <p className="mt-4 max-w-4xl text-sm leading-relaxed text-white/80 sm:text-base">
+              Descubre la riqueza histórica, natural y
+            arqueológica de Sogamoso y sus
+            principales lugares de interés.
             </p>
           </div>
-        </header>
+        </section>
 
-        <nav className="mb-10 flex items-center gap-2 overflow-x-auto pb-4 scrollbar-hide" aria-label="Filtrar atractivos por categoría">
-          <div className="flex items-center gap-2 bg-muted/50 p-1 rounded-lg">
-            <Filter className="h-4 w-4 text-muted-foreground ml-2 mr-1 flex-shrink-0" />
-            {categories.map((category) => (
-              <Button
-                key={category}
-                variant={activeCategory === category ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setActiveCategory(category)}
-                className={`flex-shrink-0 rounded-md transition-all ${activeCategory === category
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-primary hover:bg-primary/5"
-                  }`}
-              >
-                {category}
-              </Button>
-            ))}
-          </div>
-        </nav>
 
-        {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div key={n} className="h-[400px] animate-pulse rounded-2xl bg-muted/60" />
-            ))}
+        {/* ===================================================
+            CONTENIDO PRINCIPAL
+        ==================================================== */}
+
+        <div className="grid items-start gap-5 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[245px_minmax(0,1fr)]">
+
+
+          {/* SIDEBAR / FILTROS */}
+          <aside className="sticky top-24 rounded-2xl border border-gray-200 bg-white shadow-sm">
+
+            {/* Encabezado */}
+            <div className="border-b border-gray-100 px-4 py-4">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6b1d1d]/10">
+                  <SlidersHorizontal className="h-4 w-4 text-[#6b1d1d]" />
+                </div>
+                <div>
+
+                  <h2 className="text-sm font-semibold text-gray-900">
+                    Explorar
+                  </h2>
+                  <p className="text-[11px] text-gray-500">
+                    Encuentra lo que buscas
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Filtros */}
+            <div className="p-4">
+
+              {/* BUSCADOR */}
+              <div className="mb-5">
+                <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Buscar
+                </label>
+
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Nombre del atractivo..."
+                    className="
+                      h-10
+                      w-full
+                      rounded-lg
+                      border
+                      border-gray-200
+                      bg-gray-50
+                      pl-9
+                      pr-3
+                      text-sm
+                      outline-none
+                      transition
+                      placeholder:text-gray-400
+                      focus:border-[#6b1d1d]
+                      focus:bg-white
+                      focus:ring-2
+                      focus:ring-[#6b1d1d]/10
+                    "
+                  />
+
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="
+                        absolute
+                        right-2
+                        top-1/2
+                        flex
+                        h-6
+                        w-6
+                        -translate-y-1/2
+                        items-center
+                        justify-center
+                        rounded-md
+                        text-gray-400
+                        hover:bg-gray-200
+                        hover:text-gray-700
+                      "
+                      aria-label="Limpiar búsqueda"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* CATEGORÍAS */}
+              <div>
+
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Categoría
+                </p>
+
+                <div className="space-y-1">
+
+                  {categories.map((category) => (
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() =>
+                        setActiveCategory(category)
+                      }
+                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-medium transition-all ${
+                        activeCategory === category
+                          ? "bg-[#6b1d1d] text-white shadow-sm"
+                          : "text-gray-600 hover:bg-gray-50 hover:text-[#6b1d1d]"
+                      }`}
+                    >
+                      <span>{category}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </aside>
+
+
+          {/* =================================================
+              RESULTADOS
+          ================================================== */}
+
+          <div className="min-w-0">
+
+            {/* ENCABEZADO DE RESULTADOS */}
+            <div className="mb-6">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#6b1d1d]">
+                    Explora Sogamoso
+                  </p>
+
+
+                  <h3 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
+                    Lugares para descubrir
+                  </h3>
+
+
+                  <p className="mt-1 text-sm text-gray-500">
+                    {filteredAttractions.length}{" "}
+                    {filteredAttractions.length === 1
+                      ? "atractivo disponible"
+                      : "atractivos disponibles"}
+                  </p>
+                </div>
+
+                {/* CATEGORÍA ACTIVA */}
+
+                {activeCategory !== "Todos" && (
+
+                  <div className="flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#6b1d1d]" />
+                    {activeCategory}
+                  </div>
+
+                )}
+
+              </div>
+
+            </div>
+
+
+            {/* =================================================
+                ESTADO DE CARGA
+            ================================================== */}
+
+            {isLoading ? (
+
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+                {[
+                  1, 2, 3, 4,
+                  5, 6, 7, 8,
+                ].map((n) => (
+
+                  <div
+                    key={n}
+                    className="overflow-hidden rounded-2xl bg-white shadow-sm"
+                  >
+
+                    {/* IMAGEN */}
+
+                    <div className="h-80 animate-pulse bg-gray-200" />
+                  </div>
+
+                ))}
+              </div>
+            ) : (
+
+              /* =================================================
+                 TARJETAS
+              ================================================== */
+
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+                {filteredAttractions.map(
+                  (attraction) => (
+
+                    <div
+                      key={attraction.id}
+                      className="group min-w-0"
+                    >
+
+                      <AttractionCard
+                        attraction={attraction}
+                        onLearnMore={() =>
+                          handleNavigateToDetail(
+                            attraction.id
+                          )
+                        }
+                      />
+
+                    </div>
+
+                  )
+                )}
+
+              </div>
+
+            )}
+
           </div>
-        ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredAttractions.map((attraction) => (
-            <AttractionCard
-              key={attraction.id}
-              attraction={attraction}
-              onLearnMore={() => handleNavigateToDetail(attraction.id)}
-            />
-          ))}
+
         </div>
-        )}
+
       </div>
+
     </section>
   )
 }

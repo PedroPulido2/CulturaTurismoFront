@@ -43,28 +43,32 @@ export type AdminUser = {
   role: "superadmin" | "admin";
   url_foto: string;
   permissions: AdminPermissions;
+  // IDs de los módulos actualmente asignados al usuario (para el gestor de roles)
+  modulo_ids: number[];
 };
 
+// Nuevo esquema: ya NO hay password en el registro.
+// El usuario recibe un correo de activación y define su contraseña desde ahí.
 export type CreateAdminPayload = {
   nombre: string;
   apellido: string;
   correo: string;
-  password: string;
   fecha_nacimiento: string;
   genero: string;
   telefono: string;
   tipo_identificacion: string;
-  id_perfil?: string;
+  id_perfil?: string;  // num_documento
 };
 
-function boolVal(v: unknown): boolean {
-  return v === true || v === 1 || v === "1" || v === "true";
-}
-
-function mapRole(v: unknown): "superadmin" | "admin" {
-  if (v === 1 || v === "1" || v === "superadmin") return "superadmin";
-  return "admin";
-}
+// Mapeo de clave de permiso → nombre de módulo en el backend
+// Ajusta los nombres según cómo estén registrados en la tabla 'modulo'.
+const MODULO_NOMBRES: Record<keyof AdminPermissions, string[]> = {
+  perm_atractivos: ["atractivo", "atractivos"],
+  perm_prestadores_servicios: ["prestador", "prestadores", "hotel", "restaurante", "agencia", "guia"],
+  perm_servicios_culturales: ["cultural", "servicio cultural", "servicios culturales"],
+  perm_agenda_eventos: ["evento", "eventos", "agenda"],
+  perm_dashboard: ["estadistica", "estadísticas", "dashboard"],
+};
 
 function normalizeUrl(url: unknown): string {
   if (typeof url !== "string" || !url.trim()) return "";
@@ -74,29 +78,99 @@ function normalizeUrl(url: unknown): string {
   return `${origin}/${clean.replace(/^\/+/, "")}`;
 }
 
+// Determina si un módulo corresponde a una clave de permiso
+function moduloCumplePermiso(nombreModulo: string, permKey: keyof AdminPermissions): boolean {
+  const lower = nombreModulo.toLowerCase();
+  return MODULO_NOMBRES[permKey].some((keyword) => lower.includes(keyword));
+}
+
+// Convierte la lista de módulos del usuario en el objeto AdminPermissions booleano
+function modulosToPermissions(modulos: Record<string, unknown>[]): AdminPermissions {
+  const perms: AdminPermissions = {
+    perm_atractivos: false,
+    perm_prestadores_servicios: false,
+    perm_servicios_culturales: false,
+    perm_agenda_eventos: false,
+    perm_dashboard: false,
+  };
+
+  for (const mod of modulos) {
+    const nombre = String(mod.nombre ?? "");
+    for (const key of Object.keys(perms) as (keyof AdminPermissions)[]) {
+      if (!perms[key] && moduloCumplePermiso(nombre, key)) {
+        perms[key] = true;
+      }
+    }
+  }
+
+  return perms;
+}
+
+// Convierte AdminPermissions + lista de todos los módulos disponibles
+// en los IDs que deben estar asignados al usuario.
+function permissionsToModuloIds(
+  permissions: AdminPermissions,
+  allModulos: { id_modulo: number; nombre: string }[],
+): number[] {
+  const ids: number[] = [];
+  for (const mod of allModulos) {
+    for (const key of Object.keys(permissions) as (keyof AdminPermissions)[]) {
+      if (permissions[key] && moduloCumplePermiso(mod.nombre, key)) {
+        if (!ids.includes(mod.id_modulo)) ids.push(mod.id_modulo);
+      }
+    }
+  }
+  return ids;
+}
+
+function mapRole(raw: Record<string, unknown>): "superadmin" | "admin" {
+  // Nuevo esquema: objeto 'rol' eager-loaded con nombre
+  const rolObj = raw.rol as Record<string, unknown> | undefined;
+  if (rolObj && typeof rolObj === "object") {
+    const nombre = String(rolObj.nombre ?? "").toLowerCase();
+    if (nombre.includes("super")) return "superadmin";
+    if (nombre.includes("admin")) return "admin";
+    const id = rolObj.id_rol ?? rolObj.id;
+    if (id === 1 || id === "1") return "superadmin";
+    if (id === 2 || id === "2") return "admin";
+  }
+
+  // Fallback: id_rol directo en el usuario
+  const idRol = raw.id_rol;
+  if (idRol === 1 || idRol === "1") return "superadmin";
+  if (idRol === 2 || idRol === "2") return "admin";
+
+  // Compatibilidad: array 'roles' del esquema anterior
+  if (Array.isArray(raw.roles) && raw.roles.length > 0) {
+    const first = raw.roles[0] as Record<string, unknown>;
+    const nombre = String(first.nombre ?? "").toLowerCase();
+    if (nombre.includes("super")) return "superadmin";
+    const id = first.id_rol ?? first.id;
+    if (id === 1 || id === "1") return "superadmin";
+  }
+
+  return "admin";
+}
+
 function mapUser(raw: Record<string, unknown>): AdminUser {
-  const id = String(raw.id_perfil ?? raw.id ?? "");
+  const id = String(raw.id_usuario ?? raw.id_perfil ?? raw.id ?? "");
   const nombre = String(raw.nombre ?? "");
   const apellido = String(raw.apellido ?? "");
   const correo = String(raw.correo ?? "");
-  const role = mapRole(raw.role ?? raw.rol ?? raw.id_perfil);
+  const role = mapRole(raw);
   const url_foto = normalizeUrl(raw.url_foto);
 
-  return {
-    id,
-    nombre,
-    apellido,
-    correo,
-    role,
-    url_foto,
-    permissions: {
-      perm_atractivos: boolVal(raw.perm_atractivos),
-      perm_prestadores_servicios: boolVal(raw.perm_prestadores_servicios),
-      perm_servicios_culturales: boolVal(raw.perm_servicios_culturales),
-      perm_agenda_eventos: boolVal(raw.perm_agenda_eventos),
-      perm_dashboard: boolVal(raw.perm_dashboard ?? raw.perm_estadisticas),
-    },
-  };
+  const rawModulos = Array.isArray(raw.modulos)
+    ? (raw.modulos as Record<string, unknown>[])
+    : [];
+
+  const modulo_ids = rawModulos
+    .map((m) => Number(m.id_modulo ?? m.id))
+    .filter((id) => !isNaN(id));
+
+  const permissions = modulosToPermissions(rawModulos);
+
+  return { id, nombre, apellido, correo, role, url_foto, permissions, modulo_ids };
 }
 
 function extractList(data: unknown): Record<string, unknown>[] {
@@ -126,91 +200,120 @@ export async function getAdminUsers(): Promise<AdminUser[]> {
     .filter((u) => u.role === "superadmin" || u.role === "admin");
 }
 
+/**
+ * Obtiene todos los módulos disponibles en el sistema.
+ */
+async function getAllModulos(): Promise<{ id_modulo: number; nombre: string }[]> {
+  const response = await fetch(apiUrl("/modulos"), {
+    headers: getAuthHeaders(),
+  });
+  const data = await readJson(response);
+  if (!response.ok) return [];
+
+  const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+  return list.map((m: Record<string, unknown>) => ({
+    id_modulo: Number(m.id_modulo ?? m.id),
+    nombre: String(m.nombre ?? ""),
+  }));
+}
+
+/**
+ * Actualiza los módulos del usuario según los permisos seleccionados en el UI.
+ * Estrategia:
+ *  1. Obtiene todos los módulos disponibles.
+ *  2. Calcula qué IDs deben quedar asignados.
+ *  3. Asigna los que deben estar (POST /profiles/{id}/modulos con modulo_ids).
+ *  4. Revoca los que no deben estar (DELETE /profiles/{id}/modulos/{id_modulo}).
+ */
 export async function updateUserPermissions(
   user: AdminUser,
   permissions: AdminPermissions,
 ): Promise<void> {
-  // The backend update route requires id_perfil and correo alongside permissions
-  const formData = new FormData();
-  formData.append("_method", "PUT");
-  formData.append("id_perfil", user.id);
-  formData.append("correo", user.correo);
-  formData.append("nombre", user.nombre);
-  formData.append("apellido", user.apellido);
-  formData.append("perm_atractivos", permissions.perm_atractivos ? "1" : "0");
-  formData.append("perm_prestadores_servicios", permissions.perm_prestadores_servicios ? "1" : "0");
-  formData.append("perm_servicios_culturales", permissions.perm_servicios_culturales ? "1" : "0");
-  formData.append("perm_agenda_eventos", permissions.perm_agenda_eventos ? "1" : "0");
-  formData.append("perm_dashboard", permissions.perm_dashboard ? "1" : "0");
+  const allModulos = await getAllModulos();
+  const targetIds = permissionsToModuloIds(permissions, allModulos);
 
-  const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(user.id)}`), {
-    method: "POST",
-    headers: getAuthHeaders(),
-    body: formData,
-  });
-  const data = await readJson(response);
+  // Asignar los módulos que deben quedar activos
+  if (targetIds.length > 0) {
+    const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(user.id)}/modulos`), {
+      method: "POST",
+      headers: { ...getAuthHeaders(), "Content-Type": "application/json" } as Record<string, string>,
+      body: JSON.stringify({ modulo_ids: targetIds }),
+    });
+    const data = await readJson(response);
 
-  if (!response.ok) {
-    const detail = typeof data === "object" && data !== null
-      ? JSON.stringify((data as Record<string, unknown>).errors ?? data)
-      : String(data ?? "");
-    throw new Error(
-      getMessage(data, "No se pudieron guardar los permisos.") + (detail ? ` — ${detail}` : ""),
+    if (!response.ok) {
+      throw new Error(getMessage(data, "No se pudieron guardar los permisos."));
+    }
+  }
+
+  // Revocar los módulos que no deben estar (los que tenía y ya no se seleccionaron)
+  const toRevoke = user.modulo_ids.filter((id) => !targetIds.includes(id));
+  for (const idModulo of toRevoke) {
+    await fetch(
+      apiUrl(`/profiles/${encodeURIComponent(user.id)}/modulos/${idModulo}`),
+      { method: "DELETE", headers: getAuthHeaders() },
     );
   }
 }
 
+/**
+ * Crea un nuevo administrador.
+ * NOTA: El nuevo flujo NO envía contraseña — el usuario la define
+ * desde el correo de activación que el back envía automáticamente.
+ */
 export async function createAdminUser(payload: CreateAdminPayload): Promise<void> {
-  const formData = new FormData();
-  formData.append("nombre", payload.nombre);
-  formData.append("apellido", payload.apellido);
-  formData.append("correo", payload.correo);
-  formData.append("password", payload.password);
-  formData.append("fecha_nacimiento", payload.fecha_nacimiento);
-  formData.append("genero", payload.genero);
-  formData.append("telefono", payload.telefono);
-  formData.append("tipo_identificacion", payload.tipo_identificacion);
-  if (payload.id_perfil) formData.append("id_perfil", payload.id_perfil);
+  const body: Record<string, string> = {
+    nombre: payload.nombre,
+    apellido: payload.apellido,
+    correo: payload.correo,
+    fecha_nacimiento: payload.fecha_nacimiento,
+    genero: payload.genero,
+    telefono: payload.telefono,
+    tipo_identificacion: payload.tipo_identificacion,
+  };
+
+  if (payload.id_perfil) {
+    body["num_documento"] = payload.id_perfil;
+  }
 
   const response = await fetch(apiUrl("/profiles/registro"), {
     method: "POST",
-    headers: { Accept: "application/json" },
-    body: formData,
+    headers: { ...getAuthHeaders(), "Content-Type": "application/json" } as Record<string, string>,
+    body: JSON.stringify(body),
   });
   const data = await readJson(response);
 
   if (!response.ok) {
+    const errors = data?.errors;
+    if (errors && typeof errors === "object") {
+      const firstError = Object.values(errors).flat()[0];
+      if (typeof firstError === "string") throw new Error(firstError);
+    }
     throw new Error(getMessage(data, "No se pudo crear el administrador."));
   }
 }
 
-export async function changeUserPassword(
-  user: AdminUser,
-  newPassword: string,
-): Promise<void> {
-  const formData = new FormData();
-  formData.append("_method", "PUT");
-  formData.append("id_perfil", user.id);
-  formData.append("correo", user.correo);
-  formData.append("nombre", user.nombre);
-  formData.append("apellido", user.apellido);
-  formData.append("password", newPassword);
-
-  const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(user.id)}`), {
+/**
+ * Solicita un correo de restablecimiento de contraseña para el usuario.
+ * El back envía un enlace al correo del usuario para que él mismo defina
+ * su nueva contraseña. No es posible cambiarla directamente desde el admin.
+ */
+export async function sendPasswordResetEmail(user: AdminUser): Promise<string> {
+  const response = await fetch(apiUrl("/password/olvide"), {
     method: "POST",
-    headers: getAuthHeaders(),
-    body: formData,
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ correo: user.correo }),
   });
   const data = await readJson(response);
 
   if (!response.ok) {
-    const detail = typeof data === "object" && data !== null
-      ? JSON.stringify((data as Record<string, unknown>).errors ?? data)
-      : String(data ?? "");
-    throw new Error(
-      getMessage(data, "No se pudo cambiar la contraseña.") + (detail ? ` — ${detail}` : ""),
-    );
+    throw new Error(getMessage(data, "No se pudo enviar el correo de recuperación."));
   }
+
+  return (
+    data?.message ??
+    "Se envió el correo de restablecimiento de contraseña al usuario."
+  );
 }
 
 export async function deleteAdminUser(id: string): Promise<void> {

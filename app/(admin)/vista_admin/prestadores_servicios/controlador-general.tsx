@@ -1,5 +1,5 @@
 // prestadores-service.ts
-import type { Prestador, Guia } from "./types"
+import type { Prestador, Guia, TipoCocina } from "./types"
 import { useAlert } from "@/components/global-alert"
 import { apiUrl, API_BASE as API_URL } from "@/lib/api"
 
@@ -47,54 +47,63 @@ export async function fetchAllPrestadoresYGuias() {
         const unifiedPrestadores: Prestador[] = []
 
         if (jsonHoteles.success && jsonHoteles.data) {
-            unifiedPrestadores.push(...jsonHoteles.data.map((h: any) => ({
-                ...h,
-                id: `hotel-${h.id_hotel || h.id}`,
-                rawId: h.id_hotel || h.id,
-                nombre: h.nombre,
-                descripcion: h.observaciones || h.descripcion || "Hotel en Sogamoso",
-                categoria: "Hotel",
-                imageUrl: h.fotos?.[0]?.url_foto || "",
-                direccion: h.direccion?.direccion || h.direccion || "Sogamoso",
-                telefono: h.celular || "N/A",
-                email: h.correo || "",
-                fotosOriginales: h.fotos || [],
-                isvisible: parseBoolean(h.isvisible),
-            })))
+            unifiedPrestadores.push(...jsonHoteles.data.map((h: any) => {
+                const fotoPortada = h.fotos?.find((f: any) => f.is_portada) || h.fotos?.[0]
+                return {
+                    ...h,
+                    id: `hotel-${h.id_hotel || h.id}`,
+                    rawId: h.id_hotel || h.id,
+                    nombre: h.nombre,
+                    descripcion: h.observaciones || h.descripcion || "Hotel en Sogamoso",
+                    categoria: "Hotel",
+                    imageUrl: fotoPortada?.url_foto || "",
+                    direccion: h.direccion?.direccion || h.direccion || "Sogamoso",
+                    telefono: h.celular || "N/A",
+                    email: h.correo || "",
+                    fotosOriginales: h.fotos || [],
+                    isvisible: parseBoolean(h.isvisible),
+                }
+            }))
         }
 
         if (jsonRestos.success && jsonRestos.data) {
-            unifiedPrestadores.push(...jsonRestos.data.map((r: any) => ({
-                ...r,
-                id: `restaurante-${r.id_restaurante || r.id}`,
-                rawId: r.id_restaurante || r.id,
-                nombre: r.nombre,
-                descripcion: r.tipo_cocina || r.descripcion || "Restaurante local",
-                categoria: "Restaurante",
-                imageUrl: r.fotos?.[0]?.url_foto || "",
-                direccion: r.direccion?.direccion || r.direccion || "Sogamoso",
-                telefono: r.celular || "N/A",
-                email: r.correo || "",
-                fotosOriginales: r.fotos || [],
-                isvisible: parseBoolean(r.isvisible),
-            })))
+            unifiedPrestadores.push(...jsonRestos.data.map((r: any) => {
+                const fotoPortada = r.fotos?.find((f: any) => f.is_portada) || r.fotos?.[0]
+                return {
+                    ...r,
+                    id: `restaurante-${r.id_restaurante || r.id}`,
+                    rawId: r.id_restaurante || r.id,
+                    nombre: r.nombre,
+                    descripcion: r.tipo_cocina || r.descripcion || "Restaurante local",
+                    categoria: "Restaurante",
+                    imageUrl: fotoPortada?.url_foto || "",
+                    direccion: r.direccion?.direccion || r.direccion || "Sogamoso",
+                    telefono: r.celular || "N/A",
+                    email: r.correo || "",
+                    fotosOriginales: r.fotos || [],
+                    isvisible: parseBoolean(r.isvisible),
+                }
+            }))
         }
 
         if (jsonAgencias.success && jsonAgencias.data) {
-            unifiedPrestadores.push(...jsonAgencias.data.map((a: any) => ({
-                ...a,
-                id: `agencia-${a.id_agencia || a.id}`,
-                rawId: a.id_agencia || a.id,
-                nombre: a.nombre,
-                descripcion: a.especialidad_turistica || a.descripcion || "Agencia de viajes",
-                categoria: "Agencia",
-                imageUrl: a.fotos?.[0]?.url_foto || "",
-                direccion: "Sogamoso",
-                telefono: a.celular || "N/A",
-                email: a.correo || "",
-                fotosOriginales: a.fotos || [],
-                isvisible: parseBoolean(a.isvisible),
-            })))
+            unifiedPrestadores.push(...jsonAgencias.data.map((a: any) => {
+                const fotoPortada = a.fotos?.find((f: any) => f.is_portada) || a.fotos?.[0]
+                return {
+                    ...a,
+                    id: `agencia-${a.id_agencia || a.id}`,
+                    rawId: a.id_agencia || a.id,
+                    nombre: a.nombre,
+                    descripcion: a.especialidad_turistica || a.descripcion || "Agencia de viajes",
+                    categoria: "Agencia",
+                    imageUrl: fotoPortada?.url_foto || "",
+                    direccion: "Sogamoso",
+                    telefono: a.celular || "N/A",
+                    email: a.correo || "",
+                    fotosOriginales: a.fotos || [],
+                    isvisible: parseBoolean(a.isvisible),
+                }
+            }))
         }
 
         let normalizedGuias: Guia[] = []
@@ -152,7 +161,7 @@ export async function savePrestadorService(
         : `${API_URL}/${rutaBase}/register`
 
     const formData = new FormData()
-    const keysToIgnore = ['imageFiles', 'fotosAEliminar', 'id', 'rawId', 'categoria', 'fotosOriginales']
+    const keysToIgnore = ['imageFiles', 'fotosAEliminar', 'id', 'rawId', 'categoria', 'fotosOriginales', 'portada_index', 'portada_foto_id']
 
     Object.keys(data).forEach((key) => {
         if (!keysToIgnore.includes(key)) {
@@ -182,6 +191,14 @@ export async function savePrestadorService(
         data.imageFiles.forEach((file: File, index: number) => {
             formData.append(`${fieldName}[${index}]`, file)
         })
+    }
+
+    // Imagen de portada
+    if (data.portada_index !== undefined && data.portada_index !== null) {
+        formData.append("portada_index", String(data.portada_index))
+    }
+    if (data.portada_foto_id !== undefined && data.portada_foto_id !== null) {
+        formData.append("portada_foto_id", String(data.portada_foto_id))
     }
 
     const response = await fetch(url, {
@@ -334,4 +351,11 @@ export async function togglePrestadorVisibilityService(
     } catch (parseError) {
         return { success: true }
     }
+}
+export async function fetchTiposCocina(): Promise<TipoCocina[]> {
+    const json = await safeFetchJson(`${API_URL}/tipos-cocina`)
+    if (json.success && Array.isArray(json.data)) {
+        return json.data
+    }
+    return []
 }

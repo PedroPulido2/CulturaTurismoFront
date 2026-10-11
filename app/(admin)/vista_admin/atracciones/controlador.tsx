@@ -72,7 +72,8 @@ export default function AdminTourismPage() {
                     let finalImageUrl = "";
 
                     if (item.fotos && item.fotos.length > 0) {
-                        const rawUrl = item.fotos[0].url_foto;
+                        const portadaFoto = item.fotos.find((f: any) => f.is_portada) || item.fotos[0]
+                        const rawUrl = portadaFoto.url_foto;
 
                         if (rawUrl && rawUrl.includes("drive.google.com")) {
 
@@ -152,11 +153,20 @@ export default function AdminTourismPage() {
                 })
             }
 
-            // 5. Fotos a iliminar
+            // 5. Fotos a eliminar
             if (data.fotosAEliminar && data.fotosAEliminar.length > 0) {
                 data.fotosAEliminar.forEach((id) => {
                     formData.append("fotos_a_eliminar[]", String(id));
                 });
+            }
+
+            // 6. Imagen de portada
+            const anyData = data as any
+            if (anyData.portada_index !== undefined && anyData.portada_index !== null) {
+                formData.append("portada_index", String(anyData.portada_index))
+            }
+            if (anyData.portada_foto_id !== undefined && anyData.portada_foto_id !== null) {
+                formData.append("portada_foto_id", String(anyData.portada_foto_id))
             }
 
 

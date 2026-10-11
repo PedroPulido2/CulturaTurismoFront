@@ -21,10 +21,6 @@ export type AuthModule = {
 export type AuthRole = {
   id_rol?: number | string;
   nombre?: string;
-  pivot?: {
-    usuario_id_usuario?: number | string;
-    rol_id_rol?: number | string;
-  };
   [key: string]: unknown;
 };
 
@@ -40,6 +36,8 @@ export type AuthProfile = {
   telefono?: number | string;
   fecha_creacion?: string;
   url_foto?: string | null;
+  id_rol?: number | string;
+  rol?: AuthRole;
   roles?: AuthRole[];
   modulos?: AuthModule[];
   [key: string]: unknown;
@@ -311,10 +309,22 @@ export function getProfileName(profile: AuthProfile | null) {
   return fullName || String(profile.correo || "Administrador");
 }
 
-// Extracción de roles desde el arreglo relacional devuelto por Eloquent (`roles: [{ id_rol: 2, nombre: "Administrador", ... }]`)
+// Extracción de rol desde el nuevo esquema: id_rol directo en usuario o objeto 'rol' eager-loaded.
+// Se mantiene compatibilidad con el array 'roles' del esquema anterior.
 function getPrimaryRoleId(profile: AuthProfile | null): number | string | undefined {
   if (!profile) return undefined;
 
+  // Nuevo esquema: id_rol directo en el modelo Usuario
+  if (profile.id_rol !== undefined && profile.id_rol !== null) {
+    return profile.id_rol;
+  }
+
+  // Nuevo esquema: objeto 'rol' eager-loaded (Usuario::with(['rol']))
+  if (profile.rol && typeof profile.rol === "object") {
+    return profile.rol.id_rol ?? (profile.rol as any).id;
+  }
+
+  // Compatibilidad con esquema anterior (array 'roles')
   if (Array.isArray(profile.roles) && profile.roles.length > 0) {
     const firstRole = profile.roles[0];
     if (typeof firstRole === "object" && firstRole !== null) {
@@ -323,13 +333,20 @@ function getPrimaryRoleId(profile: AuthProfile | null): number | string | undefi
     return firstRole as any;
   }
 
-  return (profile as any).id_rol ?? (profile as any).role ?? (profile as any).rol;
+  return (profile as any).role ?? (profile as any).rol ?? undefined;
 }
 
 export function getProfileRole(profile: AuthProfile | null) {
   if (!profile) return "Visitante";
 
-  // Comprobar nombre de roles en el arreglo
+  // Nuevo esquema: objeto 'rol' con nombre
+  if (profile.rol && typeof profile.rol === "object" && typeof profile.rol.nombre === "string") {
+    const nameLower = profile.rol.nombre.toLowerCase();
+    if (nameLower.includes("super")) return "Superadministrador";
+    if (nameLower.includes("admin")) return "Administrador";
+  }
+
+  // Compatibilidad: array 'roles'
   if (Array.isArray(profile.roles)) {
     for (const r of profile.roles) {
       if (typeof r === "object" && r !== null && typeof r.nombre === "string") {
@@ -356,6 +373,12 @@ export function getProfileRole(profile: AuthProfile | null) {
 export function isSuperAdmin(profile: AuthProfile | null) {
   if (!profile) return false;
 
+  // Nuevo esquema: objeto 'rol'
+  if (profile.rol && typeof profile.rol === "object" && typeof profile.rol.nombre === "string") {
+    if (profile.rol.nombre.toLowerCase().includes("super")) return true;
+  }
+
+  // Compatibilidad: array 'roles'
   if (Array.isArray(profile.roles)) {
     for (const r of profile.roles) {
       if (typeof r === "object" && r !== null && typeof r.nombre === "string") {
@@ -373,6 +396,13 @@ export function isAdmin(profile: AuthProfile | null) {
 
   if (isSuperAdmin(profile)) return true;
 
+  // Nuevo esquema: objeto 'rol'
+  if (profile.rol && typeof profile.rol === "object" && typeof profile.rol.nombre === "string") {
+    const nameLower = profile.rol.nombre.toLowerCase();
+    if (nameLower.includes("administrador") || nameLower.includes("admin")) return true;
+  }
+
+  // Compatibilidad: array 'roles'
   if (Array.isArray(profile.roles)) {
     for (const r of profile.roles) {
       if (typeof r === "object" && r !== null && typeof r.nombre === "string") {

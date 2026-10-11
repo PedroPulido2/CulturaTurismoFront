@@ -1,5 +1,10 @@
 // types.ts
 
+export interface TipoCocina {
+    id_tipo_cocina: number;
+    nombre: string;
+}
+
 export interface PrestadorBase {
     id: string;
     nombre: string;
@@ -11,13 +16,13 @@ export interface PrestadorBase {
     web?: string;
     id_direccion?: string;
     direccion?: string;
-    isvisible?: boolean;
+    is_visible?: boolean;
     imageUrl: string;
 }
 
 export interface Restaurante extends PrestadorBase {
     categoria: "Restaurante";
-    tipo_cocina: string;
+    id_tipo_cocina?: number | string | null;
     horarios: string;
     propietario: string;
     capacidad: number;
@@ -64,5 +69,4 @@ export interface Guia extends PrestadorBase {
   numero_tarjeta: string
 }
 
-// Para cuando necesites un tipo que abarque cualquier prestador
 export type Prestador = Restaurante | Hotel | Agencia;

@@ -4,21 +4,23 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
-import { Loader2, ArrowLeft, Save, Building2 } from "lucide-react"
-import { GaleriaForm } from "../components/galeria-form"
+import { Loader2, ArrowLeft, Save, Building2, MapPin } from "lucide-react"
+import { GaleriaForm, type ImageFile } from "../components/galeria-form"
+import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import type { Hotel } from "../types"
 import { motion } from "framer-motion"
-
-interface ImageFile {
-    id: string
-    file: File
-    preview: string
-}
 
 interface HotelFormProps {
     hotel?: Hotel & { fotosOriginales?: any[] } | null
     onBack: () => void
-    onSave: (data: Partial<Hotel> & { imageFiles?: File[], fotosAEliminar?: number[] }) => Promise<void>
+    onSave: (data: Partial<Hotel> & {
+        imageFiles?: File[]
+        fotosAEliminar?: number[]
+        portada_index?: number
+        portada_foto_id?: number
+        latitud?: number | null
+        longitud?: number | null
+    }) => Promise<void>
 }
 
 export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
@@ -29,10 +31,28 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
     const [newImages, setNewImages] = useState<ImageFile[]>([])
     const [existingImages, setExistingImages] = useState<any[]>([])
     const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
+    const [portadaKey, setPortadaKey] = useState<string | number | null>(null)
+
+    const existingLat = (hotel as any)?.latitud ?? (hotel as any)?.lat ?? null
+    const existingLng = (hotel as any)?.longitud ?? (hotel as any)?.lng ?? null
+    const [coords, setCoords] = useState<Coordinates | null>(
+        existingLat && existingLng ? { lat: Number(existingLat), lng: Number(existingLng) } : null
+    )
 
     useEffect(() => {
         if (hotel?.fotosOriginales) {
             setExistingImages(hotel.fotosOriginales)
+        }
+    }, [hotel])
+
+    // Actualizar coordenadas cuando cambia el hotel
+    useEffect(() => {
+        const existingLat = (hotel as any)?.latitud ?? (hotel as any)?.lat ?? null
+        const existingLng = (hotel as any)?.longitud ?? (hotel as any)?.lng ?? null
+        if (existingLat && existingLng) {
+            setCoords({ lat: Number(existingLat), lng: Number(existingLng) })
+        } else {
+            setCoords(null)
         }
     }, [hotel])
 
@@ -44,17 +64,17 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
         direccion: hotel?.direccion || "",
         nombre_contacto: hotel?.nombre_contacto || "",
 
-        n_habitaciones_totales: hotel?.n_habitaciones_totales || 0,
-        n_habitaciones_simples: hotel?.n_habitaciones_simples || 0,
-        n_habitaciones_dobles: hotel?.n_habitaciones_dobles || 0,
-        n_habitaciones_suites: hotel?.n_habitaciones_suites || 0,
+        n_habitaciones_totales: hotel?.n_habitaciones_totales !== null && hotel?.n_habitaciones_totales !== undefined ? Number(hotel.n_habitaciones_totales) : 0,
+        n_habitaciones_simples: hotel?.n_habitaciones_simples !== null && hotel?.n_habitaciones_simples !== undefined ? Number(hotel.n_habitaciones_simples) : 0,
+        n_habitaciones_dobles: hotel?.n_habitaciones_dobles !== null && hotel?.n_habitaciones_dobles !== undefined ? Number(hotel.n_habitaciones_dobles) : 0,
+        n_habitaciones_suites: hotel?.n_habitaciones_suites !== null && hotel?.n_habitaciones_suites !== undefined ? Number(hotel.n_habitaciones_suites) : 0,
 
         petfriendly: hotel?.petfriendly || false,
         acceso_discapacidad: hotel?.acceso_discapacidad || false,
         parqueadero: hotel?.parqueadero || false,
         restaurante: hotel?.restaurante || false,
 
-        calificacion_salud: !!hotel?.calificacion_salud,
+        calificacion_salud: hotel?.calificacion_salud,
         visita_inspeccion_turismo: !!hotel?.visita_inspeccion_turismo,
 
         observaciones: hotel?.observaciones || "",
@@ -64,7 +84,6 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
         whatsapp: hotel?.whatsapp || "",
         web: hotel?.web || "",
     })
-
     type DataKeys = keyof typeof data
 
     const setField = <K extends DataKeys>(key: K, value: typeof data[K]) => {
@@ -73,7 +92,12 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
     }
 
     const getString = (key: DataKeys) => String(data[key] ?? "")
-    const getNumber = (key: DataKeys) => Number(data[key] ?? 0)
+    const getNumber = (key: DataKeys) => {
+        const val = data[key]
+        if (val === null || val === undefined || val === "") return ""
+        const num = Number(val)
+        return isNaN(num) ? "" : num
+    }
     const getBoolean = (key: DataKeys) => Boolean(data[key])
 
     const validate = () => {
@@ -88,6 +112,16 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
         return Object.keys(newErrors).length === 0
     }
 
+    const resolvePortada = () => {
+        if (portadaKey === null) return {}
+        if (typeof portadaKey === "string" && portadaKey.startsWith("new-")) {
+            const idx = newImages.findIndex((img) => img.id === portadaKey.replace("new-", ""))
+            return idx >= 0 ? { portada_index: idx } : {}
+        }
+        if (typeof portadaKey === "number") return { portada_foto_id: portadaKey }
+        return {}
+    }
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
@@ -98,9 +132,12 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
             await onSave({
                 ...data,
                 categoria: "Hotel" as const,
+                latitud: coords?.lat ?? null,
+                longitud: coords?.lng ?? null,
                 imageFiles: newImages.map((img) => img.file),
-                fotosAEliminar
-            })
+                fotosAEliminar,
+                ...resolvePortada(),
+            } as any)
         } finally {
             setIsSubmitting(false)
         }
@@ -161,34 +198,34 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
                     <p className="text-sm text-gray-500 mb-6">
                         Completa la información básica del establecimiento
                     </p>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-                            {[
-                                { label: "Nombre", key: "nombre", placeholder: "Hotel Los Alpes" },
-                                { label: "RNT", key: "rnt", placeholder: "12345" },
-                                { label: "Dirección", key: "direccion", placeholder: "Cra 14 #12-30 Sogamoso" },
-                                { label: "Nombre Contacto", key: "nombre_contacto", placeholder: "Juan Pérez" }
-                            ].map((f) => (
-                                <motion.div key={f.key} variants={item}>
-                                    <Label>{f.label}</Label>
-                                    <Input
-                                        placeholder={f.placeholder}
-                                        value={getString(f.key as DataKeys)}
-                                        onChange={(e) => {
-                                            let value = e.target.value
+                        {[
+                            { label: "Nombre", key: "nombre", placeholder: "Hotel Los Alpes" },
+                            { label: "RNT", key: "rnt", placeholder: "12345" },
+                            { label: "Dirección", key: "direccion", placeholder: "Cra 14 #12-30 Sogamoso" },
+                            { label: "Nombre Contacto", key: "nombre_contacto", placeholder: "Juan Pérez" }
+                        ].map((f) => (
+                            <motion.div key={f.key} variants={item}>
+                                <Label>{f.label}</Label>
+                                <Input
+                                    placeholder={f.placeholder}
+                                    value={getString(f.key as DataKeys)}
+                                    onChange={(e) => {
+                                        let value = e.target.value
 
-                                            // Si es RNT → solo números
-                                            if (f.key === "rnt") {
-                                                value = value.replace(/\D/g, "")
-                                            }
+                                        // Si es RNT → solo números
+                                        if (f.key === "rnt") {
+                                            value = value.replace(/\D/g, "")
+                                        }
 
-                                            setField(f.key as DataKeys, value)
-                                        }}
-                                        className="h-11 rounded-xl placeholder:text-gray-300"
-                                    />
-                                </motion.div>
-                            ))}
-                        </div>
+                                        setField(f.key as DataKeys, value)
+                                    }}
+                                    className="h-11 rounded-xl placeholder:text-gray-300"
+                                />
+                            </motion.div>
+                        ))}
+                    </div>
                 </motion.section>
 
                 {/* 2. HABITACIONES */}
@@ -215,7 +252,7 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
                                     type="number"
                                     value={getNumber(f.key as DataKeys)}
                                     onChange={(e) => {
-                                        const value = Math.max(0, Number(e.target.value))
+                                        const value = e.target.value ? Math.max(0, Number(e.target.value)) : 0
                                         setField(f.key as DataKeys, value)
                                     }}
                                     className="h-11 rounded-xl"
@@ -271,30 +308,46 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
 
                         {/* SANIDAD */}
                         <motion.div
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                            onClick={() =>
-                                setField(
-                                    "calificacion_salud" as DataKeys,
-                                    !getBoolean("calificacion_salud" as DataKeys)
-                                )
-                            }
-                            className={`cursor-pointer p-5 rounded-xl border transition duration-200 ${getBoolean("calificacion_salud" as DataKeys)
-                                ? "bg-green-50 border-green-500 shadow-sm"
-                                : "bg-white hover:bg-slate-50"
-                                }`}
+                            className="p-5 rounded-xl border bg-white transition duration-200"
                         >
-                            <div className="flex items-start justify-between gap-4">
-
+                            <div className="flex flex-col gap-3">
                                 <div>
-                                    <p className="font-semibold text-gray-800">
+                                    <label
+                                        htmlFor="calificacion_salud"
+                                        className="block font-semibold text-gray-800"
+                                    >
                                         Concepto Sanitario
-                                    </p>
+                                    </label>
+
                                     <p className="text-sm text-gray-500 mt-1">
-                                        Indica si el hotel cuenta con una calificación sanitaria oficial
-                                        que certifica el cumplimiento de normas de higiene y salud.
+                                        Ingresa la calificación numérica obtenida según
+                                        los indicadores de sanidad del establecimiento.
                                     </p>
                                 </div>
+
+                                <input
+                                    id="calificacion_salud"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    max="100.00"
+                                    value={getNumber("calificacion_salud" as DataKeys) ?? ""}
+                                    onKeyDown={(e) => {
+                                        if (e.key === ",") {
+                                            e.preventDefault();
+                                        }
+                                    }}
+                                    onChange={(e) => {
+                                        const value = e.target.value;
+
+                                        setField(
+                                            "calificacion_salud" as DataKeys,
+                                            value === "" ? "" : Number(value)
+                                        );
+                                    }}
+                                    placeholder="Ingresa la calificación"
+                                    className="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-sm outline-none transition focus:border-[#6b1d1d] focus:bg-white focus:ring-2 focus:ring-[#6b1d1d]/10"
+                                />
                             </div>
                         </motion.div>
 
@@ -444,6 +497,23 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
                 </motion.section>
 
                 {/* 7. GALERÍA */}
+                {/* UBICACIÓN EN MAPA */}
+                <section className="bg-white p-6 rounded-2xl border shadow-sm">
+                    <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
+                        <MapPin className="h-5 w-5 text-[#6b1d1d]" />
+                        Ubicación en el mapa
+                    </h3>
+                    <p className="text-sm text-gray-500 mb-5">
+                        Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
+                    </p>
+                    <InteractiveMapPicker
+                        value={coords}
+                        onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
+                        addressHint={(data as any).direccion || (data as any).nombre}
+                    />
+                </section>
+
+                {/* 8. GALERÍA */}
                 <GaleriaForm
                     newImages={newImages}
                     setNewImages={setNewImages}
@@ -451,6 +521,8 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
                     setExistingImages={setExistingImages}
                     fotosAEliminar={fotosAEliminar}
                     setFotosAEliminar={setFotosAEliminar}
+                    portadaKey={portadaKey}
+                    setPortadaKey={setPortadaKey}
                 />
 
                 {/* ACCIONES */}

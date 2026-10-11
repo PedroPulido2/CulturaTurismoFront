@@ -5,12 +5,15 @@ import Link from "next/link"
 import { gdriveUrl } from "@/lib/events"
 import { apiUrl } from "@/lib/api"
 import { useParams, useSearchParams } from "next/navigation"
-import { MapPin, Clock, Phone, Globe, ArrowLeft, Star, Instagram, Facebook, MessageCircle, Share2, Navigation, Mail, User, Building2, UtensilsCrossed, Briefcase, BedDouble, Users, Car, PawPrint, Accessibility, ShieldCheck, ClipboardCheck, FileText, MapPinned, ChefHat, Utensils, BadgeCheck, Loader2 } from "lucide-react"
+import {
+    MapPin, Clock, Phone, Globe, ArrowLeft, Instagram, Facebook, MessageCircle, Navigation, Mail, Building2, UtensilsCrossed,
+    Briefcase, BedDouble, Users, Car, PawPrint, Accessibility, ShieldCheck, ClipboardCheck, MapPinned, ChefHat, Utensils, BadgeCheck, Loader2
+} from "lucide-react"
+
 import { Header } from "@/components/header"
 import { ImageGallery } from "../../image-gallery"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
 import ShareModal from "@/components/share-section"
 
 // Configuración estética de categorías en el Front
@@ -30,8 +33,6 @@ export default function PrestadorDetailPage() {
     // --- ESTADOS PARA DATOS REALES ---
     const [prestador, setPrestador] = useState<any>(null)
     const [cargando, setCargando] = useState(true)
-
-
 
     useEffect(() => {
         if (!id) return
@@ -179,43 +180,25 @@ export default function PrestadorDetailPage() {
     const CategoriaIcon = config.icon
 
     // Construcción de la URL para el mapa de Google Maps
-    const ubicacionBusqueda =
-        prestador?.direccion?.trim()
-            ? `${prestador.nombre}, ${prestador.direccion}, Sogamoso, Boyacá`
-            : `${prestador.nombre}, Sogamoso, Boyacá`
+    // Prioridad: coordenadas exactas (lat/lng) → búsqueda por nombre+dirección
+    const lat = prestador?.latitud ?? prestador?.lat ?? null
+    const lng = prestador?.longitud ?? prestador?.lng ?? null
+    const hasCoords = lat !== null && lng !== null && (Number(lat) !== 0 || Number(lng) !== 0)
 
-    const mapaEmbedUrl = `https://www.google.com/maps?q=${encodeURIComponent(
-        ubicacionBusqueda
-    )}&output=embed`
-
-    const mapaNavegacionUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-        ubicacionBusqueda
-    )}`
+    const mapaEmbedUrl = hasCoords
+        ? `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}&output=embed`
+        : (() => {
+            const ubicacionBusqueda = prestador?.direccion?.trim()
+                ? `${prestador.nombre}, ${prestador.direccion}, Sogamoso, Boyacá`
+                : `${prestador.nombre}, Sogamoso, Boyacá`
+            return `https://www.google.com/maps?q=${encodeURIComponent(ubicacionBusqueda)}&output=embed`
+        })()
 
     const formatPhoneNumber = (phone: any) => {
         if (!phone) return ""
-
-        // Convertimos explícitamente a String para evitar que colapse si viene como número desde la BD
         const phoneStr = String(phone).trim()
-
-        // Si el teléfono no tiene la longitud estándar de celular (10 dígitos), lo retorna sin formatear
         if (phoneStr.length !== 10) return phoneStr
-
         return `+57 ${phoneStr.slice(0, 3)} ${phoneStr.slice(3, 6)} ${phoneStr.slice(6)}`
-    }
-
-    const handleShare = async () => {
-        if (navigator.share) {
-            try {
-                await navigator.share({
-                    title: prestador.nombre,
-                    text: `Descubre ${prestador.nombre} en Sogamoso`,
-                    url: window.location.href,
-                })
-            } catch { /* Ignorar cancelación */ }
-        } else {
-            navigator.clipboard.writeText(window.location.href)
-        }
     }
 
     const renderCategorySpecificContent = () => {
@@ -325,25 +308,6 @@ export default function PrestadorDetailPage() {
                                     </Badge>
                                 </div>
 
-                                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl hover:bg-gray-100 transition">
-                                    <div className="flex items-center gap-3">
-                                        <ClipboardCheck className="h-5 w-5 text-emerald-600" />
-                                        <span className="text-gray-700">Salud</span>
-                                    </div>
-                                    <Badge className="bg-emerald-600 text-white">
-                                        {prestador.calificacion_salud || "N/A"}
-                                    </Badge>
-                                </div>
-
-                                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl hover:bg-gray-100 transition">
-                                    <div className="flex items-center gap-3">
-                                        <BadgeCheck className="h-5 w-5 text-gray-500" />
-                                        <span className="text-gray-700">Inspección</span>
-                                    </div>
-                                    <Badge className={prestador.visita_inspeccion_turismo ? "bg-emerald-600 text-white" : "bg-gray-400 text-white"}>
-                                        {prestador.visita_inspeccion_turismo ? "Aprobada" : "Pendiente"}
-                                    </Badge>
-                                </div>
                             </div>
                         </div>
                     </>
@@ -389,7 +353,7 @@ export default function PrestadorDetailPage() {
                                 </div>
 
                                 <Badge className="bg-orange-600 text-white text-base px-4 py-1.5 relative z-10">
-                                    {prestador.tipo_cocina || "No especificada"}
+                                    {prestador?.tipo_cocina?.nombre || "No especificada"}
                                 </Badge>
                             </div>
 
@@ -564,7 +528,7 @@ export default function PrestadorDetailPage() {
                                 nombre={prestador.nombre}
                             />
 
-                            {/* Contenido Dinámico por Categoría en lugar de Descripción estática */}
+                            {/* Contenido Dinámico por Categoría */}
                             {renderCategorySpecificContent()}
 
                         </div>
@@ -787,7 +751,7 @@ export default function PrestadorDetailPage() {
                 <ShareModal
                     isOpen={shareOpen}
                     onClose={() => setShareOpen(false)}
-                    shareUrl={window.location.href}
+                    shareUrl={typeof window !== "undefined" ? window.location.href : ""}
                 />
             )}
         </div>

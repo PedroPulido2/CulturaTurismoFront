@@ -5,35 +5,64 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Loader2, ArrowLeft, Save, Utensils } from "lucide-react"
-import { GaleriaForm } from "../components/galeria-form"
-import type { Restaurante } from "../types"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Loader2, ArrowLeft, Save, Utensils, MapPin } from "lucide-react"
+import { GaleriaForm, type ImageFile } from "../components/galeria-form"
+import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
+import type { Restaurante, TipoCocina } from "../types"
+import { fetchTiposCocina } from "../controlador-general"
 import { motion } from "framer-motion"
 
-interface ImageFile {
-    id: string
-    file: File
-    preview: string
-}
-
 interface RestauranteFormProps {
-    restaurante?: Restaurante & { fotosOriginales?: any[] } | null
+    restaurante?: (Restaurante & { fotosOriginales?: any[] }) | null
     onBack: () => void
-    onSave: (data: Partial<Restaurante> & { imageFiles?: File[], fotosAEliminar?: number[] }) => Promise<void>
+    onSave: (data: Partial<Restaurante> & {
+        imageFiles?: File[]
+        fotosAEliminar?: number[]
+        portada_index?: number
+        portada_foto_id?: number
+        latitud?: number | null
+        longitud?: number | null
+    }) => Promise<void>
 }
 
 export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteFormProps) {
-
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [errors, setErrors] = useState<Record<string, boolean>>({})
+
+    const [tiposCocina, setTiposCocina] = useState<TipoCocina[]>([])
+    const [loadingTipos, setLoadingTipos] = useState(true)
 
     const [newImages, setNewImages] = useState<ImageFile[]>([])
     const [existingImages, setExistingImages] = useState<any[]>([])
     const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
+    const [portadaKey, setPortadaKey] = useState<string | number | null>(null)
+
+    const existingLat = (restaurante as any)?.latitud ?? (restaurante as any)?.lat ?? null
+    const existingLng = (restaurante as any)?.longitud ?? (restaurante as any)?.lng ?? null
+    const [coords, setCoords] = useState<Coordinates | null>(
+        existingLat && existingLng ? { lat: Number(existingLat), lng: Number(existingLng) } : null
+    )
 
     useEffect(() => {
-        if (restaurante?.fotosOriginales) {
-            setExistingImages(restaurante.fotosOriginales)
+        fetchTiposCocina()
+            .then(setTiposCocina)
+            .catch((err) => console.error("Error al obtener tipos de cocina:", err))
+            .finally(() => setLoadingTipos(false))
+    }, [])
+
+    useEffect(() => {
+        if (restaurante?.fotosOriginales) setExistingImages(restaurante.fotosOriginales)
+    }, [restaurante])
+
+    // Actualizar coordenadas cuando cambia el restaurante
+    useEffect(() => {
+        const existingLat = (restaurante as any)?.latitud ?? (restaurante as any)?.lat ?? null
+        const existingLng = (restaurante as any)?.longitud ?? (restaurante as any)?.lng ?? null
+        if (existingLat && existingLng) {
+            setCoords({ lat: Number(existingLat), lng: Number(existingLng) })
+        } else {
+            setCoords(null)
         }
     }, [restaurante])
 
@@ -42,10 +71,10 @@ export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteForm
         celular: restaurante?.telefono || "",
         correo: restaurante?.correo || "",
         direccion: restaurante?.direccion || "",
-        tipo_cocina: restaurante?.tipo_cocina || "",
+        id_tipo_cocina: restaurante?.id_tipo_cocina ? String(restaurante.id_tipo_cocina) : "",
         horarios: restaurante?.horarios || "",
         propietario: restaurante?.propietario || "",
-        capacidad: restaurante?.capacidad || 0,
+        capacidad: restaurante?.capacidad !== null && restaurante?.capacidad !== undefined ? Number(restaurante.capacidad) : 0,
         platos_principales: restaurante?.platos_principales || "",
         instagram: restaurante?.instagram || "",
         facebook: restaurante?.facebook || "",
@@ -54,81 +83,79 @@ export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteForm
     })
 
     type DataKeys = keyof typeof data
-
     const setField = <K extends DataKeys>(key: K, value: typeof data[K]) => {
         setData((prev) => ({ ...prev, [key]: value }))
         if (errors[key]) setErrors((prev) => ({ ...prev, [key]: false }))
     }
-
     const getString = (key: DataKeys) => String(data[key] ?? "")
-    const getNumber = (key: DataKeys) => Number(data[key] ?? 0)
+    const getNumber = (key: DataKeys) => {
+        const val = data[key]
+        if (val === null || val === undefined || val === "") return ""
+        const num = Number(val)
+        return isNaN(num) ? "" : num
+    }
 
     const validate = () => {
-        const newErrors: Record<string, boolean> = {}
+        const e: Record<string, boolean> = {}
+        if (!getString("nombre").trim()) e.nombre = true
+        if (!getString("celular").trim()) e.celular = true
+        if (!getString("direccion").trim()) e.direccion = true
+        if (!getString("id_tipo_cocina").trim()) e.id_tipo_cocina = true
+        setErrors(e)
+        return Object.keys(e).length === 0
+    }
 
-        if (!getString("nombre").trim()) newErrors.nombre = true
-        if (!getString("celular").trim()) newErrors.celular = true
-        if (!getString("direccion").trim()) newErrors.direccion = true
-        if (!getString("tipo_cocina").trim()) newErrors.tipo_cocina = true
-
-        setErrors(newErrors)
-        return Object.keys(newErrors).length === 0
+    const resolvePortada = () => {
+        if (portadaKey === null) return {}
+        if (typeof portadaKey === "string" && portadaKey.startsWith("new-")) {
+            const idx = newImages.findIndex((img) => img.id === portadaKey.replace("new-", ""))
+            return idx >= 0 ? { portada_index: idx } : {}
+        }
+        if (typeof portadaKey === "number") return { portada_foto_id: portadaKey }
+        return {}
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
-
         setIsSubmitting(true)
-
         try {
             await onSave({
                 ...data,
+                id_tipo_cocina: Number(data.id_tipo_cocina),
                 categoria: "Restaurante" as const,
+                latitud: coords?.lat ?? null,
+                longitud: coords?.lng ?? null,
                 imageFiles: newImages.map((img) => img.file),
-                fotosAEliminar
-            })
+                fotosAEliminar,
+                ...resolvePortada(),
+            } as any)
         } finally {
             setIsSubmitting(false)
         }
     }
 
-    const container = {
-        hidden: { opacity: 0 },
-        show: { opacity: 1, transition: { staggerChildren: 0.08 } }
-    }
-
-    const item = {
-        hidden: { opacity: 0, y: 15 },
-        show: { opacity: 1, y: 0 }
+    const anim = {
+        container: { hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.08 } } },
+        item: { hidden: { opacity: 0, y: 15 }, show: { opacity: 1, y: 0 } },
     }
 
     return (
         <div className="bg-slate-50 rounded-2xl border shadow-lg overflow-hidden">
-
             {/* HEADER */}
             <div className="relative bg-gradient-to-br from-[#651b1b] via-[#842828] to-[#b83d3d] p-6 overflow-hidden">
                 <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
                 <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
-
                 <div className="flex justify-between items-center relative z-10">
                     <div>
                         <h2 className="text-3xl font-bold text-white flex items-center gap-2">
                             <Utensils className="h-7 w-7" />
                             {restaurante ? "Editar Restaurante" : "Nuevo Restaurante"}
                         </h2>
-                        <p className="text-white/80 mt-1">
-                            Gestión profesional de la oferta gastronómica
-                        </p>
+                        <p className="text-white/80 mt-1">Gestión profesional de la oferta gastronómica</p>
                     </div>
-
-                    <Button
-                        type="button"
-                        onClick={onBack}
-                        className="bg-white/10 hover:bg-white/20 text-white rounded-xl"
-                    >
-                        <ArrowLeft className="w-4 h-4 mr-2" />
-                        Volver
+                    <Button type="button" onClick={onBack} className="bg-white/10 hover:bg-white/20 text-white rounded-xl">
+                        <ArrowLeft className="w-4 h-4 mr-2" />Volver
                     </Button>
                 </div>
             </div>
@@ -136,218 +163,120 @@ export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteForm
             <form onSubmit={handleSubmit} className="p-6 space-y-8">
 
                 {/* 1. INFORMACIÓN GENERAL */}
-                <motion.section
-                    variants={container}
-                    initial="hidden"
-                    animate="show"
-                    className="bg-white p-6 rounded-2xl border shadow-sm"
-                >
-                    <h3 className="text-lg font-semibold mb-4">
-                        Información Comercial
-                    </h3>
-                    <p className="text-sm text-gray-500 mb-6">
-                        Completa la información básica del establecimiento
-                    </p>
+                <motion.section variants={anim.container} initial="hidden" animate="show" className="bg-white p-6 rounded-2xl border shadow-sm">
+                    <h3 className="text-lg font-semibold mb-4">Información Comercial</h3>
+                    <p className="text-sm text-gray-500 mb-6">Completa la información básica del establecimiento</p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-                        <motion.div variants={item}>
+                        <motion.div variants={anim.item}>
                             <Label>Nombre *</Label>
-                            <Input
-                                placeholder="Restaurante La Casona"
-                                value={getString("nombre")}
-                                onChange={(e) => setField("nombre", e.target.value)}
-                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.nombre ? "border-red-500" : ""}`}
-                            />
+                            <Input placeholder="Restaurante La Casona" value={getString("nombre")} onChange={(e) => setField("nombre", e.target.value)} className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.nombre ? "border-red-500" : ""}`} />
                         </motion.div>
-
-                        <motion.div variants={item}>
+                        <motion.div variants={anim.item}>
                             <Label>Propietario / Representante</Label>
-                            <Input
-                                placeholder="María Gómez"
-                                value={getString("propietario")}
-                                onChange={(e) => setField("propietario", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Input placeholder="María Gómez" value={getString("propietario")} onChange={(e) => setField("propietario", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
                         </motion.div>
-
-                        <motion.div variants={item}>
+                        <motion.div variants={anim.item}>
                             <Label>Dirección *</Label>
-                            <Input
-                                placeholder="Cra 14 #12-30 Sogamoso"
-                                value={getString("direccion")}
-                                onChange={(e) => setField("direccion", e.target.value)}
-                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.direccion ? "border-red-500" : ""}`}
-                            />
+                            <Input placeholder="Cra 14 #12-30 Sogamoso" value={getString("direccion")} onChange={(e) => setField("direccion", e.target.value)} className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.direccion ? "border-red-500" : ""}`} />
                         </motion.div>
-
-                        <motion.div variants={item}>
+                        <motion.div variants={anim.item}>
                             <Label>Capacidad (Personas)</Label>
-                            <Input
-                                type="number"
-                                placeholder="50"
-                                value={getNumber("capacidad")}
-                                onChange={(e) => {
-                                    const value = Math.max(0, Number(e.target.value))
-                                    setField("capacidad", value)
-                                }}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Input type="number" placeholder="50" value={getNumber("capacidad")} onChange={(e) => setField("capacidad", e.target.value ? Math.max(0, Number(e.target.value)) : 0)} className="h-11 rounded-xl placeholder:text-gray-300" />
                         </motion.div>
                     </div>
                 </motion.section>
 
-                {/* 2. PROPUESTA GASTRONÓMICA */}
-                <motion.section
-                    variants={container}
-                    initial="hidden"
-                    animate="show"
-                    className="bg-white p-6 rounded-2xl border shadow-sm"
-                >
-                    <h3 className="text-lg font-semibold mb-4">
-                        Gastronomía y Operación
-                    </h3>
-
+                {/* 2. GASTRONOMÍA */}
+                <motion.section variants={anim.container} initial="hidden" animate="show" className="bg-white p-6 rounded-2xl border shadow-sm">
+                    <h3 className="text-lg font-semibold mb-4">Gastronomía y Operación</h3>
                     <div className="grid md:grid-cols-2 gap-4">
-                        <motion.div variants={item}>
+                        <motion.div variants={anim.item}>
                             <Label>Tipo de Cocina *</Label>
-                            <Input
-                                placeholder="Ej: Tradicional boyacense, Internacional, Parrilla..."
-                                value={getString("tipo_cocina")}
-                                onChange={(e) => setField("tipo_cocina", e.target.value)}
-                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.tipo_cocina ? "border-red-500" : ""}`}
-                            />
+                            <Select value={getString("id_tipo_cocina") || undefined} onValueChange={(val) => setField("id_tipo_cocina", val)} disabled={loadingTipos}>
+                                <SelectTrigger className={`h-11 rounded-xl bg-white ${errors.id_tipo_cocina ? "border-red-500" : ""}`}>
+                                    <SelectValue placeholder={loadingTipos ? "Cargando..." : "Selecciona un tipo de cocina"} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {tiposCocina.map((tipo) => (
+                                        <SelectItem key={tipo.id_tipo_cocina} value={String(tipo.id_tipo_cocina)}>{tipo.nombre}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </motion.div>
-
-                        <motion.div variants={item}>
+                        <motion.div variants={anim.item}>
                             <Label>Horarios de Atención</Label>
-                            <Input
-                                placeholder="Ej: Lunes a Sábado 11:00 AM - 9:00 PM"
-                                value={getString("horarios")}
-                                onChange={(e) => setField("horarios", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Input placeholder="Ej: Lunes a Sábado 11:00 AM - 9:00 PM" value={getString("horarios")} onChange={(e) => setField("horarios", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
                         </motion.div>
-
-                        <motion.div variants={item} className="md:col-span-2 mt-2">
+                        <motion.div variants={anim.item} className="md:col-span-2 mt-2">
                             <Label>Platos Principales / Especialidades</Label>
-                            <Textarea
-                                placeholder="Describe los platos característicos, menús especiales o la esencia de la oferta del restaurante..."
-                                value={getString("platos_principales")}
-                                onChange={(e) => setField("platos_principales", e.target.value)}
-                                rows={3}
-                                className="rounded-xl mt-1 resize-none placeholder:text-gray-300"
-                            />
+                            <Textarea placeholder="Describe los platos característicos..." value={getString("platos_principales")} onChange={(e) => setField("platos_principales", e.target.value)} rows={3} className="rounded-xl mt-1 resize-none placeholder:text-gray-300" />
                         </motion.div>
                     </div>
                 </motion.section>
 
-                {/* 3. CONTACTO Y REDES */}
-                <motion.section className="bg-white p-6 rounded-2xl border">
-                    <h3 className="text-lg font-semibold mb-4">
-                        Contacto y Redes Digitales
+                {/* 3. UBICACIÓN EN MAPA */}
+                <section className="bg-white p-6 rounded-2xl border shadow-sm">
+                    <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
+                        <MapPin className="h-5 w-5 text-[#6b1d1d]" />
+                        Ubicación en el mapa
                     </h3>
+                    <p className="text-sm text-gray-500 mb-5">
+                        Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
+                    </p>
+                    <InteractiveMapPicker
+                        value={coords}
+                        onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
+                        addressHint={getString("direccion") || getString("nombre")}
+                    />
+                </section>
 
+                {/* 4. CONTACTO Y REDES */}
+                <section className="bg-white p-6 rounded-2xl border">
+                    <h3 className="text-lg font-semibold mb-4">Contacto y Redes Digitales</h3>
                     <div className="grid md:grid-cols-3 gap-4">
-
                         <div>
                             <Label>Celular *</Label>
-                            <Input
-                                value={getString("celular")}
-                                onChange={(e) => {
-                                    const value = e.target.value.replace(/\D/g, "")
-                                    setField("celular", value)
-                                }}
-                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.celular ? "border-red-500" : ""}`}
-                                placeholder="3001234567"
-                            />
+                            <Input value={getString("celular")} onChange={(e) => setField("celular", e.target.value.replace(/\D/g, ""))} className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.celular ? "border-red-500" : ""}`} placeholder="3001234567" />
                         </div>
-
                         <div>
                             <Label>Correo</Label>
-                            <Input
-                                placeholder="restaurante@email.com"
-                                value={getString("correo")}
-                                onChange={(e) => setField("correo", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Input placeholder="restaurante@email.com" value={getString("correo")} onChange={(e) => setField("correo", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
                         </div>
-
                         <div>
                             <Label>WhatsApp</Label>
-                            <Input
-                                value={getString("whatsapp")}
-                                onChange={(e) => {
-                                    const value = e.target.value.replace(/\D/g, "")
-                                    setField("whatsapp", value)
-                                }}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                                placeholder="3001234567"
-                            />
+                            <Input value={getString("whatsapp")} onChange={(e) => setField("whatsapp", e.target.value.replace(/\D/g, ""))} className="h-11 rounded-xl placeholder:text-gray-300" placeholder="3001234567" />
                         </div>
-
                         <div>
                             <Label>Instagram</Label>
-                            <Input
-                                placeholder="@restaurante_ejemplo"
-                                value={getString("instagram")}
-                                onChange={(e) => setField("instagram", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Input placeholder="@restaurante_ejemplo" value={getString("instagram")} onChange={(e) => setField("instagram", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
                         </div>
-
                         <div>
                             <Label>Facebook</Label>
-                            <Input
-                                placeholder="https://facebook.com/restaurante"
-                                value={getString("facebook")}
-                                onChange={(e) => setField("facebook", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Input placeholder="https://facebook.com/restaurante" value={getString("facebook")} onChange={(e) => setField("facebook", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
                         </div>
-
                         <div>
                             <Label>Sitio Web</Label>
-                            <Input
-                                placeholder="https://restaurante-ejemplo.com"
-                                value={getString("web")}
-                                onChange={(e) => setField("web", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Input placeholder="https://restaurante-ejemplo.com" value={getString("web")} onChange={(e) => setField("web", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
                         </div>
-
                     </div>
-                </motion.section>
+                </section>
 
-                {/* 4. GALERÍA */}
+                {/* 5. GALERÍA */}
                 <GaleriaForm
-                    newImages={newImages}
-                    setNewImages={setNewImages}
-                    existingImages={existingImages}
-                    setExistingImages={setExistingImages}
-                    fotosAEliminar={fotosAEliminar}
-                    setFotosAEliminar={setFotosAEliminar}
+                    newImages={newImages} setNewImages={setNewImages}
+                    existingImages={existingImages} setExistingImages={setExistingImages}
+                    fotosAEliminar={fotosAEliminar} setFotosAEliminar={setFotosAEliminar}
+                    portadaKey={portadaKey} setPortadaKey={setPortadaKey}
                 />
 
                 {/* ACCIONES */}
                 <div className="flex justify-end gap-4">
-                    <Button type="button" variant="outline" onClick={onBack}>
-                        Cancelar
-                    </Button>
-
-                    <Button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="bg-green-600 hover:bg-green-700 text-white rounded-xl px-6"
-                    >
-                        {isSubmitting ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                            <Save className="w-4 h-4 mr-2" />
-                        )}
+                    <Button type="button" variant="outline" onClick={onBack}>Cancelar</Button>
+                    <Button type="submit" disabled={isSubmitting} className="bg-green-600 hover:bg-green-700 text-white rounded-xl px-6">
+                        {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                         Guardar
                     </Button>
                 </div>
-
             </form>
         </div>
     )

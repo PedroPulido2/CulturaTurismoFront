@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { gdriveUrl, type EventPayload, type EventRecord } from "@/lib/events"
+import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 
 export type EventFormState = Omit<EventPayload, "urlFoto" | "fotos" | "fotosAEliminar"> & {
   urlFoto: File | null
@@ -55,7 +56,10 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
   const [form, setForm] = useState<EventFormState>(emptyForm)
   const [dragActive, setDragActive] = useState(false)
   const [previewMainUrl, setPreviewMainUrl] = useState<string | null>(null)
-  
+
+  // Estado para coordenadas del mapa
+  const [coords, setCoords] = useState<Coordinates | null>(null)
+
   // Alertas y Confirmaciones
   const { showAlert } = useAlert()
   const { confirm } = useConfirmation()
@@ -69,9 +73,16 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
     if (editingEvent) {
       setForm(toFormState(editingEvent))
       setExistingImages(editingEvent.fotos || [])
+      // Cargar coordenadas existentes
+      if (editingEvent.latitud && editingEvent.longitud) {
+        setCoords({ lat: Number(editingEvent.latitud), lng: Number(editingEvent.longitud) })
+      } else {
+        setCoords(null)
+      }
     } else {
       setForm(emptyForm)
       setExistingImages([])
+      setCoords(null)
     }
     setNewImages([])
   }, [editingEvent])
@@ -182,7 +193,7 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    
+
     // Extraemos los archivos físicos de la galería
     const imageFiles = newImages.map((img) => img.file)
 
@@ -191,6 +202,8 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
       urlFoto: form.urlFoto ?? (form.urlFotoExistente || null),
       fotos: imageFiles, // Mandamos la nueva galería extraída
       fotosAEliminar: form.fotosAEliminar,
+      latitud: coords?.lat ?? null,
+      longitud: coords?.lng ?? null,
     }
     await onSave(payload)
   }
@@ -269,6 +282,18 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
               <Label htmlFor="direccion" className="flex items-center gap-1.5 text-gray-700"><MapPin className="size-4 text-green-500" /> Dirección / Lugar <span className="text-red-500">*</span></Label>
               <Input id="direccion" required value={form.direccion} onChange={(e) => updateField("direccion", e.target.value)} placeholder="Ej: Plaza de la Villa" />
             </div>
+          </div>
+
+          {/* Mapa interactivo para seleccionar ubicación */}
+          <div className="mt-4 pt-4 border-t border-gray-200">
+            <p className="text-sm text-gray-600 mb-3">
+              Selecciona la ubicación exacta en el mapa (opcional):
+            </p>
+            <InteractiveMapPicker
+              value={coords}
+              onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
+              addressHint={form.direccion || form.nombre}
+            />
           </div>
         </section>
 

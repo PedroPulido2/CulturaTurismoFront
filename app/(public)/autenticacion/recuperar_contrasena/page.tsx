@@ -4,6 +4,8 @@ import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertCircle, ArrowRight, CheckSquare, KeyRound, Lock } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { apiUrl } from "@/lib/api";
+import { ROUTES } from "@/lib/routes";
 
 export default function CambiarContrasena() {
   const router = useRouter();
@@ -47,19 +49,29 @@ export default function CambiarContrasena() {
     setIsLoading(true);
 
     try {
-      // AQUÍ VA TU LÓGICA DE BACKEND
-      // await resetPassword(token, password);
-      
-      // Simulamos tiempo de espera de red
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const response = await fetch(apiUrl("/password/restablecer"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ token, password, password_confirmation: confirmPassword }),
+      });
 
-      setSuccessMsg("Tu contraseña ha sido actualizada exitosamente.");
-      
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        const msg =
+          data && typeof data === "object" && typeof data.message === "string"
+            ? data.message
+            : "Ocurrió un error al actualizar la contraseña.";
+        throw new Error(msg);
+      }
+
+      setSuccessMsg(data?.message ?? "Tu contraseña ha sido actualizada exitosamente.");
+
       // Redirigir al login después de 3 segundos
       setTimeout(() => {
-        router.push("/login"); // Cambia la ruta según tu configuración
+        router.push(ROUTES.autenticacion);
       }, 3000);
-      
+
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ocurrió un error al actualizar la contraseña.");
     } finally {

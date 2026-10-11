@@ -7,20 +7,21 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, ArrowLeft, Save, Briefcase } from "lucide-react"
-import { GaleriaForm } from "../components/galeria-form"
+import { GaleriaForm, type ImageFile } from "../components/galeria-form"
 import type { Agencia } from "../types"
 import { motion } from "framer-motion"
-
-interface ImageFile {
-    id: string
-    file: File
-    preview: string
-}
 
 interface AgenciaFormProps {
     agencia?: Agencia & { fotosOriginales?: any[] } | null
     onBack: () => void
-    onSave: (data: Partial<Agencia> & { imageFiles?: File[], fotosAEliminar?: number[] }) => Promise<void>
+    onSave: (data: Partial<Agencia> & {
+        imageFiles?: File[]
+        fotosAEliminar?: number[]
+        portada_index?: number
+        portada_foto_id?: number
+        latitud?: number | null
+        longitud?: number | null
+    }) => Promise<void>
 }
 
 export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
@@ -31,6 +32,7 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
     const [newImages, setNewImages] = useState<ImageFile[]>([])
     const [existingImages, setExistingImages] = useState<any[]>([])
     const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
+    const [portadaKey, setPortadaKey] = useState<string | number | null>(null)
 
     useEffect(() => {
         if (agencia?.fotosOriginales) {
@@ -79,6 +81,16 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
         return Object.keys(newErrors).length === 0
     }
 
+    const resolvePortada = () => {
+        if (portadaKey === null) return {}
+        if (typeof portadaKey === "string" && portadaKey.startsWith("new-")) {
+            const idx = newImages.findIndex((img) => img.id === portadaKey.replace("new-", ""))
+            return idx >= 0 ? { portada_index: idx } : {}
+        }
+        if (typeof portadaKey === "number") return { portada_foto_id: portadaKey }
+        return {}
+    }
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
@@ -90,8 +102,9 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
                 ...data,
                 categoria: "Agencia" as const,
                 imageFiles: newImages.map((img) => img.file),
-                fotosAEliminar
-            })
+                fotosAEliminar,
+                ...resolvePortada(),
+            } as any)
         } finally {
             setIsSubmitting(false)
         }
@@ -366,7 +379,7 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
                     </motion.div>
                 </motion.section>
 
-                {/* 5. GALERÍA */}
+                {/* 6. GALERÍA */}
                 <GaleriaForm
                     newImages={newImages}
                     setNewImages={setNewImages}
@@ -374,6 +387,8 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
                     setExistingImages={setExistingImages}
                     fotosAEliminar={fotosAEliminar}
                     setFotosAEliminar={setFotosAEliminar}
+                    portadaKey={portadaKey}
+                    setPortadaKey={setPortadaKey}
                 />
 
                 {/* ACCIONES */}

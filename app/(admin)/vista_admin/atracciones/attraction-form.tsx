@@ -7,9 +7,10 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useAlert } from "@/components/global-alert"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { X, Upload, ArrowLeft, Loader2, ImageIcon } from "lucide-react"
+import { X, Upload, ArrowLeft, Loader2, ImageIcon, Star, MapPin } from "lucide-react"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { Attraction } from "./page"
+import { Coordinates, InteractiveMapPicker } from "../components/interactive-map-picker"
 
 
 // Ajustamos la interfaz para recibir fotos previas y el array de eliminación
@@ -56,6 +57,23 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
 
   // IDs de las imágenes existentes que el usuario quiere eliminar
   const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
+
+  // Portada: "new-<id>" para nueva, número para existente, null = primera
+  const [portadaKey, setPortadaKey] = useState<string | number | null>(null)
+
+  const isPortada = (key: string | number) => portadaKey === key
+  const togglePortadaExisting = (idFoto: number) => setPortadaKey(isPortada(idFoto) ? null : idFoto)
+  const togglePortadaNew = (imgId: string) => {
+    const key = `new-${imgId}`
+    setPortadaKey(isPortada(key) ? null : key)
+  }
+
+  // 2. ESTADOS PARA LA UBICACIÓN
+  const existingLat = (attraction as any)?.latitud ?? (attraction as any)?.lat ?? null
+  const existingLng = (attraction as any)?.longitud ?? (attraction as any)?.lng ?? null
+  const [coords, setCoords] = useState<Coordinates | null>(
+    existingLat && existingLng ? { lat: Number(existingLat), lng: Number(existingLng) } : null
+  )
 
   const [formData, setFormData] = useState({
     name: attraction?.name || "",
@@ -130,6 +148,7 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
       if (imageToRemove) URL.revokeObjectURL(imageToRemove.preview)
       return prev.filter((img) => img.id !== id)
     })
+    if (portadaKey === `new-${id}`) setPortadaKey(null)
   }
 
   const removeExistingImage = async (idFoto: number) => {
@@ -149,6 +168,7 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
     )
 
     setFotosAEliminar((prev) => [...prev, idFoto])
+    if (portadaKey === idFoto) setPortadaKey(null)
   }
 
   // --- VALIDACIÓN Y ENVÍO ---
@@ -190,10 +210,25 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
     setIsSubmitting(true)
     try {
       const imageFiles = newImages.map((img) => img.file)
+
+      // Resolver portada
+      const portadaPayload: Record<string, any> = {}
+      if (portadaKey !== null) {
+        if (typeof portadaKey === "string" && portadaKey.startsWith("new-")) {
+          const idx = newImages.findIndex((img) => img.id === portadaKey.replace("new-", ""))
+          if (idx >= 0) portadaPayload.portada_index = idx
+        } else if (typeof portadaKey === "number") {
+          portadaPayload.portada_foto_id = portadaKey
+        }
+      }
+
       await onSave({
         ...formData,
         imageFiles,
         fotosAEliminar,
+        ...portadaPayload,
+        latitud: coords?.lat ?? null,
+        longitud: coords?.lng ?? null,
       })
       showAlert("success", "Atractivo guardado", "La información se ha registrado correctamente en el sistema.")
 
@@ -419,30 +454,20 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
         </section>
 
         {/* Section 3: Location */}
-        <section>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">
-              3
-            </span>
-            Ubicación Geográfica
+        {/* 3. UBICACIÓN EN MAPA */}
+        <section className="bg-white p-6 rounded-2xl border shadow-sm">
+          <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
+            <MapPin className="h-5 w-5 text-[#6b1d1d]" />
+            Ubicación en el mapa
           </h3>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="address" className="text-gray-700">
-                Dirección Física <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="address"
-                value={formData.address}
-                onChange={(e) => handleInputChange("address", e.target.value)}
-                placeholder="Ej: Carrera 9 # 6-45, Centro, Sogamoso"
-                className={errors.address ? "border-red-500 focus-visible:ring-red-500" : ""}
-              />
-              {errors.address && (
-                <p className="text-red-500 text-xs">Este campo es obligatorio</p>
-              )}
-            </div>
-          </div>
+          <p className="text-sm text-gray-500 mb-5">
+            Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
+          </p>
+          <InteractiveMapPicker
+            value={coords}
+            onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
+            addressHint={formData.address || formData.name}
+          />
         </section>
 
         <section>
@@ -477,50 +502,82 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
             <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
 
               {/* 1. Renderizar imágenes que vienen de la Base de Datos */}
-              {existingImages.map((img) => (
-                <div key={`existing-${img.id_foto}`} className="relative group aspect-square rounded-lg overflow-hidden border border-gray-200 shadow-sm">
-                  <img
-                    src={getDriveImage(img.url_foto || img.url || "")}
-                    alt="Imagen"
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-start justify-end p-2">
-                    <button
-                      type="button"
-                      onClick={() => removeExistingImage(img.id_foto)}
-                      className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
-                      title="Eliminar de la base de datos"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
+              {existingImages.map((img) => {
+                const esPortada = isPortada(img.id_foto)
+                return (
+                  <div key={`existing-${img.id_foto}`} className={`relative group aspect-square rounded-lg overflow-hidden border shadow-sm transition-all ${esPortada ? "border-amber-400 ring-2 ring-amber-300" : "border-gray-200"}`}>
+                    <img
+                      src={getDriveImage(img.url_foto || img.url || "")}
+                      alt="Imagen"
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                    />
+                    {esPortada && (
+                      <div className="absolute top-1.5 left-1.5 flex items-center gap-0.5 bg-amber-500 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full shadow z-10">
+                        <Star className="h-2.5 w-2.5 fill-white" /> Portada
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
+                      <button
+                        type="button"
+                        onClick={() => removeExistingImage(img.id_foto)}
+                        className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => togglePortadaExisting(img.id_foto)}
+                        className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full shadow transition ${esPortada ? "bg-amber-500 text-white" : "bg-white/90 text-gray-700 hover:bg-amber-100"}`}
+                      >
+                        <Star className={`h-3 w-3 ${esPortada ? "fill-white" : "text-amber-500"}`} />
+                        {esPortada ? "Portada" : "Hacer portada"}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
 
               {/* 2. Renderizar imágenes nuevas a subir */}
-              {newImages.map((image, index) => (
-                <div key={`new-${image.id}-${index}`} className="relative group aspect-square rounded-lg overflow-hidden border-2 border-[#10b981] shadow-sm">
-                  <div className="absolute top-1 left-1 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">
-                    NUEVA
+              {newImages.map((image, index) => {
+                const esPortada = isPortada(`new-${image.id}`)
+                return (
+                  <div key={`new-${image.id}-${index}`} className={`relative group aspect-square rounded-lg overflow-hidden border-2 shadow-sm transition-all ${esPortada ? "border-amber-400 ring-2 ring-amber-300" : "border-[#10b981]"}`}>
+                    {esPortada ? (
+                      <div className="absolute top-1.5 left-1.5 flex items-center gap-0.5 bg-amber-500 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full shadow z-10">
+                        <Star className="h-2.5 w-2.5 fill-white" /> Portada
+                      </div>
+                    ) : (
+                      <div className="absolute top-1 left-1 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">
+                        NUEVA
+                      </div>
+                    )}
+                    <img
+                      src={image.preview}
+                      alt={`Preview nueva ${index + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
+                      <button
+                        type="button"
+                        onClick={() => removeNewImage(image.id)}
+                        className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => togglePortadaNew(image.id)}
+                        className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full shadow transition ${esPortada ? "bg-amber-500 text-white" : "bg-white/90 text-gray-700 hover:bg-amber-100"}`}
+                      >
+                        <Star className={`h-3 w-3 ${esPortada ? "fill-white" : "text-amber-500"}`} />
+                        {esPortada ? "Portada" : "Hacer portada"}
+                      </button>
+                    </div>
                   </div>
-                  <img
-                    src={image.preview}
-                    alt={`Preview nueva ${index + 1}`}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-start justify-end p-2">
-                    <button
-                      type="button"
-                      onClick={() => removeNewImage(image.id)}
-                      className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>
