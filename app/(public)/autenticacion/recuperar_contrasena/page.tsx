@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertCircle, ArrowRight, CheckSquare, KeyRound, Lock } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiUrl } from "@/lib/api";
 import { ROUTES } from "@/lib/routes";
 
-export default function CambiarContrasena() {
+function CambiarContrasenaContent() {
   const router = useRouter();
   // Asumimos que el link enviado al correo tiene un token, ej: /cambiar-contrasena?token=12345
   const searchParams = useSearchParams();
@@ -172,6 +172,18 @@ export default function CambiarContrasena() {
         </AnimatePresence>
       </div>
     </div>
+  );
+}
+
+export default function CambiarContrasena() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-gray-500">Cargando...</div>
+      </div>
+    }>
+      <CambiarContrasenaContent />
+    </Suspense>
   );
 }
 
