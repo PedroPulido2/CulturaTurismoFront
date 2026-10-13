@@ -31,6 +31,7 @@ interface ShareModalProps {
     onClose: () => void
     shareUrl?: string
     title?: string
+    message?: string
 }
 
 export default function ShareModal({
@@ -38,6 +39,7 @@ export default function ShareModal({
     onClose,
     shareUrl = "",
     title = "Compartir",
+    message = "",
 }: ShareModalProps) {
     const [copied, setCopied] = useState(false)
 
@@ -74,7 +76,7 @@ export default function ShareModal({
             color: "bg-[#1877F2]",
             url: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
                 shareUrl
-            )}`,
+            )}&quote=${encodeURIComponent(message || title)}`,
             icon: <IconFacebook />,
         },
         {
@@ -82,7 +84,7 @@ export default function ShareModal({
             color: "bg-black",
             url: `https://twitter.com/intent/tweet?url=${encodeURIComponent(
                 shareUrl
-            )}`,
+            )}&text=${encodeURIComponent(message || title)}`,
             icon: (
                 <svg className="w-5 h-5 fill-white" viewBox="0 0 24 24">
                     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231z" />
@@ -93,14 +95,14 @@ export default function ShareModal({
             name: "WhatsApp",
             color: "bg-[#25D366]",
             url: `https://api.whatsapp.com/send?text=${encodeURIComponent(
-                shareUrl
+                `${message || title} - ${shareUrl}`
             )}`,
             icon: <IconWhatsapp />,
         },
         {
             name: "Telegram",
             color: "bg-[#24A1DE]",
-            url: `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}`,
+            url: `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(message || title)}`,
             icon: <IconTelegram />,
         },
         {

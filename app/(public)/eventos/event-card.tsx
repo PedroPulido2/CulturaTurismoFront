@@ -86,9 +86,13 @@ export function EventCard({
   }
 
   const statusInfo = statusConfig[status] || statusConfig.upcoming
-  const titleWords = title?.split(" ") ?? []
+  const titleWords = title.trim().split(/\s+/).filter(Boolean)
+
   const shortTitle =
-    titleWords.slice(0, 6).join(" ") + (titleWords.length > 6 ? "..." : "")
+    titleWords.slice(0, 5).join(" ") +
+    (titleWords.length > 5 ? "..." : "")
+
+  const displayedTitle = isExpanded ? title : shortTitle
 
   return (
     <Card
@@ -150,18 +154,18 @@ export function EventCard({
         <div
           className={cn(
             "absolute left-6 right-6 z-20 transition-all duration-500",
-            isExpanded ? "bottom-68" : "bottom-6",
-            "group-hover:bottom-68"
+            isExpanded ? "bottom-[260px]" : "bottom-6",
+            "group-hover:bottom-[260px]"
           )}
         >
           <h3
             className={cn(
-              "font-bold text-white drop-shadow-xl transition-all duration-500",
+              "break-words font-bold text-white drop-shadow-xl transition-all duration-500 [overflow-wrap:anywhere]",
               isExpanded ? "text-xl" : "text-2xl sm:text-3xl",
               "group-hover:text-xl"
             )}
           >
-            {shortTitle || "Evento"}
+            {displayedTitle || "Evento"}
           </h3>
         </div>
 
@@ -197,18 +201,12 @@ export function EventCard({
               )}
 
               {/* Organizador y Contacto */}
-              {(organizer || contact) && (
+              {organizer && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-white/70">
                   {organizer && (
                     <div className="flex items-center gap-1">
                       <UserRound className="h-3 w-3 text-[#e1bd45]" />
                       <span className="truncate max-w-[150px]">{organizer}</span>
-                    </div>
-                  )}
-                  {contact && (
-                    <div className="flex items-center gap-1">
-                      <Phone className="h-3 w-3 text-emerald-400" />
-                      <span>{contact}</span>
                     </div>
                   )}
                 </div>

@@ -1,7 +1,7 @@
 // prestadores-service.ts
 import type { Prestador, Guia, TipoCocina } from "./types"
 import { useAlert } from "@/components/global-alert"
-import { apiUrl, API_BASE as API_URL } from "@/lib/api"
+import { apiUrl, API_BASE as API_URL, getAuthHeaders } from "@/lib/api"
 
 async function safeFetchJson(url: string) {
     try {
@@ -203,7 +203,10 @@ export async function savePrestadorService(
 
     const response = await fetch(url, {
         method: "POST",
-        headers: { "Accept": "application/json" },
+        headers: { 
+            "Accept": "application/json",
+            ...getAuthHeaders()
+        },
         body: formData,
     })
 
@@ -237,7 +240,8 @@ export async function saveGuiaService(data: any, editingGuia: any | null) {
         method: isEditing ? "PUT" : "POST",
         headers: {
             "Content-Type": "application/json",
-            "Accept": "application/json"
+            "Accept": "application/json",
+            ...getAuthHeaders()
         },
         body: JSON.stringify(payload),
     })
@@ -265,7 +269,10 @@ export async function deletePrestadorService(prestador: Prestador) {
 
     const response = await fetch(`${API_URL}/${rutaBase}/${rawId}`, {
         method: "DELETE",
-        headers: { "Accept": "application/json" }
+        headers: { 
+            "Accept": "application/json",
+            ...getAuthHeaders()
+        }
     })
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -281,7 +288,10 @@ export async function deleteGuiaService(guia: Guia) {
 
     const response = await fetch(`${API_URL}/guide/${rawId}`, {
         method: "DELETE",
-        headers: { "Accept": "application/json" }
+        headers: { 
+            "Accept": "application/json",
+            ...getAuthHeaders()
+        }
     })
 
     if (!response.ok) {
@@ -325,7 +335,8 @@ export async function togglePrestadorVisibilityService(
         method: "PATCH",
         headers: {
             "Content-Type": "application/json",
-            "Accept": "application/json"
+            "Accept": "application/json",
+            ...getAuthHeaders()
         },
         // CORRECCIÓN: Enviamos 'is_visible' que es lo que el validador de Laravel exige, 
         // y dejamos 'isvisible' por si acaso.

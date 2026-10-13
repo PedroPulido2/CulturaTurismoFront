@@ -279,7 +279,6 @@ export default function EventDetailPage() {
         </div>
 
         {/* Fondo dinámico basado en el cartel del evento */}
-
         <div className="absolute inset-0 z-0 overflow-hidden bg-neutral-900">
           {/* Imagen ampliada para crear el ambiente de color */}
           <img
@@ -326,16 +325,6 @@ export default function EventDetailPage() {
               {/* Botones circulares inferiores */}
               <div className="mt-4 flex items-center justify-center gap-3">
 
-                {/* Botón Compartir */}
-                <button
-                  type="button"
-                  onClick={() => setShareOpen(true)}
-                  aria-label="Compartir evento"
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20 active:scale-95"
-                >
-                  <Share2 className="h-5 w-5" />
-                </button>
-
                 {/* Botón Instagram */}
                 <a
                   href={`https://www.instagram.com/explore/tags/${encodeURIComponent(
@@ -348,6 +337,15 @@ export default function EventDetailPage() {
                 >
                   <Instagram className="h-5 w-5" />
                 </a>
+                {/* Botón Compartir */}
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  aria-label="Compartir evento"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20 active:scale-95"
+                >
+                  <Share2 className="h-5 w-5" />
+                </button>
               </div>
             </div>
 
@@ -400,7 +398,7 @@ export default function EventDetailPage() {
                 </span>
               </div>
 
-              {/* WIDGET / TICKET DE FECHA Y HORA (IDÉNTICO A LA IMAGEN) */}
+              {/* WIDGET / TICKET DE FECHA Y HORA */}
               <div className="inline-flex items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
                 {/* Cuadrado azul marino con día y mes */}
                 <div className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-[#1e293b] border border-white/15 text-white shadow-inner shrink-0">
@@ -593,21 +591,6 @@ export default function EventDetailPage() {
                     />
                   )}
 
-                  {event.asistentesEstimados && (
-                    <InfoItem
-                      icon={<Users className="h-4 w-4 text-purple-600" />}
-                      label="Aforo estimado"
-                      value={`+${event.asistentesEstimados} personas`}
-                    />
-                  )}
-
-                  {impactFormatted && (
-                    <InfoItem
-                      icon={<DollarSign className="h-4 w-4 text-emerald-600" />}
-                      label="Impacto económico estimado"
-                      value={impactFormatted}
-                    />
-                  )}
                 </div>
 
                 <div className="mt-6 pt-4 border-t border-gray-100 flex flex-col gap-2.5">
@@ -686,7 +669,9 @@ export default function EventDetailPage() {
       <ShareModal
         isOpen={shareOpen}
         onClose={() => setShareOpen(false)}
+        shareUrl={typeof window !== 'undefined' ? window.location.href : ''}
         title={event.nombre}
+        message={event.descripcion || `Descubre ${event.nombre} en Sogamoso`}
       />
     </div>
   )

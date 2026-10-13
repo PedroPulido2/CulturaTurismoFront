@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { AttractionsTable, Attraction } from "../atracciones/page"
 import { AttractionForm } from "../atracciones/attraction-form"
 import { useAlert } from "@/components/global-alert"
-import { apiUrl } from "@/lib/api"
+import { apiUrl, getAuthHeaders } from "@/lib/api"
 
 
 
@@ -32,7 +32,8 @@ export default function AdminTourismPage() {
                 method: "PATCH",
                 headers: {
                     "Content-Type": "application/json",
-                    "Accept": "application/json"
+                    "Accept": "application/json",
+                    ...getAuthHeaders()
                 },
                 // Aseguramos de enviar el booleano correctamente
                 body: JSON.stringify({ isvisible: isvisible }),
@@ -176,12 +177,14 @@ export default function AdminTourismPage() {
                 formData.append("_method", "PUT")
                 response = await fetch(apiUrl(`tourism/${currentAttraction.id}`), {
                     method: "POST",
+                    headers: getAuthHeaders(),
                     body: formData,
                 })
             } else {
                 // CREACIÓN: POST limpio sin ID prefijado
                 response = await fetch(apiUrl("tourism/register"), {
                     method: "POST",
+                    headers: getAuthHeaders(),
                     body: formData,
                 })
             }
@@ -223,7 +226,8 @@ export default function AdminTourismPage() {
                 method: "DELETE",
                 headers: {
                     "Accept": "application/json",
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/json",
+                    ...getAuthHeaders()
                 }
             });
 
