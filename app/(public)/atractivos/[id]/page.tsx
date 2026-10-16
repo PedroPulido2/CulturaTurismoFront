@@ -43,10 +43,37 @@ export default function AtractivoDetailPage() {
   const [shareOpen, setShareOpen] = useState(false)
   const [isLiked, setIsLiked] = useState(false)
   const [showInfoAlert, setShowInfoAlert] = useState(false)
+  const relatedAtractivos = useMemo(() => {
+    if (!atractivo || !allAtractivos.length) return []
+    const sameType = allAtractivos.filter((a) => String(a.id) !== String(id) && a.category === atractivo.tipo)
+    if (sameType.length >= 4) return sameType.slice(0, 4)
+    const others = allAtractivos.filter((a) => String(a.id) !== String(id) && a.category !== atractivo.tipo)
+    return [...sameType, ...others].slice(0, 4)
+  }, [atractivo, allAtractivos, id])
 
-  const ubicacionBusqueda = atractivo?.direccion?.trim()
-    ? `${atractivo.nombre}, ${atractivo.direccion}, Sogamoso, Boyaca`
-    : `${atractivo?.nombre || "Sogamoso"}, Boyaca`
+  // Ubicación para Google Maps - con latitud/longitud si están disponibles
+  const ubicacionBusqueda = useMemo(() => {
+    if (!atractivo) return "Sogamoso, Boyacá"
+    const direccion = typeof atractivo.direccion === 'object'
+      ? atractivo.direccion?.direccion
+      : atractivo.direccion
+    return direccion?.trim()
+      ? `${atractivo.nombre}, ${direccion}, Sogamoso, Boyacá`
+      : `${atractivo.nombre || "Sogamoso"}, Boyacá`
+  }, [atractivo])
+
+  // Coordenadas para Google Maps
+  const mapaEmbedUrl = useMemo(() => {
+    if (!atractivo) return ""
+    const lat = atractivo?.latitud ?? atractivo?.lat ?? null
+    const lng = atractivo?.longitud ?? atractivo?.lng ?? null
+    const hasCoords = lat !== null && lng !== null && (Number(lat) !== 0 || Number(lng) !== 0)
+
+    if (hasCoords) {
+      return `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}&output=embed`
+    }
+    return `https://www.google.com/maps?q=${encodeURIComponent(ubicacionBusqueda)}&output=embed`
+  }, [atractivo, ubicacionBusqueda])
 
   useEffect(() => {
     if (!id) return
@@ -129,14 +156,6 @@ export default function AtractivoDetailPage() {
     fetchAll()
   }, [id])
 
-  const relatedAtractivos = useMemo(() => {
-    if (!atractivo || !allAtractivos.length) return []
-    const sameType = allAtractivos.filter((a) => String(a.id) !== String(id) && a.category === atractivo.tipo)
-    if (sameType.length >= 4) return sameType.slice(0, 4)
-    const others = allAtractivos.filter((a) => String(a.id) !== String(id) && a.category !== atractivo.tipo)
-    return [...sameType, ...others].slice(0, 4)
-  }, [atractivo, allAtractivos, id])
-
   if (cargando) return (
     <div className="min-h-screen bg-white flex items-center justify-center pt-20">
       <div className="flex flex-col items-center gap-4 text-black/80">
@@ -165,12 +184,6 @@ export default function AtractivoDetailPage() {
 
   const portadaFoto = atractivo.fotos.find((f: any) => f.is_portada) || atractivo.fotos[0]
   const posterImage = portadaFoto?.url || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=1200"
-  const lat = atractivo?.latitud ?? atractivo?.lat ?? null
-  const lng = atractivo?.longitud ?? atractivo?.lng ?? null
-  const hasCoords = lat !== null && lng !== null && (Number(lat) !== 0 || Number(lng) !== 0)
-  const mapaEmbedUrl = hasCoords
-    ? `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}&output=embed`
-    : `https://www.google.com/maps?q=${encodeURIComponent(ubicacionBusqueda)}&output=embed`
 
   return (
     <div className="min-h-screen bg-white">

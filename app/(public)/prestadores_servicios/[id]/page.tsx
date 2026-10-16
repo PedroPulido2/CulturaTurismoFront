@@ -42,6 +42,19 @@ export default function PrestadorDetailPage() {
     ? `${prestador.nombre}, ${prestador.direccion}, Sogamoso, Boyaca`
     : `${prestador?.nombre || "Sogamoso"}, Boyaca`
 
+  // Coordenadas para Google Maps
+  const mapaEmbedUrl = useMemo(() => {
+    if (!prestador) return ""
+    const lat = prestador?.latitud ?? prestador?.lat ?? null
+    const lng = prestador?.longitud ?? prestador?.lng ?? null
+    const hasCoords = lat !== null && lng !== null && (Number(lat) !== 0 || Number(lng) !== 0)
+    
+    if (hasCoords) {
+      return `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}&output=embed`
+    }
+    return `https://www.google.com/maps?q=${encodeURIComponent(ubicacionBusqueda)}&output=embed`
+  }, [prestador, ubicacionBusqueda])
+
   useEffect(() => {
     if (!id) return
     const fetchAll = async () => {
@@ -182,12 +195,6 @@ export default function PrestadorDetailPage() {
   const CategoriaIcon = config.icon
   const portadaFoto = prestador.fotos.find((f: any) => f.is_portada) || prestador.fotos[0]
   const posterImage = portadaFoto?.url || "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1200"
-  const lat = prestador?.latitud ?? prestador?.lat ?? null
-  const lng = prestador?.longitud ?? prestador?.lng ?? null
-  const hasCoords = lat !== null && lng !== null && (Number(lat) !== 0 || Number(lng) !== 0)
-  const mapaEmbedUrl = hasCoords
-    ? `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}&output=embed`
-    : `https://www.google.com/maps?q=${encodeURIComponent(ubicacionBusqueda)}&output=embed`
 
   const formatPhone = (phone: any) => {
     if (!phone) return ""
