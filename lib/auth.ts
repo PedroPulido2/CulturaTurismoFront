@@ -448,8 +448,14 @@ export function getAllowedAdminSections(profile: AuthProfile | null) {
     return [];
   }
 
+  // Solo el Super Administrador gestiona los usuarios y sus permisos.
+  // Los demás administradores solo acceden a los módulos operativos.
   if (canManageUsers(profile)) {
-    return ["roles", "dashboard", "attractions", "providers", "cultural-services", "events"];
+    const sections = ["attractions", "providers", "cultural-services", "events"];
+    if (isSuperAdmin(profile)) {
+      sections.unshift("usuarios");
+    }
+    return sections;
   }
 
   const sections: string[] = [];
@@ -462,10 +468,6 @@ export function getAllowedAdminSections(profile: AuthProfile | null) {
       if (nombreMod.includes("cultural") && !sections.includes("cultural-services")) sections.push("cultural-services");
       if (nombreMod.includes("evento") && !sections.includes("events")) sections.push("events");
     });
-  }
-
-  if (sections.length > 0 && !sections.includes("dashboard")) {
-    sections.unshift("dashboard");
   }
 
   return sections;

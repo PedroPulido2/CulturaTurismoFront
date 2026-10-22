@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -11,15 +11,18 @@ import { X, Upload, ArrowLeft, Loader2, ImageIcon, Star, MapPin } from "lucide-r
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { Attraction } from "./page"
 import { Coordinates, InteractiveMapPicker } from "../components/interactive-map-picker"
+import { mapearRedesSociales, redesMapeadasToBackend, RED_SOCIAL_IDS } from "@/lib/redes-sociales"
 
 
-// Ajustamos la interfaz para recibir fotos previas y el array de eliminación
+// Ajustamos la interfaz para recibir fotos previas, redes sociales y el array de eliminación
 interface AttractionFormProps {
   attraction?: any | null
   onBack: () => void
   onSave: (data: Partial<Attraction> & {
     imageFiles?: File[],
-    fotosAEliminar?: number[]
+    fotosAEliminar?: number[],
+    redes_sociales?: Array<{ id_redes_sociales: number; url: string }>,
+    id_foto_portada?: number | null
   }) => Promise<void>
 }
 
@@ -58,15 +61,11 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
   // IDs de las imágenes existentes que el usuario quiere eliminar
   const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
 
-  // Portada: "new-<id>" para nueva, número para existente, null = primera
-  const [portadaKey, setPortadaKey] = useState<string | number | null>(null)
+  // Portada: ID de la foto existente seleccionada como portada (solo fotos existentes)
+  const [portadaId, setPortadaId] = useState<number | null>(null)
 
-  const isPortada = (key: string | number) => portadaKey === key
-  const togglePortadaExisting = (idFoto: number) => setPortadaKey(isPortada(idFoto) ? null : idFoto)
-  const togglePortadaNew = (imgId: string) => {
-    const key = `new-${imgId}`
-    setPortadaKey(isPortada(key) ? null : key)
-  }
+  const isPortada = (idFoto: number) => portadaId === idFoto
+  const togglePortada = (idFoto: number) => setPortadaId(isPortada(idFoto) ? null : idFoto)
 
   // 2. ESTADOS PARA LA UBICACIÓN
   const existingLat = (attraction as any)?.latitud ?? (attraction as any)?.lat ?? null
@@ -75,6 +74,18 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
     existingLat && existingLng ? { lat: Number(existingLat), lng: Number(existingLng) } : null
   )
 
+  // En attraction-form.tsx:
+
+  // Función para obtener la URL según el ID de la red social (usando utilidades)
+  const getRedSocialUrl = (idRedes: number[], fallback: string = "") => {
+    const rawRedes = attraction?.redesSociales || attraction?.redes_sociales;
+    if (!rawRedes || !Array.isArray(rawRedes)) return fallback;
+
+    const red = rawRedes.find((r: any) => idRedes.includes(Number(r.id_redes_sociales)));
+    return red ? (red.pivot?.url || red.url || fallback) : fallback;
+  };
+
+  // Inicialización del estado formData
   const [formData, setFormData] = useState({
     name: attraction?.name || "",
     description: attraction?.description || "",
@@ -82,14 +93,54 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
     schedule: attraction?.schedule || "",
     price: attraction?.price || "",
     phone: attraction?.phone || "",
-    whatsapp: attraction?.whatsapp || "",
-    instagram: attraction?.instagram || "",
-    facebook: attraction?.facebook || "",
-    website: attraction?.website || "",
+    whatsapp: getRedSocialUrl([9, 3], attraction?.whatsapp || ""), // Busca primero en ID 9, luego ID 3
+    instagram: getRedSocialUrl([2], attraction?.instagram || ""),
+    facebook: getRedSocialUrl([1], attraction?.facebook || ""),
+    website: getRedSocialUrl([4], attraction?.website || attraction?.web || ""),
     address: attraction?.address || "",
     coordinates: attraction?.coordinates || "",
     mapsLink: attraction?.mapsLink || "",
-  })
+  });
+
+  // Actualizar formData cuando cambia el attraction (por ejemplo, al editar)
+  useEffect(() => {
+    if (attraction) {
+      // Mapear redes sociales usando la utilidad centralizada
+      const rawRedes = attraction.redesSociales || attraction.redes_sociales;
+      const redesMap = mapearRedesSociales(rawRedes);
+
+      // Inicializar portada con la foto marcada como portada en la base de datos
+      const fotosOriginales = attraction.fotosOriginales || [];
+      const portadaExistente = fotosOriginales.find((f: any) => f.is_portada);
+      setPortadaId(portadaExistente?.id_foto || null);
+
+      setFormData({
+        name: attraction.name || "",
+        description: attraction.description || "",
+        category: attraction.category || "",
+        schedule: attraction.schedule || "",
+        price: attraction.price || "",
+        phone: attraction.phone || "",
+        whatsapp: redesMap.whatsapp || attraction.whatsapp || "",
+        instagram: redesMap.instagram || attraction.instagram || "",
+        facebook: redesMap.facebook || attraction.facebook || "",
+        website: redesMap.website || attraction.website || attraction.web || "",
+        address: attraction.address || "",
+        coordinates: attraction.coordinates || "",
+        mapsLink: attraction.mapsLink || "",
+      });
+    }
+  }, [attraction]);
+
+  // Función para empaquetar las redes antes de guardar (usando utilidad centralizada)
+  const mapRedesSociales = () => {
+    return redesMapeadasToBackend({
+      facebook: formData.facebook,
+      instagram: formData.instagram,
+      whatsapp: formData.whatsapp,
+      website: formData.website,
+    });
+  }
 
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -148,7 +199,6 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
       if (imageToRemove) URL.revokeObjectURL(imageToRemove.preview)
       return prev.filter((img) => img.id !== id)
     })
-    if (portadaKey === `new-${id}`) setPortadaKey(null)
   }
 
   const removeExistingImage = async (idFoto: number) => {
@@ -168,8 +218,10 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
     )
 
     setFotosAEliminar((prev) => [...prev, idFoto])
-    if (portadaKey === idFoto) setPortadaKey(null)
+    // Si se elimina la portada, el backend asignará automáticamente otra portada
+    if (portadaId === idFoto) setPortadaId(null)
   }
+
 
   // --- VALIDACIÓN Y ENVÍO ---
   const validateForm = () => {
@@ -178,6 +230,7 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
     if (!formData.description.trim()) newErrors.description = true
     if (!formData.category) newErrors.category = true
     if (!formData.address.trim()) newErrors.address = true
+    if (!String(formData.phone || "").trim()) newErrors.phone = true
 
     setErrors(newErrors)
 
@@ -211,27 +264,18 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
     try {
       const imageFiles = newImages.map((img) => img.file)
 
-      // Resolver portada
-      const portadaPayload: Record<string, any> = {}
-      if (portadaKey !== null) {
-        if (typeof portadaKey === "string" && portadaKey.startsWith("new-")) {
-          const idx = newImages.findIndex((img) => img.id === portadaKey.replace("new-", ""))
-          if (idx >= 0) portadaPayload.portada_index = idx
-        } else if (typeof portadaKey === "number") {
-          portadaPayload.portada_foto_id = portadaKey
-        }
-      }
+      // Preparar estructura de redes sociales asociadas a Atractivo_RedesSociales
+      const redesSocialesPayload = mapRedesSociales()
 
       await onSave({
         ...formData,
+        redes_sociales: redesSocialesPayload,
         imageFiles,
         fotosAEliminar,
-        ...portadaPayload,
+        id_foto_portada: portadaId, // ID de la foto existente seleccionada como portada
         latitud: coords?.lat ?? null,
         longitud: coords?.lng ?? null,
       })
-      showAlert("success", "Atractivo guardado", "La información se ha registrado correctamente en el sistema.")
-
     } catch (error) {
       console.error("Error al guardar el atractivo:", error)
       showAlert("error", "Error de conexión", "Ocurrió un problema al intentar guardar los datos. Inténtalo nuevamente.")
@@ -245,6 +289,7 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
     if (!match) return url;
     return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w2000`;
   };
+
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -385,18 +430,21 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="phone" className="text-gray-700">
-                Teléfono
+                Teléfono <span className="text-red-500">*</span>
               </Label>
               <Input
                 id="phone"
                 value={formData.phone}
                 onChange={(e) => {
-                  // Reemplaza todo lo que NO sea un número por un string vacío
                   const limpio = e.target.value.replace(/[^0-9]/g, "")
                   handleInputChange("phone", limpio)
                 }}
                 placeholder="Ej: 6087700000"
+                className={errors.phone ? "border-red-500 focus-visible:ring-red-500" : ""}
               />
+              {errors.phone && (
+                <p className="text-red-500 text-xs">Este campo es obligatorio</p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -407,7 +455,6 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
                 id="whatsapp"
                 value={formData.whatsapp}
                 onChange={(e) => {
-                  // Reemplaza todo lo que NO sea un número por un string vacío
                   const limpio = e.target.value.replace(/[^0-9]/g, "")
                   handleInputChange("whatsapp", limpio)
                 }}
@@ -454,7 +501,33 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
         </section>
 
         {/* Section 3: Location */}
-        {/* 3. UBICACIÓN EN MAPA */}
+
+        <section>
+          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">
+              3
+            </span>
+            Ubicación Geográfica
+          </h3>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2 md:col-span-2">
+              <Label htmlFor="address" className="text-gray-700">
+                Dirección Física <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="address"
+                value={formData.address}
+                onChange={(e) => handleInputChange("address", e.target.value)}
+                placeholder="Ej: Carrera 9 # 6-45, Centro, Sogamoso"
+                className={errors.address ? "border-red-500 focus-visible:ring-red-500" : ""}
+              />
+              {errors.address && (
+                <p className="text-red-500 text-xs">Este campo es obligatorio</p>
+              )}
+            </div>
+          </div>
+        </section>
+
         <section className="bg-white p-6 rounded-2xl border shadow-sm">
           <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
             <MapPin className="h-5 w-5 text-[#6b1d1d]" />
@@ -466,10 +539,11 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
           <InteractiveMapPicker
             value={coords}
             onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
-            addressHint={formData.address || formData.name}
+            addressHint={(formData as any).direccion || (formData as any).nombre}
           />
         </section>
 
+        {/* Section 4: Image Gallery */}
         <section>
           <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
@@ -497,7 +571,7 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
             </div>
           </div>
 
-          {/* GALERÍA UNIFICADA: Muestra las imágenes existentes y las nuevas */}
+          {/* GALERÍA UNIFICADA */}
           {(existingImages.length > 0 || newImages.length > 0) && (
             <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
 
@@ -528,7 +602,7 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
                       </button>
                       <button
                         type="button"
-                        onClick={() => togglePortadaExisting(img.id_foto)}
+                        onClick={() => togglePortada(img.id_foto)}
                         className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full shadow transition ${esPortada ? "bg-amber-500 text-white" : "bg-white/90 text-gray-700 hover:bg-amber-100"}`}
                       >
                         <Star className={`h-3 w-3 ${esPortada ? "fill-white" : "text-amber-500"}`} />
@@ -541,18 +615,11 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
 
               {/* 2. Renderizar imágenes nuevas a subir */}
               {newImages.map((image, index) => {
-                const esPortada = isPortada(`new-${image.id}`)
                 return (
-                  <div key={`new-${image.id}-${index}`} className={`relative group aspect-square rounded-lg overflow-hidden border-2 shadow-sm transition-all ${esPortada ? "border-amber-400 ring-2 ring-amber-300" : "border-[#10b981]"}`}>
-                    {esPortada ? (
-                      <div className="absolute top-1.5 left-1.5 flex items-center gap-0.5 bg-amber-500 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full shadow z-10">
-                        <Star className="h-2.5 w-2.5 fill-white" /> Portada
-                      </div>
-                    ) : (
-                      <div className="absolute top-1 left-1 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">
-                        NUEVA
-                      </div>
-                    )}
+                  <div key={`new-${image.id}-${index}`} className="relative group aspect-square rounded-lg overflow-hidden border-2 border-[#10b981] shadow-sm transition-all">
+                    <div className="absolute top-1 left-1 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">
+                      NUEVA
+                    </div>
                     <img
                       src={image.preview}
                       alt={`Preview nueva ${index + 1}`}
@@ -566,14 +633,6 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
                       >
                         <X className="h-4 w-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => togglePortadaNew(image.id)}
-                        className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full shadow transition ${esPortada ? "bg-amber-500 text-white" : "bg-white/90 text-gray-700 hover:bg-amber-100"}`}
-                      >
-                        <Star className={`h-3 w-3 ${esPortada ? "fill-white" : "text-amber-500"}`} />
-                        {esPortada ? "Portada" : "Hacer portada"}
-                      </button>
                     </div>
                   </div>
                 )
@@ -582,7 +641,7 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
           )}
         </section>
 
-        {/* Form Actions (Sin cambios) */}
+        {/* Form Actions */}
         <div className="flex items-center justify-end gap-4 pt-6 border-t border-gray-200">
           <Button type="button" variant="outline" onClick={onBack}>Cancelar</Button>
           <Button type="submit" disabled={isSubmitting} className="bg-[#10b981] hover:bg-[#059669] text-white min-w-[140px]">

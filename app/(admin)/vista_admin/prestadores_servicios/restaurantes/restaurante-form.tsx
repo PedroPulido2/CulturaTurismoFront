@@ -12,6 +12,8 @@ import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admi
 import type { Restaurante, TipoCocina } from "../types"
 import { fetchTiposCocina } from "../controlador-general"
 import { motion } from "framer-motion"
+import { useAlert } from "@/components/global-alert"
+import { useConfirmation } from "@/components/confirmacion-alert"
 
 interface RestauranteFormProps {
     restaurante?: (Restaurante & { fotosOriginales?: any[] }) | null
@@ -19,14 +21,16 @@ interface RestauranteFormProps {
     onSave: (data: Partial<Restaurante> & {
         imageFiles?: File[]
         fotosAEliminar?: number[]
-        portada_index?: number
-        portada_foto_id?: number
+        id_foto_portada?: number | null
         latitud?: number | null
         longitud?: number | null
     }) => Promise<void>
 }
 
 export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteFormProps) {
+    const { showAlert } = useAlert()
+    const { confirm } = useConfirmation()
+
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [errors, setErrors] = useState<Record<string, boolean>>({})
 
@@ -36,7 +40,7 @@ export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteForm
     const [newImages, setNewImages] = useState<ImageFile[]>([])
     const [existingImages, setExistingImages] = useState<any[]>([])
     const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
-    const [portadaKey, setPortadaKey] = useState<string | number | null>(null)
+    const [portadaId, setPortadaId] = useState<number | null>(null)
 
     const existingLat = (restaurante as any)?.latitud ?? (restaurante as any)?.lat ?? null
     const existingLng = (restaurante as any)?.longitud ?? (restaurante as any)?.lng ?? null
@@ -52,7 +56,12 @@ export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteForm
     }, [])
 
     useEffect(() => {
-        if (restaurante?.fotosOriginales) setExistingImages(restaurante.fotosOriginales)
+        if (restaurante?.fotosOriginales) {
+            setExistingImages(restaurante.fotosOriginales)
+            // Inicializar portada con la foto marcada como portada en la base de datos
+            const portadaExistente = restaurante.fotosOriginales.find((f: any) => f.is_portada)
+            setPortadaId(portadaExistente?.id_foto || portadaExistente?.id || null)
+        }
     }, [restaurante])
 
     // Actualizar coordenadas cuando cambia el restaurante
@@ -102,22 +111,33 @@ export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteForm
         if (!getString("direccion").trim()) e.direccion = true
         if (!getString("id_tipo_cocina").trim()) e.id_tipo_cocina = true
         setErrors(e)
-        return Object.keys(e).length === 0
+        const isValid = Object.keys(e).length === 0
+        if (!isValid) {
+            showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados en rojo.")
+        }
+        return isValid
     }
 
     const resolvePortada = () => {
-        if (portadaKey === null) return {}
-        if (typeof portadaKey === "string" && portadaKey.startsWith("new-")) {
-            const idx = newImages.findIndex((img) => img.id === portadaKey.replace("new-", ""))
-            return idx >= 0 ? { portada_index: idx } : {}
-        }
-        if (typeof portadaKey === "number") return { portada_foto_id: portadaKey }
-        return {}
+        if (portadaId === null) return {}
+        return { id_foto_portada: portadaId }
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
+
+        if (restaurante) {
+            const isConfirmed = await confirm({
+                title: "Actualizar restaurante",
+                message: "Se guardarán todos los cambios realizados en el restaurante.",
+                confirmText: "Actualizar",
+                cancelText: "Cancelar",
+                variant: "warning",
+            })
+            if (!isConfirmed) return
+        }
+
         setIsSubmitting(true)
         try {
             await onSave({
@@ -214,23 +234,7 @@ export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteForm
                     </div>
                 </motion.section>
 
-                {/* 3. UBICACIÓN EN MAPA */}
-                <section className="bg-white p-6 rounded-2xl border shadow-sm">
-                    <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
-                        <MapPin className="h-5 w-5 text-[#6b1d1d]" />
-                        Ubicación en el mapa
-                    </h3>
-                    <p className="text-sm text-gray-500 mb-5">
-                        Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
-                    </p>
-                    <InteractiveMapPicker
-                        value={coords}
-                        onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
-                        addressHint={getString("direccion") || getString("nombre")}
-                    />
-                </section>
-
-                {/* 4. CONTACTO Y REDES */}
+                {/* 3. CONTACTO Y REDES */}
                 <section className="bg-white p-6 rounded-2xl border">
                     <h3 className="text-lg font-semibold mb-4">Contacto y Redes Digitales</h3>
                     <div className="grid md:grid-cols-3 gap-4">
@@ -261,12 +265,28 @@ export function RestauranteForm({ restaurante, onBack, onSave }: RestauranteForm
                     </div>
                 </section>
 
+                {/* 4. UBICACIÓN EN MAPA */}
+                <section className="bg-white p-6 rounded-2xl border shadow-sm">
+                    <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
+                        <MapPin className="h-5 w-5 text-[#6b1d1d]" />
+                        Ubicación en el mapa
+                    </h3>
+                    <p className="text-sm text-gray-500 mb-5">
+                        Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
+                    </p>
+                    <InteractiveMapPicker
+                        value={coords}
+                        onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
+                        addressHint={getString("direccion") || getString("nombre")}
+                    />
+                </section>
+
                 {/* 5. GALERÍA */}
                 <GaleriaForm
                     newImages={newImages} setNewImages={setNewImages}
                     existingImages={existingImages} setExistingImages={setExistingImages}
                     fotosAEliminar={fotosAEliminar} setFotosAEliminar={setFotosAEliminar}
-                    portadaKey={portadaKey} setPortadaKey={setPortadaKey}
+                    portadaId={portadaId} setPortadaId={setPortadaId}
                 />
 
                 {/* ACCIONES */}

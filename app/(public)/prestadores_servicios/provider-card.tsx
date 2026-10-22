@@ -15,7 +15,8 @@ export interface Provider {
   id: string
   name: string
   category: ProviderCategory
-  direccion: string
+  direccion?: string
+  calificacion_salud?: number | string | null
   id_tipo_cocina?: number | string | null
   correo?: string
   celular?: string
@@ -58,6 +59,7 @@ export interface ProviderCardProps {
 
 export function ProviderCard({ provider }: ProviderCardProps) {
   const [isExpanded, setIsExpanded] = useState(false)
+  const [isHovered, setIsHovered] = useState(false)
 
   const normalizedCategory: ProviderCategory = provider.category || "hotel"
   const cleanId = String(provider.id).replace(/^[a-zA-Z]+_/, "")
@@ -77,10 +79,11 @@ export function ProviderCard({ provider }: ProviderCardProps) {
     const especialidades = provider.especialidades || []
     const contactoTelefono = provider.celular || provider.telefono
     const contactoCorreo = provider.correo || provider.email
+    const documento = provider.documento
 
     return (
       <Link href={`/prestadores_servicios/${cleanId}?type=guia`} className="block group">
-        <div className="relative bg-gradient-to-br from-white to-gray-50 rounded-3xl shadow-lg border border-gray-200 overflow-hidden hover:shadow-2xl transition-all duration-500 hover:-translate-y-2 h-full">
+        <div className="relative bg-gradient-to-br from-white to-gray-50 rounded-3xl border border-gray-200 overflow-hidden transition-all duration-500 hover:-translate-y-2 h-full">
           {/* Header tipo carnet institucional */}
           <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-5 py-4 transition-colors duration-500 group-hover:from-[#8b2d2d] group-hover:to-[#6b1d1d]">
             <div className="flex items-center justify-between">
@@ -100,7 +103,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
                   />
                 </svg>
                 <span className="text-xs font-semibold text-white/90 tracking-wider">
-                  SOGAMOSO
+                  SOGAMOSO - CIUDAD DEL SOL
                 </span>
               </div>
               <Badge className="bg-[#d4a84b] text-white border-0 text-[10px] shadow-md group-hover:bg-yellow-500 transition-colors">
@@ -111,7 +114,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
 
           {/* Cuerpo de la tarjeta */}
           <div className="p-6">
-            <div className="flex gap-5">
+            <div className="flex gap-4">
               {/* Placeholder de Foto con animación */}
               <div className="flex-shrink-0">
                 <div className="w-24 h-28 bg-gradient-to-b from-gray-100 to-gray-200 rounded-xl border-2 border-gray-300 flex items-center justify-center overflow-hidden transition-all duration-500 group-hover:scale-105 group-hover:border-[#d4a84b]/50 group-hover:shadow-lg">
@@ -134,9 +137,14 @@ export function ProviderCard({ provider }: ProviderCardProps) {
 
               {/* Información General */}
               <div className="flex-1 min-w-0 flex flex-col justify-center">
-                <h3 className="font-bold text-gray-900 text-xl leading-tight group-hover:text-[#6b1d1d] transition-colors duration-300">
+                <h3 className="font-bold text-gray-900 text-xl leading-tight group-hover:text-[#6b1d1d] transition-colors duration-300 break-words line-clamp-2">
                   {fullName}
                 </h3>
+                {documento && (
+                  <p className="text-xs text-gray-500 mt-0.5 font-mono">
+                    CC: {documento}
+                  </p>
+                )}
 
                 <div className="mt-4 space-y-2.5">
                   {contactoTelefono && (
@@ -220,13 +228,21 @@ export function ProviderCard({ provider }: ProviderCardProps) {
   // 2. RENDERIZADO PARA PROVEEDORES (Hoteles, Restaurantes, Agencias)
   // =========================================================================
   const fallback = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800"
-  const titleWords = provider.name.split(" ")
-  const shortTitle = titleWords.slice(0, 6).join(" ") + (titleWords.length > 6 ? "..." : "")
+  const cleanName = (provider.name || "").trim().replace(/\s+/g, " ")
+  const truncateTitle = (text: string, maxChars: number) =>
+    text.length <= maxChars ? text : text.slice(0, maxChars).trimEnd() + "....."
+  // Vista normal: muy reducido. Hover/click: reducido pero menos.
+  const collapsedTitle = truncateTitle(cleanName, 26)
+  const expandedTitle = truncateTitle(cleanName, 42)
+  const isActive = isExpanded || isHovered
+  const displayedTitle = isActive ? expandedTitle : collapsedTitle
 
   return (
     <Card
       onClick={() => setIsExpanded(!isExpanded)}
-      className="group relative overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 shadow-2xl transition-all duration-500 hover:-translate-y-2 hover:shadow-black/40 cursor-pointer h-[380px]"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="group relative overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 cursor-pointer h-[300px] sm:h-[380px]"
     >
       <div className="relative h-full overflow-hidden">
         {/* Imagen */}
@@ -249,8 +265,8 @@ export function ProviderCard({ provider }: ProviderCardProps) {
           className={cn(
             "absolute inset-0 transition-all duration-500",
             isExpanded
-              ? "bg-gradient-to-t from-black/95 via-black/70 to-transparent"
-              : "bg-gradient-to-t from-black/90 via-black/20 to-transparent group-hover:from-black/95 group-hover:via-black/70"
+              ? "bg-gradient-to-t from-black/95 via-black/85 to-black/60"
+              : "bg-gradient-to-t from-black/90 via-black/20 to-transparent group-hover:from-black/95 group-hover:via-black/85 group-hover:to-black/60"
           )}
         />
 
@@ -283,12 +299,12 @@ export function ProviderCard({ provider }: ProviderCardProps) {
         >
           <h3
             className={cn(
-              "font-bold text-white drop-shadow-xl transition-all duration-500",
-              isExpanded ? "text-xl" : "text-3xl",
-              "group-hover:text-xl"
+              "font-bold text-white drop-shadow-xl transition-all duration-500 break-words [overflow-wrap:anywhere] leading-tight",
+              isActive ? "text-xl line-clamp-2" : "text-2xl sm:text-2xl line-clamp-3",
+              "group-hover:text-xl group-hover:line-clamp-2"
             )}
           >
-            {shortTitle}
+            {displayedTitle}
           </h3>
         </div>
 
@@ -303,17 +319,16 @@ export function ProviderCard({ provider }: ProviderCardProps) {
           >
             {/* Contacto y Tipo de Cocina */}
             <div className="space-y-3 text-sm text-white/85">
+              {provider.direccion && (
+                <div className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span className="truncate">{provider.direccion}</span>
+                </div>
+              )}
               {normalizedCategory === "restaurante" && tipoCocinaNombre && (
                 <div className="flex items-center gap-2">
                   <Utensils className="h-4 w-4 text-orange-400 shrink-0" />
                   <span className="font-semibold text-orange-200">{tipoCocinaNombre}</span>
-                </div>
-              )}
-
-              {provider.correo && (
-                <div className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span className="line-clamp-1">{provider.correo}</span>
                 </div>
               )}
 

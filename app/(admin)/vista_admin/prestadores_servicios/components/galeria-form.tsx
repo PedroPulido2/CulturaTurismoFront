@@ -20,13 +20,11 @@ export interface GaleriaFormProps {
     fotosAEliminar: number[]
     setFotosAEliminar: React.Dispatch<React.SetStateAction<number[]>>
     /**
-     * Identifica la imagen de portada.
-     * - Si es un string que empieza con "new-", es el `id` de un ImageFile nuevo.
-     * - Si es un número, es el `id_foto*` de una imagen existente en la BD.
-     * - null = sin portada definida (se usará la primera).
+     * ID de la foto existente seleccionada como portada.
+     * null = sin portada definida (el backend asignará automáticamente la primera).
      */
-    portadaKey: string | number | null
-    setPortadaKey: React.Dispatch<React.SetStateAction<string | number | null>>
+    portadaId: number | null
+    setPortadaId: React.Dispatch<React.SetStateAction<number | null>>
 }
 
 export function GaleriaForm({
@@ -36,8 +34,8 @@ export function GaleriaForm({
     setExistingImages,
     fotosAEliminar,
     setFotosAEliminar,
-    portadaKey,
-    setPortadaKey,
+    portadaId,
+    setPortadaId,
 }: GaleriaFormProps) {
     const { showAlert } = useAlert()
     const { confirm } = useConfirmation()
@@ -86,8 +84,6 @@ export function GaleriaForm({
 
     const removeNewImage = (id: string) => {
         setNewImages((prev) => prev.filter((img) => img.id !== id))
-        // Si era la portada, limpiar
-        if (portadaKey === `new-${id}`) setPortadaKey(null)
     }
 
     const removeExistingImage = async (img: any, index: number) => {
@@ -102,8 +98,8 @@ export function GaleriaForm({
         if (isConfirmed) {
             if (fotoId !== undefined) {
                 setFotosAEliminar((prev) => [...prev, fotoId])
-                // Si era la portada, limpiar
-                if (portadaKey === fotoId) setPortadaKey(null)
+                // Si era la portada, el backend asignará automáticamente otra
+                if (portadaId === fotoId) setPortadaId(null)
             }
 
             setExistingImages((prev) => prev.filter((item, i) => {
@@ -115,21 +111,16 @@ export function GaleriaForm({
         }
     }
 
-    const isPortada = (key: string | number) => portadaKey === key
+    const isPortada = (id: number) => portadaId === id
 
-    const togglePortadaExisting = (img: any) => {
+    const togglePortada = (img: any) => {
         const fotoId = getFotoId(img)
         if (fotoId === undefined) return
-        setPortadaKey(isPortada(fotoId) ? null : fotoId)
-    }
-
-    const togglePortadaNew = (imgId: string) => {
-        const key = `new-${imgId}`
-        setPortadaKey(isPortada(key) ? null : key)
+        setPortadaId(isPortada(fotoId) ? null : fotoId)
     }
 
     const totalImages = existingImages.length + newImages.length
-    const portadaLabel = portadaKey === null
+    const portadaLabel = portadaId === null
         ? totalImages > 0
             ? "Se usará la primera imagen como portada"
             : "Sin imágenes"
@@ -156,8 +147,8 @@ export function GaleriaForm({
             </div>
 
             {/* ESTADO DE PORTADA */}
-            <div className={`rounded-lg px-4 py-2.5 text-sm flex items-center gap-2 ${portadaKey !== null ? "bg-amber-50 text-amber-800 border border-amber-200" : "bg-gray-50 text-gray-500 border border-gray-100"}`}>
-                <Star className={`h-4 w-4 ${portadaKey !== null ? "fill-amber-500 text-amber-500" : "text-gray-400"}`} />
+            <div className={`rounded-lg px-4 py-2.5 text-sm flex items-center gap-2 ${portadaId !== null ? "bg-amber-50 text-amber-800 border border-amber-200" : "bg-gray-50 text-gray-500 border border-gray-100"}`}>
+                <Star className={`h-4 w-4 ${portadaId !== null ? "fill-amber-500 text-amber-500" : "text-gray-400"}`} />
                 {portadaLabel}
             </div>
 
@@ -200,7 +191,7 @@ export function GaleriaForm({
                         {existingImages.map((img, index) => {
                             const fotoId = getFotoId(img) ?? index
                             const srcUrl = img.url_foto || img.url || img.ruta || ""
-                            const esPortada = isPortada(typeof fotoId === "number" ? fotoId : index)
+                            const esPortada = typeof fotoId === "number" && isPortada(fotoId)
 
                             return (
                                 <div
@@ -231,14 +222,16 @@ export function GaleriaForm({
                                         >
                                             <X className="h-4 w-4" />
                                         </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => togglePortadaExisting(img)}
-                                            className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full shadow transition ${esPortada ? "bg-amber-500 text-white" : "bg-white/90 text-gray-700 hover:bg-amber-100"}`}
-                                        >
-                                            <Star className={`h-3 w-3 ${esPortada ? "fill-white" : "text-amber-500"}`} />
-                                            {esPortada ? "Portada" : "Hacer portada"}
-                                        </button>
+                                        {typeof fotoId === "number" && (
+                                            <button
+                                                type="button"
+                                                onClick={() => togglePortada(img)}
+                                                className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full shadow transition ${esPortada ? "bg-amber-500 text-white" : "bg-white/90 text-gray-700 hover:bg-amber-100"}`}
+                                            >
+                                                <Star className={`h-3 w-3 ${esPortada ? "fill-white" : "text-amber-500"}`} />
+                                                {esPortada ? "Portada" : "Hacer portada"}
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             )
@@ -255,30 +248,19 @@ export function GaleriaForm({
                     </Label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4">
                         {newImages.map((image, index) => {
-                            const key = `new-${image.id}`
-                            const esPortada = isPortada(key)
-
                             return (
                                 <div
                                     key={image.id}
-                                    className={`relative aspect-video rounded-xl overflow-hidden border group shadow-sm bg-gray-50 transition-all ${esPortada ? "border-amber-400 ring-2 ring-amber-300" : "border-green-100"}`}
+                                    className="relative aspect-video rounded-xl overflow-hidden border border-green-100 group shadow-sm bg-gray-50 transition-all"
                                 >
+                                    <div className="absolute top-1.5 left-1.5 bg-green-500 text-white text-[10px] px-2 py-0.5 rounded-full">
+                                        Nueva
+                                    </div>
                                     <img
                                         src={image.preview}
                                         alt={`preview-${index}`}
                                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                     />
-
-                                    {/* Badge portada */}
-                                    {esPortada ? (
-                                        <div className="absolute top-1.5 left-1.5 flex items-center gap-0.5 bg-amber-500 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full shadow">
-                                            <Star className="h-2.5 w-2.5 fill-white" /> Portada
-                                        </div>
-                                    ) : (
-                                        <div className="absolute top-1.5 left-1.5 bg-green-500 text-white text-[10px] px-2 py-0.5 rounded-full">
-                                            Nueva
-                                        </div>
-                                    )}
 
                                     {/* Overlay con acciones */}
                                     <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
@@ -288,14 +270,6 @@ export function GaleriaForm({
                                             className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600"
                                         >
                                             <X className="h-4 w-4" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => togglePortadaNew(image.id)}
-                                            className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full shadow transition ${esPortada ? "bg-amber-500 text-white" : "bg-white/90 text-gray-700 hover:bg-amber-100"}`}
-                                        >
-                                            <Star className={`h-3 w-3 ${esPortada ? "fill-white" : "text-amber-500"}`} />
-                                            {esPortada ? "Portada" : "Hacer portada"}
                                         </button>
                                     </div>
                                 </div>

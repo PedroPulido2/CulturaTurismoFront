@@ -5,16 +5,16 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Search, Plus, Pencil, Trash2, MapPin, ImageIcon, Star, Phone, Loader2 } from "lucide-react"
 import { Guia } from "../prestadores_servicios/types"
-import { GuiaCard } from "./guias/seccion-guia"
 import { PrestadorForm } from "./prestadores-form"
-import { fetchAllPrestadoresYGuias, savePrestadorService, saveGuiaService, deletePrestadorService, deleteGuiaService, togglePrestadorVisibilityService } from "./controlador-general"
+import { fetchAllPrestadoresYGuias, savePrestadorService, saveGuiaService, deletePrestadorService, deleteGuiaService, togglePrestadorVisibilityService, toggleGuiaVisibilityService } from "./controlador-general"
 import { Switch } from "@/components/ui/switch"
 import type { Prestador } from "../prestadores_servicios/types"
+import { useAlert } from "@/components/global-alert"
+import { useConfirmation } from "@/components/confirmacion-alert"
 
 
 const getDriveImage = (url: string) => {
@@ -34,6 +34,7 @@ export default function AdminPrestadoresPage() {
     const [currentPrestador, setCurrentPrestador] = useState<Prestador | null>(null)
     const [currentGuia, setCurrentGuia] = useState<Guia | null>(null)
     const [formType, setFormType] = useState<"prestador" | "guia">("prestador")
+    const { showAlert } = useAlert()
 
     const loadData = async () => {
         setIsLoading(true)
@@ -43,6 +44,7 @@ export default function AdminPrestadoresPage() {
             setGuias(data.guias)
         } catch (error) {
             console.error("Error al cargar datos:", error)
+            showAlert("error", "Error de conexión", "No se pudieron cargar los prestadores y guías.")
         } finally {
             setIsLoading(false)
         }
@@ -59,9 +61,24 @@ export default function AdminPrestadoresPage() {
         setPrestadores(prev => prev.map(p => p.id === id ? { ...p, is_visible } : p))
         try {
             await togglePrestadorVisibilityService((target as any).rawId, target.categoria, is_visible)
+            showAlert("success", "Visibilidad actualizada", is_visible ? `"${target.nombre}" ahora es visible.` : `"${target.nombre}" ahora está oculto.`)
         } catch (error) {
             setPrestadores(prev => prev.map(p => p.id === id ? { ...p, is_visible: !is_visible } : p))
-            alert("No se pudo cambiar la visibilidad.")
+            showAlert("error", "Error de visibilidad", "No se pudo cambiar la visibilidad del prestador.")
+        }
+    }
+
+    const handleToggleActiveGuia = async (id: string, is_visible: boolean) => {
+        const target = guias.find(g => g.id === id)
+        if (!target) return
+
+        setGuias(prev => prev.map(g => g.id === id ? { ...g, isvisible: is_visible, is_visible } : g))
+        try {
+            await toggleGuiaVisibilityService((target as any).rawId || target.id, is_visible)
+            showAlert("success", "Visibilidad actualizada", is_visible ? `El guía "${target.nombre}" ahora es visible.` : `El guía "${target.nombre}" ahora está oculto.`)
+        } catch (error) {
+            setGuias(prev => prev.map(g => g.id === id ? { ...g, isvisible: !is_visible, is_visible: !is_visible } : g))
+            showAlert("error", "Error de visibilidad", "No se pudo cambiar la visibilidad del guía.")
         }
     }
 
@@ -71,9 +88,10 @@ export default function AdminPrestadoresPage() {
             try {
                 setPrestadores(prev => prev.filter(p => p.id !== id))
                 await deletePrestadorService(prestador)
+                showAlert("success", "Prestador eliminado", `El prestador "${prestador.nombre}" fue eliminado exitosamente.`)
             } catch (error) {
                 loadData()
-                alert("Error al eliminar el prestador.")
+                showAlert("error", "Error al eliminar", "Ocurrió un error al eliminar el prestador.")
             }
         }
     }
@@ -84,9 +102,10 @@ export default function AdminPrestadoresPage() {
             try {
                 setGuias(prev => prev.filter(g => g.id !== id))
                 await deleteGuiaService(guia)
+                showAlert("success", "Guía eliminado", `El guía "${guia.nombre} ${guia.apellido}" fue eliminado exitosamente.`)
             } catch (error) {
                 loadData()
-                alert("Error al eliminar el guía.")
+                showAlert("error", "Error al eliminar", "Ocurrió un error al eliminar el guía.")
             }
         }
     }
@@ -97,10 +116,17 @@ export default function AdminPrestadoresPage() {
             await savePrestadorService(data, currentPrestador)
             await loadData()
             setView("table")
+            showAlert(
+                "success",
+                currentPrestador ? "Prestador actualizado" : "Prestador registrado",
+                currentPrestador
+                    ? `El prestador "${data.nombre || currentPrestador.nombre}" fue actualizado correctamente.`
+                    : `El prestador "${data.nombre}" fue registrado exitosamente.`
+            )
             setCurrentPrestador(null)
-        } catch (error) {
+        } catch (error: any) {
             console.error(error)
-            alert("Ocurrió un error al guardar el prestador.")
+            showAlert("error", "Error al guardar", error.message || "Ocurrió un error al guardar el prestador.")
         }
     }
 
@@ -109,10 +135,17 @@ export default function AdminPrestadoresPage() {
             await saveGuiaService(data, currentGuia)
             await loadData()
             setView("table")
+            showAlert(
+                "success",
+                currentGuia ? "Guía actualizado" : "Guía registrado",
+                currentGuia
+                    ? `El perfil de "${data.nombre || currentGuia.nombre}" fue actualizado correctamente.`
+                    : `El guía "${data.nombre}" fue registrado exitosamente.`
+            )
             setCurrentGuia(null)
-        } catch (error) {
+        } catch (error: any) {
             console.error(error)
-            alert("Ocurrió un error al guardar el guía.")
+            showAlert("error", "Error al guardar", error.message || "Ocurrió un error al guardar el guía.")
         }
     }
 
@@ -141,6 +174,7 @@ export default function AdminPrestadoresPage() {
                 prestadores={prestadores}
                 guias={guias}
                 onToggleActive={handleToggleActivePrestador}
+                onToggleGuia={handleToggleActiveGuia}
                 isLoading={isLoading}
                 onAdd={() => {
                     setCurrentPrestador(null)
@@ -175,6 +209,7 @@ interface PrestadoresTableProps {
     onEditPrestador: (prestador: Prestador) => void
     onDeletePrestador: (id: string) => void
     onToggleActive: (id: string, is_visible: boolean) => void
+    onToggleGuia: (id: string, is_visible: boolean) => void
     onEditGuia: (guia: Guia) => void
     onDeleteGuia: (id: string) => void
     onAdd: () => void
@@ -192,6 +227,7 @@ const categoryColors: Record<string, string> = {
     Hotel: "bg-blue-100 text-blue-800 border-blue-200",
     Restaurante: "bg-orange-100 text-orange-800 border-orange-200",
     Agencia: "bg-purple-100 text-purple-800 border-purple-200",
+    Guia: "bg-yellow-100 text-yellow-800 border-yellow-200",
 }
 
 export function PrestadoresTable({
@@ -201,15 +237,14 @@ export function PrestadoresTable({
     onEditPrestador,
     onDeletePrestador,
     onToggleActive,
+    onToggleGuia,
     onEditGuia,
     onDeleteGuia,
     onAdd,
 }: PrestadoresTableProps) {
     const [searchQuery, setSearchQuery] = useState("")
     const [categoryFilter, setCategoryFilter] = useState("all")
-    const [deleteId, setDeleteId] = useState<string | null>(null)
-    const [deleteType, setDeleteType] = useState<"prestador" | "guia">("prestador")
-
+    const { confirm } = useConfirmation()
 
     const countHoteles = prestadores.filter((p) => p.categoria === "Hotel").length
     const countRestaurantes = prestadores.filter((p) => p.categoria === "Restaurante").length
@@ -241,19 +276,30 @@ export function PrestadoresTable({
 
     const showGuias = categoryFilter === "Guia"
 
-    const handleDeleteClick = (id: string, type: "prestador" | "guia") => {
-        setDeleteId(id)
-        setDeleteType(type)
-    }
+    const handleDeleteClick = async (id: string, type: "prestador" | "guia") => {
+        let name = "este registro"
+        if (type === "prestador") {
+            const p = prestadores.find((item) => item.id === id)
+            if (p) name = p.nombre
+        } else {
+            const g = guias.find((item) => item.id === id)
+            if (g) name = `${g.nombre} ${g.apellido}`
+        }
 
-    const handleDeleteConfirm = () => {
-        if (deleteId) {
-            if (deleteType === "prestador") {
-                onDeletePrestador(deleteId)
+        const isConfirmed = await confirm({
+            title: `Eliminar ${type === "guia" ? "guía turístico" : "prestador de servicios"}`,
+            message: `¿Estás seguro de que deseas eliminar a "${name}"? Esta acción no se puede deshacer.`,
+            confirmText: "Eliminar",
+            cancelText: "Cancelar",
+            variant: "danger",
+        })
+
+        if (isConfirmed) {
+            if (type === "prestador") {
+                onDeletePrestador(id)
             } else {
-                onDeleteGuia(deleteId)
+                onDeleteGuia(id)
             }
-            setDeleteId(null)
         }
     }
 
@@ -345,46 +391,176 @@ export function PrestadoresTable({
 
             {/* Content */}
             {showGuias ? (
-                <div className="p-6">
-                    {isLoading ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                            {Array.from({ length: 6 }).map((_, index) => (
-                                <div key={index} className="bg-white rounded-xl border border-gray-200 p-4">
-                                    <Skeleton className="h-8 w-full mb-4" />
-                                    <div className="flex gap-4">
-                                        <Skeleton className="h-28 w-24 rounded-lg" />
-                                        <div className="flex-1 space-y-2">
-                                            <Skeleton className="h-5 w-3/4" />
-                                            <Skeleton className="h-4 w-1/2" />
-                                            <Skeleton className="h-4 w-full" />
-                                            <Skeleton className="h-4 w-full" />
+                <div className="overflow-x-auto">
+                    <Table className="table-fixed w-full">
+                        <TableHeader>
+                            <TableRow className="bg-gray-50 hover:bg-gray-50">
+                                <TableHead className="w-[70px]">Imagen</TableHead>
+
+                                <TableHead className="w-[260px]">
+                                    Nombre
+                                </TableHead>
+
+                                <TableHead className="hidden md:table-cell w-[120px]">
+                                    Categoría
+                                </TableHead>
+
+                                <TableHead className="hidden lg:table-cell w-[170px]">
+                                    Ubicación
+                                </TableHead>
+
+                                <TableHead className="hidden lg:table-cell w-[140px]">
+                                    Contacto
+                                </TableHead>
+
+                                <TableHead className="text-center w-[110px]">
+                                    Estado
+                                </TableHead>
+
+                                <TableHead className="text-right w-[120px] pr-8">
+                                    Acciones
+                                </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {isLoading ? (
+                                Array.from({ length: 7 }).map((_, index) => (
+                                    <TableRow key={index}>
+                                        <TableCell>
+                                            <Skeleton className="h-12 w-12 rounded-lg" />
+                                        </TableCell>
+
+                                        <TableCell>
+                                            <Skeleton className="h-5 w-full max-w-[220px]" />
+                                        </TableCell>
+
+                                        <TableCell className="hidden md:table-cell">
+                                            <Skeleton className="h-6 w-24 rounded-full" />
+                                        </TableCell>
+
+                                        <TableCell className="hidden lg:table-cell">
+                                            <Skeleton className="h-4 w-full max-w-[160px]" />
+                                        </TableCell>
+
+                                        <TableCell className="hidden lg:table-cell">
+                                            <Skeleton className="h-4 w-full max-w-[120px]" />
+                                        </TableCell>
+
+                                        <TableCell>
+                                            <div className="flex flex-col items-center gap-2">
+                                                <Skeleton className="h-6 w-11 rounded-full" />
+                                            </div>
+                                        </TableCell>
+
+                                        <TableCell>
+                                            <div className="flex justify-end gap-2 pr-4">
+                                                <Skeleton className="h-8 w-8 rounded-md" />
+                                                <Skeleton className="h-8 w-8 rounded-md" />
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ))
+                            ) : filteredGuias.length === 0 ? (
+                                <TableRow>
+                                    <TableCell colSpan={7} className="h-32 text-center">
+                                        <div className="flex flex-col items-center justify-center text-gray-500">
+                                            <ImageIcon className="h-10 w-10 mb-2 text-gray-300" />
+                                            <p className="font-medium">No se encontraron guías turísticos</p>
+                                            <p className="text-sm">Intenta con otros términos de búsqueda</p>
                                         </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    ) : filteredGuias.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-12 text-gray-500">
-                            <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mb-4">
-                                <svg className="w-8 h-8 text-gray-400" fill="currentColor" viewBox="0 0 24 24">
-                                    <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                                </svg>
-                            </div>
-                            <p className="font-medium">No se encontraron guías turísticos</p>
-                            <p className="text-sm">Intenta con otros términos de búsqueda</p>
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                            {filteredGuias.map((guia) => (
-                                <GuiaCard
-                                    key={guia.id}
-                                    guia={guia}
-                                    onEdit={onEditGuia}
-                                    onDelete={(id) => handleDeleteClick(id, "guia")}
-                                />
-                            ))}
-                        </div>
-                    )}
+                                    </TableCell>
+                                </TableRow>
+                            ) : (
+                                filteredGuias.map((guia) => {
+                                    const guiaVisible = (guia as any).isvisible ?? guia.is_visible ?? true
+                                    return (
+                                        <TableRow key={guia.id} className="group hover:bg-gray-50 transition-colors">
+                                            <TableCell>
+                                                <div className="h-12 w-12 rounded-lg overflow-hidden bg-gray-100 border border-gray-200">
+                                                    {guia.imageUrl ? (
+                                                        <img
+                                                            src={getDriveImage(guia.imageUrl)}
+                                                            alt={`${guia.nombre} ${guia.apellido}`}
+                                                            className="h-full w-full object-cover"
+                                                            loading="lazy"
+                                                            referrerPolicy="no-referrer"
+                                                        />
+                                                    ) : (
+                                                        <div className="h-full w-full flex items-center justify-center">
+                                                            <ImageIcon className="h-5 w-5 text-gray-400" />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex flex-col">
+                                                    <span className="font-medium text-gray-900 max-w-[180px] md:max-w-[250px] truncate" title={`${guia.nombre} ${guia.apellido}`}>
+                                                        {guia.nombre} {guia.apellido}
+                                                    </span>
+                                                    {guia.documento && (
+                                                        <span className="text-xs text-gray-500 font-mono">CC: {guia.documento}</span>
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="hidden md:table-cell">
+                                                <Badge variant="outline" className={categoryColors["Guia"] || ""}>
+                                                    Guía
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell className="hidden lg:table-cell">
+                                                <div className="flex items-center gap-1 text-gray-600">
+                                                    <MapPin className="h-3.5 w-3.5 text-[#d4a84b]" />
+                                                    <span className="text-sm truncate max-w-[180px]">
+                                                        {guia.direccion || "Sogamoso"}
+                                                    </span>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="hidden lg:table-cell">
+                                                <div className="flex items-center gap-1 text-gray-600">
+                                                    <Phone className="h-3.5 w-3.5 text-[#d4a84b]" />
+                                                    <span className="text-sm">{guia.telefono || "N/A"}</span>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex flex-col items-center justify-center gap-1">
+                                                    <Switch
+                                                        checked={guiaVisible}
+                                                        onCheckedChange={(checked) => onToggleGuia(guia.id, checked)}
+                                                        aria-label={`${guiaVisible ? "Ocultar" : "Mostrar"} ${guia.nombre}`}
+                                                    />
+                                                    <span className={`text-[10px] font-medium uppercase tracking-wider ${guiaVisible ? "text-emerald-600" : "text-gray-400"}`}>
+                                                        {guiaVisible ? "Visible" : "Oculto"}
+                                                    </span>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex items-center justify-end gap-2 pr-4">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => onEditGuia(guia)}
+                                                        className="text-gray-600 hover:text-[#6b1d1d] hover:bg-[#6b1d1d]/10"
+                                                        aria-label={`Editar ${guia.nombre}`}
+                                                    >
+                                                        <Pencil className="h-4 w-4" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => handleDeleteClick(guia.id, "guia")}
+                                                        className="text-gray-600 hover:text-red-600 hover:bg-red-50"
+                                                        aria-label={`Eliminar ${guia.nombre}`}
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    )
+                                })
+                            )}
+                        </TableBody>
+                    </Table>
                 </div>
             ) : (
                 <div className="overflow-x-auto">
@@ -568,28 +744,6 @@ export function PrestadoresTable({
                     </p>
                 </div>
             )}
-
-            {/* Delete Confirmation Dialog */}
-            <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Confirmar eliminación</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            ¿Estás seguro de que deseas eliminar este {deleteType === "guia" ? "guía turístico" : "prestador de servicios"}?
-                            Esta acción no se puede deshacer.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={handleDeleteConfirm}
-                            className="bg-red-600 hover:bg-red-700 text-white"
-                        >
-                            Eliminar
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
         </div>
     )
 }

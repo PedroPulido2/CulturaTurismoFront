@@ -20,14 +20,21 @@ export function AttractionCard({ attraction, onLearnMore }: AttractionCardProps)
   const displayImage = image || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800";
   const [imageSrc, setImageSrc] = useState(displayImage);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const expandedClasses = isExpanded
     ? "opacity-100 translate-y-0 max-h-60"
     : "opacity-0 translate-y-4 max-h-0";
   // 2. Manejo de fallback (valores por defecto) para TypeScript
   // Si no hay imagen, usamos un placeholder. Si no hay rating, asumimos 0.
   const displayRating = rating || 0;
-  const titleWords = title?.split(" ") ?? [];
-  const shortTitle = titleWords.slice(0, 5).join(" ") + (titleWords.length > 5 ? "..." : "");
+  const cleanTitle = (title || "").trim().replace(/\s+/g, " ");
+  const truncateTitle = (text: string, maxChars: number) =>
+    text.length <= maxChars ? text : text.slice(0, maxChars).trimEnd() + ".....";
+  // Vista normal: muy reducido. Hover/click: reducido pero menos.
+  const collapsedTitle = truncateTitle(cleanTitle, 26);
+  const expandedTitle = truncateTitle(cleanTitle, 42);
+  const isActive = isExpanded || isHovered;
+  const displayedTitle = isActive ? expandedTitle : collapsedTitle;
   const shortDuration = duration && duration.length > 55 ? duration.slice(0, 55) + "..." : duration;
   
 
@@ -35,14 +42,16 @@ export function AttractionCard({ attraction, onLearnMore }: AttractionCardProps)
   return (
     <Card
       onClick={() => setIsExpanded(!isExpanded)}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       className={cn(
-        "group relative overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 shadow-2xl transition-all duration-500 hover:-translate-y-2 hover:shadow-black/40 cursor-pointer",
+        "group relative overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 cursor-pointer",
         featured && "md:col-span-2"
       )}
       role="article"
     >
       {/* Imagen */}
-      <div className={cn("relative overflow-hidden", featured ? "h-[420px]" : "h-[380px]")}>
+      <div className={cn("relative overflow-hidden", featured ? "h-[330px] sm:h-[420px]" : "h-[300px] sm:h-[380px]")}>
         <img
           src={gdriveUrl(imageSrc)}
           alt={`Imagen representativa de ${title || "Atractivo Turístico"}`}
@@ -57,9 +66,9 @@ export function AttractionCard({ attraction, onLearnMore }: AttractionCardProps)
           className={cn(
             "absolute inset-0 bg-gradient-to-t transition-all duration-500",
             isExpanded
-              ? "from-black/95 via-black/85 to-black/40"
+              ? "from-black/95 via-black/85 to-black/60"
               : "from-black/90 via-black/20 to-transparent",
-            "group-hover:from-black/95 group-hover:via-black/85 group-hover:to-black/40"
+            "group-hover:from-black/95 group-hover:via-black/85 group-hover:to-black/60"
           )}
         />
         <div
@@ -85,16 +94,12 @@ export function AttractionCard({ attraction, onLearnMore }: AttractionCardProps)
       )}>
         <h3
           className={cn(
-            "font-bold text-white drop-shadow-xl transition-all duration-500",
-            isExpanded
-              ? "text-2xl"
-              : featured
-                ? "text-4xl md:text-5xl"
-                : "text-3xl",
-            "group-hover:text-2xl"
+            "font-bold text-white drop-shadow-xl transition-all duration-500 break-words [overflow-wrap:anywhere] leading-tight",
+            isActive ? "text-xl line-clamp-3" : "text-2xl sm:text-2xl line-clamp-2",
+            "group-hover:text-xl group-hover:line-clamp-3"
           )}
         >
-          {shortTitle || "Atractivo Turístico"}
+          {displayedTitle || "Atractivo Turístico"}
         </h3>
       </div>
 

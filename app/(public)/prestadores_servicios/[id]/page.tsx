@@ -9,7 +9,7 @@ import {
   MapPin, Clock, Phone, Globe, ArrowLeft, Instagram, Facebook, MessageCircle, Navigation,
   Mail, Building2, UtensilsCrossed, Briefcase, BedDouble, Users, Car, PawPrint, Accessibility,
   ShieldCheck, ChefHat, Utensils, MapPinned, Share2, Heart, Info, ChevronRight, Sparkles,
-  Tag, ExternalLink, AlertTriangle,
+  Tag, ExternalLink, AlertTriangle, UserRound, Languages, Award,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -23,6 +23,7 @@ const categoriaConfig: Record<string, { label: string; color: string; icon: Reac
   hotel: { label: "Hotel", color: "bg-emerald-600", icon: Building2 },
   restaurante: { label: "Restaurante", color: "bg-amber-600", icon: UtensilsCrossed },
   agencia: { label: "Agencia de Viajes", color: "bg-indigo-600", icon: Briefcase },
+  guia: { label: "Guía Turístico", color: "bg-[#d4a84b]", icon: UserRound },
 }
 
 export default function PrestadorDetailPage() {
@@ -64,6 +65,7 @@ export default function PrestadorDetailPage() {
           { key: "hotel", route: "hotel", frontendCat: "hotel" },
           { key: "restaurante", route: "restaurant", frontendCat: "restaurante" },
           { key: "agencia", route: "agency", frontendCat: "agencia" },
+          { key: "guia", route: "guide", frontendCat: "guia" },
         ]
         let data: any = null
         let finalCategory = ""
@@ -75,7 +77,7 @@ export default function PrestadorDetailPage() {
               const res = await fetch(apiUrl(`${target.route}/${id}`))
               if (res.ok) {
                 const result = await res.json()
-                if (result.success || result.id || result.id_hotel || result.id_restaurante || result.id_agencia) {
+                if (result.success || result.id || result.id_hotel || result.id_restaurante || result.id_agencia || result.id_guia) {
                   data = result.data || result
                   finalCategory = target.frontendCat
                 }
@@ -89,7 +91,7 @@ export default function PrestadorDetailPage() {
               const res = await fetch(apiUrl(`${endpoint.route}/${id}`))
               if (res.ok) {
                 const result = await res.json()
-                if (result.success || result.id || result.id_hotel || result.id_restaurante || result.id_agencia) {
+                if (result.success || result.id || result.id_hotel || result.id_restaurante || result.id_agencia || result.id_guia) {
                   data = result.data || result
                   finalCategory = endpoint.frontendCat
                   break
@@ -118,14 +120,65 @@ export default function PrestadorDetailPage() {
         setPrestador({
           ...data,
           categoria: finalCategory,
-          fotos: fotosFormateadas,
+          // Los guías no tienen fotos: la vista usa credencial institucional en vez de portada
+          fotos: finalCategory === "guia" ? [] : fotosFormateadas,
           direccion: typeof data.direccion === "object" && data.direccion ? data.direccion.direccion : data.direccion || "Sogamoso, Boyaca",
-          instagram: redInstagram?.pivot?.url || data.instagram,
-          facebook: redFacebook?.pivot?.url || data.facebook,
-          website: redWeb?.pivot?.url || data.website,
+          instagram: redInstagram?.pivot?.url || redInstagram?.url || data.instagram,
+          facebook: redFacebook?.pivot?.url || redFacebook?.url || data.facebook,
+          website: redWeb?.pivot?.url || redWeb?.url || data.website,
+          // Campos propios de guías (API sin fotos ni dirección)
+          documento: data.n_cedula ?? data.documento,
+          numero_tarjeta: data.num_tarjeta_profesional ?? data.numero_tarjeta,
+          idiomas: Array.isArray(data.idiomas)
+            ? data.idiomas
+            : (typeof data.idiomas === "string" && data.idiomas.trim() !== ""
+              ? data.idiomas.split(",").map((s: string) => s.trim()).filter(Boolean)
+              : []),
+          especialidadNombre: typeof data.especialidad === "string"
+            ? data.especialidad
+            : (data.especialidad?.nombre ?? ""),
+          disponibilidadNombre: typeof data.disponibilidad === "string"
+            ? data.disponibilidad
+            : (data.disponibilidad?.nombre ?? ""),
+          tipoPublicoNombre: typeof data.tipo_publico === "string"
+            ? data.tipo_publico
+            : (data.tipo_publico?.nombre ?? data.tipoPublico?.nombre ?? ""),
         })
 
         try {
+          // Relacionados: para guías se traen los demás guías visibles de /guide
+          if (finalCategory === "guia") {
+            const resGuias = await fetch(apiUrl("guide"))
+            if (resGuias.ok) {
+              const jsonGuias = await resGuias.json()
+              if (jsonGuias.success && Array.isArray(jsonGuias.data)) {
+                const mappedGuias: Provider[] = jsonGuias.data
+                  .filter((g: any) => {
+                    const v = g.is_visible ?? g.isvisible ?? g.isVisible
+                    return v === undefined || v === true || v === 1 || v === "1"
+                  })
+                  .map((g: any) => ({
+                    id: String(g.id_guia || g.id || ""),
+                    name: g.nombre || "",
+                    category: "guia" as ProviderCategory,
+                    isvisible: true,
+                    imageUrl: "",
+                    direccion: "",
+                    celular: g.celular != null ? String(g.celular) : undefined,
+                    correo: g.correo || undefined,
+                    numero_tarjeta: g.num_tarjeta_profesional ?? undefined,
+                    documento: g.n_cedula != null ? String(g.n_cedula) : undefined,
+                    idiomas: typeof g.idiomas === "string"
+                      ? g.idiomas.split(",").map((s: string) => s.trim()).filter(Boolean)
+                      : (g.idiomas || []),
+                    especialidades: typeof g.especialidad === "string"
+                      ? [g.especialidad]
+                      : (g.especialidad?.nombre ? [g.especialidad.nombre] : []),
+                  }))
+                setAllPrestadores(mappedGuias)
+              }
+            }
+          } else {
           const resAll = await fetch(apiUrl("prestadores-turisticos"))
           if (resAll.ok) {
             const jsonAll = await resAll.json()
@@ -153,6 +206,7 @@ export default function PrestadorDetailPage() {
                 })
               setAllPrestadores(mapped)
             }
+          }
           }
         } catch { }
       } catch (error) { console.error(error); setPrestador(null) }
@@ -202,6 +256,15 @@ export default function PrestadorDetailPage() {
     if (s.length !== 10) return s
     return `+57 ${s.slice(0, 3)} ${s.slice(3, 6)} ${s.slice(6)}`
   }
+
+  const isGuia = prestador.categoria === "guia"
+  const guiaIdiomas: string[] = Array.isArray(prestador.idiomas) ? prestador.idiomas : []
+  const guiaEspecialidad = prestador.especialidadNombre
+    || (typeof prestador.especialidad === "string" ? prestador.especialidad : (prestador.especialidad?.nombre || ""))
+  const guiaDisponibilidad = prestador.disponibilidadNombre
+    || (typeof prestador.disponibilidad === "string" ? prestador.disponibilidad : (prestador.disponibilidad?.nombre || ""))
+  const guiaTipoPublico = prestador.tipoPublicoNombre
+    || (typeof prestador.tipo_publico === "string" ? prestador.tipo_publico : (prestador.tipo_publico?.nombre || ""))
 
   const renderCategoryContent = () => {
     switch (prestador.categoria) {
@@ -289,6 +352,265 @@ export default function PrestadorDetailPage() {
 
       default: return null
     }
+  }
+
+  if (isGuia) {
+    return (
+      <div className="min-h-screen bg-white">
+        {/* HERO PERFIL DEL GUÍA */}
+        <section className="relative overflow-hidden bg-[#171114] px-4 pb-14 pt-24 text-white sm:px-6 lg:px-8">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#d4a84b] via-[#e1bd45] to-[#d4a84b]" />
+          <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-[#d4a84b]/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-32 -right-16 h-[28rem] w-[28rem] rounded-full bg-[#0d6b4c]/25 blur-3xl" />
+          <div className="pointer-events-none absolute -right-8 top-1/2 hidden -translate-y-1/2 opacity-[0.12] md:block" aria-hidden="true">
+            <MuiscaSunIcon className="h-72 w-72 text-[#e1bd45]" />
+          </div>
+          <div className="pointer-events-none absolute -left-10 bottom-0 hidden opacity-[0.07] lg:block" aria-hidden="true">
+            <MuiscaSunIcon className="h-56 w-56 text-white" />
+          </div>
+          <div className="relative z-10 mx-auto max-w-4xl">
+            <nav className="mb-6 flex items-center gap-2 text-xs font-medium text-white/70">
+              <Link href="/" className="transition-colors hover:text-white">Inicio</Link>
+              <ChevronRight className="h-3.5 w-3.5 text-white/40" />
+              <Link href="/prestadores_servicios" className="transition-colors hover:text-white">Prestadores de Servicios</Link>
+              <ChevronRight className="h-3.5 w-3.5 text-white/40" />
+              <span className="max-w-[200px] truncate text-[#e1bd45]">{prestador.nombre}</span>
+            </nav>
+
+            {/* Tarjeta de presentación */}
+            <div className="overflow-hidden rounded-3xl bg-white text-gray-900 shadow-2xl">
+              <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-5 py-4 sm:px-8">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-[0.18em] text-white/90">Sogamoso · Ciudad del Sol</span>
+                  <span className="rounded bg-[#d4a84b] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Guía turístico</span>
+                </div>
+              </div>
+
+              <div className="flex flex-col items-center gap-6 p-6 sm:p-8 lg:flex-row lg:items-start">
+                <div className="flex-shrink-0 text-center">
+                  <div className="flex h-36 w-32 items-center justify-center overflow-hidden rounded-2xl border-2 border-gray-300 bg-gradient-to-b from-gray-100 to-gray-200">
+                    <svg className="h-16 w-16 text-gray-400" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+                    </svg>
+                  </div>
+                  {prestador.numero_tarjeta && (
+                    <p className="mt-2 font-mono text-[11px] text-gray-500">TP: {prestador.numero_tarjeta}</p>
+                  )}
+                  {prestador.rnt && (
+                    <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />RNT verificado
+                    </p>
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 text-center lg:text-left">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-[#6b1d1d]/15 bg-[#6b1d1d]/5 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#6b1d1d]">
+                    <UserRound className="h-3.5 w-3.5" />
+                    <span>Guía turístico</span>
+                  </div>
+                  <h1 className="mt-3 break-words text-3xl font-bold tracking-tight sm:text-4xl">{prestador.nombre}</h1>
+                  {guiaEspecialidad && (
+                    <p className="mt-1 text-lg font-medium text-[#b8912f]">{guiaEspecialidad}</p>
+                  )}
+                  {(guiaIdiomas.length > 0 || guiaTipoPublico) && (
+                    <div className="mt-3 flex flex-wrap justify-center gap-1.5 lg:justify-start">
+                      {guiaIdiomas.map((idioma) => (
+                        <Badge key={idioma} variant="secondary" className="bg-blue-50 text-xs text-blue-700">{idioma}</Badge>
+                      ))}
+                      {guiaTipoPublico && (
+                        <Badge variant="secondary" className="bg-emerald-50 text-xs text-emerald-700">{guiaTipoPublico}</Badge>
+                      )}
+                    </div>
+                  )}
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+                    {prestador.celular && (
+                      <a
+                        href={`tel:+57${prestador.celular}`}
+                        aria-label="Llamar"
+                        className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-gray-50 text-[#6b1d1d] transition-all duration-300 hover:scale-110 hover:bg-[#6b1d1d] hover:text-white"
+                      >
+                        <Phone className="h-5 w-5" />
+                      </a>
+                    )}
+                    {prestador.correo && (
+                      <a
+                        href={`mailto:${prestador.correo}`}
+                        aria-label="Correo"
+                        className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-gray-50 text-[#6b1d1d] transition-all duration-300 hover:scale-110 hover:bg-[#6b1d1d] hover:text-white"
+                      >
+                        <Mail className="h-5 w-5" />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShareOpen(true)}
+                      aria-label="Compartir"
+                      className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-gray-50 text-[#6b1d1d] transition-all duration-300 hover:scale-110 hover:bg-[#6b1d1d] hover:text-white"
+                    >
+                      <Share2 className="h-5 w-5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="h-1.5 bg-gradient-to-r from-[#d4a84b] via-[#6b1d1d] to-[#d4a84b]" />
+            </div>
+          </div>
+        </section>
+
+        {/* CONTENIDO: PERFIL + CONTACTO */}
+        <main className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-8">
+          <div className="grid gap-10 lg:grid-cols-[1fr_360px]">
+            <div className="space-y-8">
+              {prestador.descripcion && (
+                <section className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
+                  <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                    <MuiscaSunIcon className="h-4 w-4 text-[#e1bd45]" />
+                    <span>Sobre el guía</span>
+                  </div>
+                  <p className="whitespace-pre-line text-base leading-relaxed text-gray-700">{prestador.descripcion}</p>
+                </section>
+              )}
+
+              <div className="grid gap-6 md:grid-cols-2">
+                <section className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                  <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                    <Award className="h-4 w-4 text-[#d4a84b]" />
+                    <span>Especialidad</span>
+                  </div>
+                  <p className="text-xl font-bold text-gray-900">{guiaEspecialidad || "No especificada"}</p>
+                  {prestador.rango_anios_experiencia && (
+                    <p className="mt-1 text-sm text-gray-600">Experiencia: {prestador.rango_anios_experiencia}</p>
+                  )}
+                </section>
+
+                <section className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                  <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                    <Languages className="h-4 w-4 text-blue-600" />
+                    <span>Idiomas</span>
+                  </div>
+                  {guiaIdiomas.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {guiaIdiomas.map((idioma) => (
+                        <Badge key={idioma} variant="secondary" className="bg-blue-50 px-3 py-1 text-sm text-blue-700">{idioma}</Badge>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-gray-600">No especificados</p>
+                  )}
+                </section>
+              </div>
+
+              {(guiaDisponibilidad || guiaTipoPublico) && (
+                <div className="grid gap-6 md:grid-cols-2">
+                  {guiaDisponibilidad && (
+                    <section className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                      <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                        <Clock className="h-4 w-4 text-[#e1bd45]" />
+                        <span>Disponibilidad</span>
+                      </div>
+                      <p className="text-lg font-bold text-gray-900">{guiaDisponibilidad}</p>
+                    </section>
+                  )}
+                  {guiaTipoPublico && (
+                    <section className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                      <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                        <Users className="h-4 w-4 text-emerald-600" />
+                        <span>Acompaña a</span>
+                      </div>
+                      <p className="text-lg font-bold text-gray-900">{guiaTipoPublico}</p>
+                    </section>
+                  )}
+                </div>
+              )}
+
+              {(prestador.principales_atractivos || prestador.asociacion) && (
+                <section className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
+                  <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                    <MapPinned className="h-4 w-4 text-[#e1bd45]" />
+                    <span>Zonas y respaldo</span>
+                  </div>
+                  {prestador.principales_atractivos && (
+                    <p className="leading-relaxed text-gray-700"><strong className="font-medium">Atractivos principales:</strong> {prestador.principales_atractivos}</p>
+                  )}
+                  {prestador.asociacion && (
+                    <p className="mt-1 leading-relaxed text-gray-700"><strong className="font-medium">Asociación:</strong> {prestador.asociacion}</p>
+                  )}
+                </section>
+              )}
+            </div>
+
+            {/* FICHA DE CONTACTO */}
+            <aside className="space-y-6">
+              <div className="space-y-6 lg:sticky lg:top-28">
+                <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                  <div className="mb-4 border-b border-gray-100 pb-4">
+                    <h3 className="text-lg font-bold text-gray-900">Contacto directo</h3>
+                  </div>
+                  <div className="flex flex-col gap-2.5">
+                    {prestador.celular && (
+                      <Button asChild className="w-full rounded-xl bg-[#6b1d1d] text-white hover:bg-[#8b2d2d]">
+                        <a href={`tel:+57${prestador.celular}`}>
+                          <Phone className="mr-2 h-4 w-4" />{formatPhone(prestador.celular)}
+                        </a>
+                      </Button>
+                    )}
+                    {prestador.correo && (
+                      <Button asChild variant="outline" className="w-full rounded-xl border-gray-200">
+                        <a href={`mailto:${prestador.correo}`}>
+                          <Mail className="mr-2 h-4 w-4" />Escribir correo
+                        </a>
+                      </Button>
+                    )}
+                    <Button variant="outline" onClick={() => setShareOpen(true)} className="w-full rounded-xl border-gray-200">
+                      <Share2 className="mr-2 h-4 w-4" />Compartir perfil
+                    </Button>
+                  </div>
+                  <div className="mt-6 space-y-4 border-t border-gray-100 pt-4">
+                    {prestador.documento && <InfoItem icon={<UserRound className="h-4 w-4 text-[#6b1d1d]" />} label="Cédula" value={String(prestador.documento)} />}
+                    {prestador.numero_tarjeta && <InfoItem icon={<ShieldCheck className="h-4 w-4 text-[#d4a84b]" />} label="Tarjeta profesional" value={String(prestador.numero_tarjeta)} />}
+                    {prestador.rnt && <InfoItem icon={<ShieldCheck className="h-4 w-4 text-emerald-600" />} label="RNT" value={prestador.rnt} />}
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          {/* GUÍAS RELACIONADOS */}
+          {relatedPrestadores.length > 0 && (
+            <section className="mt-24 border-t border-gray-200 pt-16">
+              <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                  <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[#6b1d1d]/15 bg-[#6b1d1d]/5 px-3 py-1">
+                    <Tag className="h-3.5 w-3.5 text-[#6b1d1d]" />
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#6b1d1d]">Categoría: Guía Turístico</span>
+                  </div>
+                  <h2 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Más guías turísticos en Sogamoso</h2>
+                  <p className="mt-1 text-sm text-gray-600">Explora otros guías turísticos certificados</p>
+                </div>
+                <Button asChild variant="ghost" className="self-start text-[#6b1d1d] hover:text-[#8b2d2d] sm:self-auto">
+                  <Link href="/prestadores_servicios" className="gap-1.5 font-semibold">
+                    Ver todos los prestadores<ChevronRight className="h-4 w-4" />
+                  </Link>
+                </Button>
+              </div>
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                {relatedPrestadores.map((rel) => (
+                  <ProviderCard key={rel.id} provider={rel} />
+                ))}
+              </div>
+            </section>
+          )}
+        </main>
+
+        <ShareModal
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          shareUrl={typeof window !== "undefined" ? window.location.href : ""}
+          title={prestador.nombre}
+          message={`Descubre a ${prestador.nombre}, guía turístico en Sogamoso`}
+        />
+      </div>
+    )
   }
 
   return (
@@ -545,7 +867,8 @@ export default function PrestadorDetailPage() {
                 </h2>
 
                 <div className="w-full min-w-0 max-w-full whitespace-pre-line break-all text-base leading-relaxed text-gray-700">
-                  {prestador.observacion ||
+                  {prestador.descripcion ||
+                    prestador.observacion ||
                     prestador.observaciones ||
                     prestador.platos_principales ||
                     "No hay descripción disponible."}

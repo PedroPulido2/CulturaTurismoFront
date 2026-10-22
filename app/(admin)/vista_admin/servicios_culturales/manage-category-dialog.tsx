@@ -12,6 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { useConfirmation } from "@/components/confirmacion-alert"
+import { useAlert } from "@/components/global-alert"
 
 interface ManageCategoryDialogProps {
   open: boolean
@@ -37,11 +39,30 @@ export function ManageCategoryDialog({
   isManaging,
 }: ManageCategoryDialogProps) {
   const [newName, setNewName] = useState("")
+  const { confirm } = useConfirmation()
+  const { showAlert } = useAlert()
 
   const handleAdd = async () => {
-    if (!newName.trim()) return
+    if (!newName.trim()) {
+      showAlert("warning", "Campo requerido", "Por favor escribe un nombre válido antes de agregar.")
+      return
+    }
     await onAdd(newName)
     setNewName("")
+  }
+
+  const handleDeleteItem = async (item: { id: number; nombre: string }) => {
+    const isConfirmed = await confirm({
+      title: "Eliminar categoría",
+      message: `¿Estás seguro de que deseas eliminar "${item.nombre}"? Esta acción afectará los registros asociados.`,
+      confirmText: "Eliminar",
+      cancelText: "Cancelar",
+      variant: "danger",
+    })
+
+    if (isConfirmed) {
+      await onDelete(item.id)
+    }
   }
 
   return (
@@ -75,7 +96,7 @@ export function ManageCategoryDialog({
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => onDelete(item.id)}
+                  onClick={() => handleDeleteItem(item)}
                   className="size-8 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
                   disabled={isManaging}
                 >

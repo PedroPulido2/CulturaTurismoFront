@@ -1,387 +1,472 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useMemo } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
-import {
-  Phone,
-  Mail,
-  ArrowLeft,
-  Globe,
-  Instagram,
-  Facebook,
-  Youtube,
-  User,
-  Heart,
-  Palette,
-  Award,
-  ChevronRight,
-  MessageCircle,
-} from "lucide-react"
-import {
-  getCulturalServiceById,
-  type CulturalService,
-} from "@/lib/cultural-services"
 import { gdriveUrl } from "@/lib/events"
-import { ROUTES } from "@/lib/routes"
+import { apiUrl } from "@/lib/api"
+import { useParams } from "next/navigation"
+import {
+  MapPin, Phone, ArrowLeft, MessageCircle,
+  Mail, Share2, Users, Palette, Award,
+  ChevronRight, Tag, ExternalLink, AlertTriangle,
+  Briefcase, Sparkles, Navigation,
+} from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { ImageGallery } from "../../image-gallery"
+import ShareModal from "@/components/share-section"
+import { CulturalServiceCard } from "../cultural-service-card"
+import { type CulturalService } from "@/lib/cultural-services"
+import { cn } from "@/lib/utils"
+import { MuiscaSunIcon } from "@/components/icon-sol"
 
-export default function CulturalServiceDetailPage() {
+export default function ServicioCulturalDetailPage() {
   const params = useParams()
-  const router = useRouter()
   const id = params?.id ? String(params.id) : null
 
-  const [service, setService] = useState<CulturalService | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [service, setService] = useState<any>(null)
+  const [allServices, setAllServices] = useState<CulturalService[]>([])
+  const [cargando, setCargando] = useState(true)
+  const [shareOpen, setShareOpen] = useState(false)
 
   useEffect(() => {
     if (!id) return
-
-    const loadService = async () => {
+    const fetchAll = async () => {
       try {
-        setIsLoading(true)
-        const data = await getCulturalServiceById(id)
-        setService(data)
-      } catch (err) {
-        console.error("Error al cargar servicio:", err)
+        setCargando(true)
+        const res = await fetch(apiUrl(`cultural-services/${id}`), {
+          headers: { Accept: "application/json" },
+        })
+        if (!res.ok) {
+          setService(null)
+          return
+        }
+        const result = await res.json()
+        const data = result.data || result
+
+        const fotosFormateadas = (data.fotos || []).map((foto: any, index: number) => ({
+          id: foto.id_foto || index,
+          url: gdriveUrl(foto.url_foto || ""),
+          alt: `Fotografia de ${data.nombre}`,
+          is_portada: foto.is_portada,
+        }))
+        if (fotosFormateadas.length === 0) {
+          fotosFormateadas.push({
+            id: 1,
+            url: "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=1200",
+            alt: "Imagen por defecto",
+            is_portada: true,
+          })
+        }
+
+        setService({ ...data, fotos: fotosFormateadas })
+
+        try {
+          const resAll = await fetch(apiUrl("cultural-services"), {
+            headers: { Accept: "application/json" },
+          })
+          if (resAll.ok) {
+            const jsonAll = await resAll.json()
+            const list = jsonAll.data || jsonAll || []
+            setAllServices(Array.isArray(list) ? list : [])
+          }
+        } catch { }
+      } catch (error) {
+        console.error(error)
         setService(null)
       } finally {
-        setIsLoading(false)
+        setCargando(false)
       }
     }
-
-    loadService()
+    fetchAll()
   }, [id])
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex flex-col">
-        <Header />
-        <main className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-2 text-sm text-gray-500 font-medium">
-            <Palette className="h-8 w-8 text-[#60150F] animate-spin" />
-            Cargando trayectoria artística...
-          </div>
-        </main>
-        <Footer />
-      </div>
+  const relatedServices = useMemo(() => {
+    if (!service || !allServices.length) return []
+    const currentId = String(service.id_servicio_cultural)
+    const sameArea = allServices.filter(
+      (s) => String(s.id_servicio_cultural) !== currentId && s.id_area_artistica === service.id_area_artistica
     )
+    if (sameArea.length >= 4) return sameArea.slice(0, 4)
+    const others = allServices.filter(
+      (s) => String(s.id_servicio_cultural) !== currentId && s.id_area_artistica !== service.id_area_artistica
+    )
+    return [...sameArea, ...others].slice(0, 4)
+  }, [service, allServices])
+
+  if (cargando) return (
+    <div className="min-h-screen bg-white flex items-center justify-center pt-20">
+      <div className="flex flex-col items-center gap-4 text-black">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#e1bd45] border-t-transparent" />
+        <p className="text-sm font-medium tracking-wide text-black/80">Cargando informacion del servicio cultural...</p>
+      </div>
+    </div>
+  )
+
+  if (!service) return (
+    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6 pt-24 text-center">
+      <div className="max-w-md rounded-3xl bg-white p-8 shadow-xl border border-gray-100">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-600"><AlertTriangle className="h-7 w-7" /></div>
+        <h1 className="text-2xl font-bold text-gray-900 mb-2">Servicio cultural no encontrado</h1>
+        <p className="text-sm text-gray-600 mb-6">El servicio cultural que buscas no existe o ha sido eliminado.</p>
+        <Button asChild className="w-full bg-[#6b1d1d] hover:bg-[#8b2d2d] text-white">
+          <Link href="/servicios_culturales"><ArrowLeft className="mr-2 h-4 w-4" />Volver a Servicios Culturales</Link>
+        </Button>
+      </div>
+    </div>
+  )
+
+  const portadaFoto = service.fotos.find((f: any) => f.is_portada) || service.fotos[0]
+  const posterImage = portadaFoto?.url || "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=1200"
+
+  const formatPhone = (phone: any) => {
+    if (!phone) return ""
+    const s = String(phone).trim()
+    if (s.length !== 10) return s
+    return `+57 ${s.slice(0, 3)} ${s.slice(3, 6)} ${s.slice(6)}`
   }
 
-  if (!service) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex flex-col">
-        <Header />
-        <main className="flex-1 pt-24 pb-12">
-          <div className="container mx-auto px-4">
-            <div className="text-center py-20 bg-white rounded-3xl border border-gray-100 shadow-sm">
-              <h1 className="text-2xl font-bold text-gray-800 mb-4">Artista o Gestor no encontrado</h1>
-              <p className="text-gray-600 mb-8">El registro que buscas no existe o fue despublicado.</p>
-              <Link href={ROUTES.serviciosCulturales}>
-                <Button className="bg-[#60150F] hover:bg-[#470f0b] text-white rounded-xl px-5 cursor-pointer">
-                  <ArrowLeft className="mr-2 h-4 w-4" />
-                  Volver a Servicios Culturales
-                </Button>
-              </Link>
-            </div>
-          </div>
-        </main>
-        <Footer />
-      </div>
-    )
-  }
-
-  const displayImage = service.url_foto
-    ? gdriveUrl(service.url_foto)
-    : "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=1200"
+  const telefonoStr = service.telefono ? String(service.telefono).replace(/\D/g, "") : ""
+  const whatsappUrl = telefonoStr ? `https://wa.me/57${telefonoStr}` : null
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      <Header />
+    <div className="min-h-screen bg-white">
+      {/* SECCIÓN HERO / PORTADA PRINCIPAL */}
+      <section className="relative min-h-[620px] w-full overflow-hidden bg-black text-white pt-24 pb-12 lg:min-h-[680px]">
+        {/* Fondo dinámico basado en la foto de portada */}
+        <div className="absolute inset-0 z-0 overflow-hidden bg-neutral-900">
+          {/* Imagen ampliada para crear el ambiente de color */}
+          <img
+            src={posterImage}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-100"
+          />
 
-      <main className="flex-1 pt-20 pb-12">
-        {/* Breadcrumb */}
-        <div className="bg-white border-b border-gray-100">
-          <div className="mx-auto max-w-[1370px] px-4 sm:px-6 lg:px-8 py-4">
-            <div className="flex items-center gap-2 text-xs font-medium text-gray-500">
-              <Link href={ROUTES.home} className="hover:text-[#60150F] transition-colors">
-                Inicio
-              </Link>
-              <ChevronRight className="h-3 w-3 text-gray-400" />
-              <Link href={ROUTES.serviciosCulturales} className="hover:text-[#60150F] transition-colors">
-                Servicios Culturales
-              </Link>
-              <ChevronRight className="h-3 w-3 text-gray-400" />
-              <span className="text-[#60150F] font-semibold">{service.nombre_artistico}</span>
-            </div>
-          </div>
+          {/* Oscurecimiento moderado, sin ocultar los colores */}
+          <div className="absolute inset-0 bg-black/60" />
+
+          {/* Viñeta suave para mejorar la lectura */}
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(0,0,0,0.25)_100%)]" />
+
+          {/* Protección adicional detrás del contenido */}
+          <div className="absolute inset-0 bg-gradient-to-r from-black/25 via-black/10 to-black/25" />
         </div>
 
-        <div className="mx-auto max-w-[1370px] px-4 sm:px-6 lg:px-8 py-8">
-          {/* Back Button */}
-          <Link
-            href={ROUTES.serviciosCulturales}
-            className="inline-flex items-center text-[#60150F] hover:text-[#470f0b] mb-6 transition-colors text-sm font-semibold"
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Volver a Servicios Culturales
-          </Link>
+        <div className="relative z-10 mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
+          <nav className="mb-6 flex items-center gap-2 text-xs font-medium text-white/70">
+            <Link href="/" className="hover:text-white transition-colors">
+              Inicio
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 text-white/40" />
+            <Link href="/servicios_culturales" className="hover:text-white transition-colors">
+              Servicios Culturales
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 text-white/40" />
+            <span className="truncate max-w-[200px] text-[#e1bd45]">{service.nombre}</span>
+          </nav>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* LEFT COLUMN: Main trayectoria, biografía y detalles */}
-            <div className="lg:col-span-2 space-y-6">
-              
-              {/* Photo & Main Presentation Header */}
-              <div className="relative overflow-hidden rounded-3xl bg-white border border-gray-100 shadow-sm">
-                <div className="aspect-[21/9] w-full bg-slate-100 overflow-hidden relative">
-                  <img
-                    src={displayImage}
-                    alt={service.nombre_artistico}
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      e.currentTarget.src = "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=1200"
-                    }}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-                </div>
-                
-                <div className="p-6 sm:p-8 relative -mt-10 sm:-mt-14 z-10 flex flex-col sm:flex-row items-start sm:items-end gap-5">
-                  <div className="size-20 sm:size-28 rounded-2xl overflow-hidden border-4 border-white bg-white shadow-md shrink-0">
-                    <img
-                      src={displayImage}
-                      alt=""
-                      className="h-full w-full object-cover"
-                      referrerPolicy="no-referrer"
-                      onError={(e) => {
-                        e.currentTarget.src = "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=200"
-                      }}
-                    />
-                  </div>
-                  <div className="flex-1 space-y-2 pt-1 sm:pt-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {service.area_artistica?.nombre && (
-                        <Badge className="bg-[#60150F] text-white border-none text-[9px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-sm">
-                          {service.area_artistica.nombre}
-                        </Badge>
-                      )}
-                      {service.tipo_perfil_sc?.nombre && (
-                        <Badge variant="outline" className="border-yellow-500/30 bg-yellow-500/5 text-yellow-700 text-[9px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
-                          {service.tipo_perfil_sc.nombre}
-                        </Badge>
-                      )}
-                    </div>
-                    <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight leading-tight">
-                      {service.nombre_artistico}
-                    </h1>
-                  </div>
+          <div className="grid items-center gap-8 translate-y-4 lg:translate-y-12 lg:grid-cols-[480px_1fr] xl:grid-cols-[520px_1fr]">
+            <div className="flex flex-col items-center lg:items-start">
+              <div className="group relative aspect-[4/3] w-full max-w-[480px] overflow-hidden rounded-2xl border-2 border-white/20 shadow-2xl shadow-black/80 transition-transform duration-500 hover:scale-[1.02]">
+                <img
+                  src={posterImage}
+                  alt={service.nombre}
+                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+                <div className="absolute bottom-4 left-4 right-4 text-center">
+                  <span className="inline-block rounded-full bg-white/20 backdrop-blur-md px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white border border-white/30">
+                    {service.area_artistica?.nombre || "Servicio Cultural"}
+                  </span>
                 </div>
               </div>
 
-              {/* Bio / Biography Section */}
-              <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-sm space-y-4">
-                <h2 className="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2 border-b border-slate-50 pb-3">
-                  <User className="h-5 w-5 text-[#60150F]" />
-                  Trayectoria y Biografía
-                </h2>
-                <p className="text-gray-700 leading-relaxed text-justify whitespace-pre-line text-sm sm:text-base">
-                  {service.biografia || "No se ha proporcionado una biografía detallada."}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                {service.telefono && (
+                  <a
+                    href={`tel:+57${telefonoStr}`}
+                    aria-label="Llamar"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20 active:scale-95"
+                  >
+                    <Phone className="h-5 w-5" />
+                  </a>
+                )}
+
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="WhatsApp"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-green-400 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20 active:scale-95"
+                  >
+                    <MessageCircle className="h-5 w-5" />
+                  </a>
+                )}
+
+                {service.correo && (
+                  <a
+                    href={`mailto:${service.correo}`}
+                    aria-label="Correo"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-blue-400 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20 active:scale-95"
+                  >
+                    <Mail className="h-5 w-5" />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  aria-label="Compartir"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20 active:scale-95"
+                >
+                  <Share2 className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-start space-y-6">
+              <div className="flex flex-wrap items-center justify-between w-full gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {service.area_artistica?.nombre && (
+                    <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md shadow-sm">
+                      <Palette className="h-3.5 w-3.5 text-[#e1bd45]" />
+                      <span>{service.area_artistica.nombre}</span>
+                    </div>
+                  )}
+                  {service.tipo_servicio?.nombre && (
+                    <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md shadow-sm">
+                      <Briefcase className="h-3.5 w-3.5 text-[#e1bd45]" />
+                      <span>{service.tipo_servicio.nombre}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-full border border-white/30 bg-black/50 px-4 py-1.5 text-xs font-black uppercase tracking-widest text-white backdrop-blur-md">
+                  SOGAMOSO
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <h1 className="text-3xl font-black uppercase tracking-tight text-white sm:text-5xl lg:text-6xl leading-none drop-shadow-md">
+                  {service.nombre}
+                </h1>
+              </div>
+
+              {service.contacto && (
+                <div className="flex items-center gap-2.5 text-sm sm:text-base font-bold uppercase tracking-wide text-white/90">
+                  <Users className="h-5 w-5 text-[#e1bd45] shrink-0" />
+                  <span className="line-clamp-2">Contacto: {service.contacto}</span>
+                </div>
+              )}
+
+              {/* WIDGET / TIPO DE SERVICIO + PÚBLICO */}
+              <div className="inline-flex items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
+                <div className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-[#1e293b] border border-white/15 text-white shadow-inner shrink-0">
+                  <Palette className="h-6 w-6 text-amber-300" />
+                </div>
+                <div className="flex flex-col pr-2">
+                  <span className="text-sm sm:text-base font-bold text-white">{service.tipo_servicio?.nombre || "Servicio cultural"}</span>
+                  <span className="text-xs text-white/80 font-medium">
+                    {service.publico_dirigido?.nombre ? `Dirigido a: ${service.publico_dirigido.nombre}` : "Talento sogamoseño"}
+                  </span>
+                </div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0f172a] border border-white/15 text-[#e1bd45] shrink-0">
+                  <Users className="h-5 w-5" />
+                </div>
+              </div>
+
+              <div className="pt-2 flex flex-wrap gap-3">
+                {whatsappUrl && (
+                  <button
+                    type="button"
+                    onClick={() => window.open(whatsappUrl, "_blank")}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#6b1d1d] hover:bg-[#8b2d2d] px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white shadow-lg transition-all duration-300 hover:scale-105"
+                  >
+                    <MessageCircle className="h-4 w-4" />Contactar
+                  </button>
+                )}
+                {service.correo && (
+                  <button
+                    type="button"
+                    onClick={() => window.open(`mailto:${service.correo}`, "_blank")}
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-black/50 hover:bg-white/20 px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white shadow-lg transition-all duration-300 hover:scale-105 backdrop-blur-md"
+                  >
+                    <Mail className="h-4 w-4" />Enviar correo
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      {/* CONTENIDO INFERIOR: GALERÍA, BIOGRAFÍA, FICHA TÉCNICA */}
+      <main className="mx-auto max-w-[1600px] px-4 py-16 sm:px-6 lg:px-8">
+        <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
+          <div className="space-y-12">
+
+            {/* SECCIÓN GALERÍA FOTOGRÁFICA */}
+            <section className="rounded-3xl border border-gray-100 bg-white p-8 shadow-sm">
+              <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                <Sparkles className="h-4 w-4 text-[#e1bd45]" />
+                <span>Galeria fotografica</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 mb-6">Fotos del artista</h2>
+              <ImageGallery images={service.fotos} nombre={service.nombre} />
+            </section>
+
+            {/* SECCIÓN BIOGRAFÍA */}
+            <section className="box-border w-full min-w-0 max-w-full overflow-x-hidden rounded-3xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
+              <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                <MuiscaSunIcon className="h-4 w-4 shrink-0 text-[#e1bd45]" />
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                  Acerca de este talento
+                </span>
+              </div>
+
+              <h2 className="mb-6 break-words text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
+                Biografia y trayectoria
+              </h2>
+
+              <div className="w-full min-w-0 max-w-full whitespace-pre-line break-words text-base leading-relaxed text-gray-700">
+                {service.biografia || "No hay descripción disponible."}
+              </div>
+            </section>
+
+            {/* FICHAS DE CATEGORÍA: TIPO + PÚBLICO + ÁREA */}
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                  <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                    <Briefcase className="h-4 w-4 text-[#e1bd45]" />
+                    <span>Tipo de servicio</span>
+                  </div>
+                  <div className="mt-2">
+                    <Badge className="bg-amber-600 text-white text-base px-4 py-1.5">
+                      {service.tipo_servicio?.nombre || "No especificado"}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                  <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                    <Users className="h-4 w-4 text-blue-600" />
+                    <span>Publico dirigido</span>
+                  </div>
+                  <p className="text-3xl font-bold text-[#6b1d1d]">
+                    {service.publico_dirigido?.nombre || "No especificado"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                  <Palette className="h-4 w-4 text-[#e1bd45]" />
+                  <span>Area artistica</span>
+                </div>
+                <p className="text-gray-700 leading-relaxed">
+                  {service.area_artistica?.nombre || "No especificada"}
                 </p>
               </div>
 
-              {/* Services and Target Audience */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-3 group hover:shadow-md transition-all duration-300">
-                  <div className="flex items-center gap-3">
-                    <div className="size-10 rounded-xl bg-[#60150F]/5 flex items-center justify-center shrink-0">
-                      <Palette className="h-5 w-5 text-[#60150F]" />
-                    </div>
-                    <h3 className="font-bold text-gray-900 text-lg">Servicio Artístico</h3>
-                  </div>
-                  <p className="text-sm text-gray-700 leading-relaxed font-medium">
-                    {service.tipo_servicio}
-                  </p>
-                </div>
-
-                <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-3 group hover:shadow-md transition-all duration-300">
-                  <div className="flex items-center gap-3">
-                    <div className="size-10 rounded-xl bg-amber-500/5 flex items-center justify-center shrink-0">
-                      <Heart className="h-5 w-5 text-amber-600" />
-                    </div>
-                    <h3 className="font-bold text-gray-900 text-lg">Público Objetivo</h3>
-                  </div>
-                  <p className="text-sm text-gray-700 leading-relaxed font-medium">
-                    {service.publico_objetivo}
-                  </p>
-                </div>
-              </div>
-
-              {/* Recognitions */}
               {service.reconocimientos && (
-                <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-sm space-y-4">
-                  <h2 className="text-lg font-bold text-gray-900 tracking-tight flex items-center gap-2 border-b border-slate-50 pb-3">
-                    <Award className="h-5 w-5 text-yellow-600 animate-pulse" />
-                    Reconocimientos y Logros
-                  </h2>
-                  <p className="text-sm sm:text-base text-gray-700 leading-relaxed whitespace-pre-line text-justify">
-                    {service.reconocimientos}
-                  </p>
-                </div>
-              )}
-
-            </div>
-
-            {/* RIGHT COLUMN: Contact cards & social networks */}
-            <div className="space-y-6">
-              
-              {/* Contact Info Card */}
-              <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-6">
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900">Contacto Público</h3>
-                  <p className="text-xs text-gray-500 mt-1">Comunícate con el artista para cotizaciones y eventos</p>
-                </div>
-
-                <div className="space-y-3">
-                  {service.telefono_publicar && (
-                    <a
-                      href={`tel:${service.telefono_publicar}`}
-                      className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-all group"
-                    >
-                      <div className="size-10 rounded-xl bg-[#60150F]/5 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <Phone className="h-5 w-5 text-[#60150F]" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Teléfono de Contratación</p>
-                        <p className="text-sm font-semibold text-gray-800 tracking-wide">{service.telefono_publicar}</p>
-                      </div>
-                    </a>
-                  )}
-
-                  {service.correo_publicar && (
-                    <a
-                      href={`mailto:${service.correo_publicar}`}
-                      className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-all group"
-                    >
-                      <div className="size-10 rounded-xl bg-[#60150F]/5 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <Mail className="h-5 w-5 text-[#60150F]" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Correo Público</p>
-                        <p className="text-sm font-semibold text-gray-800 truncate">{service.correo_publicar}</p>
-                      </div>
-                    </a>
-                  )}
-
-                  {service.sitio_web && (
-                    <a
-                      href={service.sitio_web.startsWith("http") ? service.sitio_web : `https://${service.sitio_web}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 transition-all group"
-                    >
-                      <div className="size-10 rounded-xl bg-[#60150F]/5 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <Globe className="h-5 w-5 text-[#60150F]" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Sitio Web</p>
-                        <p className="text-sm font-semibold text-gray-800 truncate">{service.sitio_web.replace(/^https?:\/\//, "")}</p>
-                      </div>
-                    </a>
-                  )}
-
-                  {/* WhatsApp Quick Link */}
-                  {service.telefono_publicar && (
-                    <Button
-                      onClick={() =>
-                        window.open(
-                          `https://wa.me/57${String(service.telefono_publicar).replace(/\D/g, "")}`,
-                          "_blank"
-                        )
-                      }
-                      className="w-full bg-[#25D366] hover:bg-[#20ba59] text-white rounded-2xl py-6 font-bold text-sm tracking-wide gap-2 shadow-sm cursor-pointer"
-                    >
-                      <MessageCircle className="size-5 shrink-0" />
-                      Contactar por WhatsApp
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              {/* Social Networks Card */}
-              {(service.instagram || service.facebook || service.youtube || service.tiktok || service.otra_red) && (
-                <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
-                  <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider border-b border-slate-50 pb-2">Redes de Difusión</h3>
-                  
-                  <div className="flex flex-wrap gap-3">
-                    {service.instagram && (
-                      <a
-                        href={service.instagram.startsWith("http") ? service.instagram : `https://${service.instagram}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="size-11 rounded-full bg-gradient-to-br from-purple-500 via-pink-500 to-orange-400 flex items-center justify-center hover:scale-110 transition-all shadow-sm cursor-pointer"
-                        title="Instagram"
-                      >
-                        <Instagram className="h-5 w-5 text-white" />
-                      </a>
-                    )}
-                    {service.facebook && (
-                      <a
-                        href={service.facebook.startsWith("http") ? service.facebook : `https://${service.facebook}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="size-11 rounded-full bg-[#1877F2] flex items-center justify-center hover:scale-110 transition-all shadow-sm cursor-pointer"
-                        title="Facebook"
-                      >
-                        <Facebook className="h-5 w-5 text-white" />
-                      </a>
-                    )}
-                    {service.youtube && (
-                      <a
-                        href={service.youtube.startsWith("http") ? service.youtube : `https://${service.youtube}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="size-11 rounded-full bg-[#FF0000] flex items-center justify-center hover:scale-110 transition-all shadow-sm cursor-pointer"
-                        title="YouTube"
-                      >
-                        <Youtube className="h-5 w-5 text-white" />
-                      </a>
-                    )}
-                    {service.tiktok && (
-                      <a
-                        href={service.tiktok.startsWith("http") ? service.tiktok : `https://${service.tiktok}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="size-11 rounded-full bg-black flex items-center justify-center hover:scale-110 transition-all shadow-sm cursor-pointer"
-                        title="TikTok"
-                      >
-                        <span className="text-white font-extrabold text-xs">d</span>
-                      </a>
-                    )}
-                    {service.otra_red && (
-                      <a
-                        href={service.otra_red.startsWith("http") ? service.otra_red : `https://${service.otra_red}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="size-11 rounded-full bg-slate-800 flex items-center justify-center hover:scale-110 transition-all shadow-sm cursor-pointer"
-                        title="Enlace"
-                      >
-                        <Globe className="h-5 w-5 text-white" />
-                      </a>
-                    )}
+                <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                  <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                    <Award className="h-4 w-4 text-[#e1bd45]" />
+                    <span>Reconocimientos</span>
                   </div>
+                  <p className="text-gray-700 leading-relaxed whitespace-pre-line">{service.reconocimientos}</p>
                 </div>
               )}
-
             </div>
           </div>
+
+          {/* FICHA TÉCNICA LATERAL (SIDEBAR) */}
+          <aside className="space-y-6">
+            <div className="sticky top-28 space-y-6">
+              <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                <div className="mb-4 flex items-center justify-between border-b border-gray-100 pb-4">
+                  <h3 className="text-lg font-bold text-gray-900">Detalles del servicio</h3>
+                  <Badge className={cn("bg-[#6b1d1d] text-white")}>{service.tipo_servicio?.nombre || "Cultural"}</Badge>
+                </div>
+
+                <div className="space-y-4">
+                  <InfoItem icon={<Users className="h-4 w-4 text-[#e1bd45]" />} label="Nombre / Agrupacion" value={service.nombre} />
+                  {service.contacto && <InfoItem icon={<Users className="h-4 w-4 text-indigo-600" />} label="Persona de contacto" value={service.contacto} />}
+                  {service.telefono && <InfoItem icon={<Phone className="h-4 w-4 text-blue-600" />} label="Telefono" value={formatPhone(service.telefono)} />}
+                  {service.correo && <InfoItem icon={<Mail className="h-4 w-4 text-slate-600" />} label="Correo electronico" value={service.correo} />}
+                  {service.nit && <InfoItem icon={<Briefcase className="h-4 w-4 text-emerald-600" />} label="NIT" value={String(service.nit)} />}
+                  {service.area_artistica?.nombre && <InfoItem icon={<Palette className="h-4 w-4 text-amber-600" />} label="Area artistica" value={service.area_artistica.nombre} />}
+                  {service.publico_dirigido?.nombre && <InfoItem icon={<Users className="h-4 w-4 text-blue-600" />} label="Publico dirigido" value={service.publico_dirigido.nombre} />}
+                </div>
+
+                <div className="mt-6 pt-4 border-t border-gray-100 flex flex-col gap-2.5">
+                  {whatsappUrl && (
+                    <Button
+                      onClick={() => window.open(whatsappUrl, "_blank")}
+                      className="w-full rounded-xl gap-2 bg-[#25D366] hover:bg-[#1eb856] text-white"
+                    >
+                      <MessageCircle className="h-4 w-4" />Contactar por WhatsApp
+                    </Button>
+                  )}
+                  <Button onClick={() => setShareOpen(true)} variant="outline" className="w-full rounded-xl gap-2 border-gray-200">
+                    <Share2 className="h-4 w-4" />Compartir este talento
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </aside>
         </div>
+
+        {/* SERVICIOS RELACIONADOS */}
+        {relatedServices.length > 0 && (
+          <section className="mt-24 border-t border-gray-200 pt-16">
+            <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+              <div>
+                <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[#6b1d1d]/15 bg-[#6b1d1d]/5 px-3 py-1">
+                  <Tag className="h-3.5 w-3.5 text-[#6b1d1d]" />
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#6b1d1d]">Area: {service.area_artistica?.nombre || "Cultural"}</span>
+                </div>
+                <h2 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Mas talentos en Sogamoso</h2>
+                <p className="mt-1 text-sm text-gray-600">Explora otros servicios culturales y artistas similares</p>
+              </div>
+              <Button asChild variant="ghost" className="self-start sm:self-auto text-[#6b1d1d] hover:text-[#8b2d2d]">
+                <Link href="/servicios_culturales" className="gap-1.5 font-semibold">
+                  Ver todos los servicios<ChevronRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {relatedServices.map((rel) => (
+                <CulturalServiceCard key={rel.id_servicio_cultural} service={rel} />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
 
-      <Footer />
+      <ShareModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        shareUrl={typeof window !== "undefined" ? window.location.href : ""}
+        title={service.nombre}
+        message={`Descubre ${service.nombre} en Sogamoso`}
+      />
+    </div>
+  )
+}
+
+function InfoItem({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  if (!value) return null
+  return (
+    <div className="flex items-start gap-3 rounded-2xl bg-gray-50/80 p-3.5 transition-colors hover:bg-gray-100/80">
+      <div className="mt-0.5 shrink-0">{icon}</div>
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-gray-500">{label}</p>
+        <p className="mt-0.5 text-sm font-semibold text-gray-900 break-words">{value}</p>
+      </div>
     </div>
   )
 }

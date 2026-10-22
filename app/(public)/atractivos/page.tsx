@@ -57,7 +57,7 @@ export default function AttractionsSection() {
         if (result.success && result.data) {
           const visibleItems = result.data.filter((item: any) => {
             if (!item) return false;
-            const visibleValue = item.isvisible !== undefined ? item.isvisible : item.isVisible;
+            const visibleValue = item.is_visible !== undefined ? item.is_visible : item.is_visible;
             // Retorna true si es undefined, true, 1, o la cadena "1"
             return visibleValue === undefined || visibleValue === true || visibleValue === 1 || visibleValue === "1";
           });
@@ -140,7 +140,7 @@ const filteredAttractions = useMemo(() => {
         {/* ===================================================
             ENCABEZADO
         ==================================================== */}
-        <section className="relative mb-7 overflow-hidden rounded-3xl bg-[#6b1d1d] px-6 py-8 text-white shadow-lg sm:px-10 sm:py-10">
+        <section className="relative mb-7 overflow-hidden rounded-3xl bg-[#6b1d1d] px-5 py-7 text-white shadow-lg sm:px-10 sm:py-10">
           {/* Decoración */}
           <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-white/5" />
           <div className="pointer-events-none absolute -bottom-24 -left-20 h-56 w-56 rounded-full bg-[#c9a227]/10" />
@@ -149,11 +149,11 @@ const filteredAttractions = useMemo(() => {
             {/* Marca */}
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur-sm">
               <MuiscaSunIcon className="h-4 w-4 text-[#e1bd45]" />
-              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-white/90"> Sogamoso · Ciudad del Sol </span>
+              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-white/90 sm:text-xs sm:tracking-[0.18em]"> Sogamoso · Ciudad del Sol </span>
             </div>
 
             {/* Título */}
-            <h1 className="max-w-3xl text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl"> Atractivos turísticos
+            <h1 className="max-w-3xl break-words text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl"> Atractivos turísticos
               <span className="block text-[#e1bd45]"> de Sogamoso </span>
 
             </h1>
@@ -172,14 +172,14 @@ const filteredAttractions = useMemo(() => {
             CONTENIDO PRINCIPAL
         ==================================================== */}
 
-        <div className="grid items-start gap-5 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[245px_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[245px_minmax(0,1fr)]">
 
 
           {/* SIDEBAR / FILTROS */}
-          <aside className="sticky top-24 rounded-2xl border border-gray-200 bg-white shadow-sm">
+          <aside className="min-w-0 rounded-2xl border border-gray-200 bg-white shadow-sm lg:sticky lg:top-24">
 
             {/* Encabezado */}
-            <div className="border-b border-gray-100 px-4 py-4">
+            <div className="hidden border-b border-gray-100 px-4 py-4 lg:block">
               <div className="flex items-center gap-2">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6b1d1d]/10">
                   <SlidersHorizontal className="h-4 w-4 text-[#6b1d1d]" />
@@ -197,11 +197,11 @@ const filteredAttractions = useMemo(() => {
             </div>
 
             {/* Filtros */}
-            <div className="p-4">
+            <div className="p-3 lg:p-4">
 
               {/* BUSCADOR */}
-              <div className="mb-5">
-                <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-gray-500">
+              <div className="mb-3 lg:mb-5">
+                <label className="mb-2 hidden text-xs font-semibold uppercase tracking-wide text-gray-500 lg:block">
                   Buscar
                 </label>
 
@@ -214,7 +214,8 @@ const filteredAttractions = useMemo(() => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Nombre del atractivo..."
                     className="
-                      h-10
+                      h-9
+                      lg:h-10
                       w-full
                       rounded-lg
                       border
@@ -263,20 +264,20 @@ const filteredAttractions = useMemo(() => {
               {/* CATEGORÍAS */}
               <div>
 
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                <p className="mb-2 hidden text-xs font-semibold uppercase tracking-wide text-gray-500 lg:block">
                   Categoría
                 </p>
 
-                <div className="space-y-1">
+                <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0 lg:pb-0">
 
-                  {categories.map((category) => (
+                  {categories.filter((category) => category !== "Todos").map((category) => (
                     <button
                       key={category}
                       type="button"
                       onClick={() =>
-                        setActiveCategory(category)
+                        setActiveCategory((prev) => (prev === category ? "Todos" : category))
                       }
-                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-medium transition-all ${
+                      className={`flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all lg:w-full lg:justify-between lg:rounded-lg lg:px-3 lg:py-2 lg:text-left lg:text-sm ${
                         activeCategory === category
                           ? "bg-[#6b1d1d] text-white shadow-sm"
                           : "text-gray-600 hover:bg-gray-50 hover:text-[#6b1d1d]"
@@ -356,7 +357,7 @@ const filteredAttractions = useMemo(() => {
 
                     {/* IMAGEN */}
 
-                    <div className="h-80 animate-pulse bg-gray-200" />
+                    <div className="h-[300px] animate-pulse bg-gray-200 sm:h-80" />
                   </div>
 
                 ))}

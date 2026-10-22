@@ -1,6 +1,6 @@
 // app/(admin)/vista_admin/page.tsx
-import { RoleManagement } from "./gestor_roles/role-management"
-
+// El contenido lo controla AdminLayoutShell según la sección activa.
+// Este children solo se usa como respaldo y no debe renderizar nada.
 export default function AdminDashboard() {
-  return <RoleManagement />;
+  return null;
 }

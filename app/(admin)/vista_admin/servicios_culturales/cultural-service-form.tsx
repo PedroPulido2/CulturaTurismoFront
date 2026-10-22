@@ -80,7 +80,7 @@ export function CulturalServiceForm({
         correo: initialData.correo,
         contacto: initialData.contacto,
         biografia: initialData.biografia,
-        tipo_servicio: initialData.tipo_servicio,
+        tipo_servicio: initialData.tipo_servicio_nombre || "",
         publico_objetivo: initialData.publico_objetivo,
         reconocimientos: initialData.reconocimientos || "",
         correo_publicar: initialData.correo_publicar || "",

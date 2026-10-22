@@ -454,7 +454,20 @@ export default function EventDetailPage() {
         <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
           {/* COLUMNA PRINCIPAL */}
           <div className="space-y-12">
-            {/* 1. Descripción del Evento */}
+
+            {/* 1. Galería de Fotos del Evento */}
+            <section className="rounded-3xl border border-gray-100 bg-white p-8 shadow-sm">
+              <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                <Sparkles className="h-4 w-4 text-[#e1bd45]" />
+                <span>Memorias visuales</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 mb-6">
+                Fotografías del Evento
+              </h2>
+              <ImageGallery images={galleryImages} nombre={event.nombre} />
+            </section>
+
+            {/* 2. Descripción del Evento */}
             <section className="rounded-3xl border border-gray-100 bg-white p-8 shadow-sm">
               <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                 <MuiscaSunIcon className="h-4 w-4 text-[#e1bd45]" />
@@ -480,17 +493,7 @@ export default function EventDetailPage() {
               )}
             </section>
 
-            {/* 2. Galería de Fotos del Evento */}
-            <section className="rounded-3xl border border-gray-100 bg-white p-8 shadow-sm">
-              <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
-                <Sparkles className="h-4 w-4 text-[#e1bd45]" />
-                <span>Memorias visuales</span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 mb-6">
-                Fotografías del Evento
-              </h2>
-              <ImageGallery images={galleryImages} nombre={event.nombre} />
-            </section>
+
 
             {/* 3. Ubicación Interactiva Google Maps */}
             <section className="rounded-3xl border border-gray-100 bg-white p-8 shadow-sm">

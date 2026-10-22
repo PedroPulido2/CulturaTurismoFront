@@ -61,6 +61,7 @@ export function EventCard({
   index = 0,
 }: EventCardProps) {
   const [isExpanded, setIsExpanded] = useState(false)
+  const [isHovered, setIsHovered] = useState(false)
   const fallbackImg = FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]
 
   const isOldGenericImage =
@@ -80,24 +81,29 @@ export function EventCard({
   if (isLoading) {
     return (
       <div className="overflow-hidden rounded-3xl bg-white shadow-sm border border-gray-100">
-        <div className="h-[390px] animate-pulse bg-gray-200" />
+        <div className="h-[320px] animate-pulse bg-gray-200 sm:h-[390px]" />
       </div>
     )
   }
 
   const statusInfo = statusConfig[status] || statusConfig.upcoming
-  const titleWords = title.trim().split(/\s+/).filter(Boolean)
+  const cleanTitle = (title || "").trim().replace(/\s+/g, " ")
 
-  const shortTitle =
-    titleWords.slice(0, 5).join(" ") +
-    (titleWords.length > 5 ? "..." : "")
+  const truncateTitle = (text: string, maxChars: number) =>
+    text.length <= maxChars ? text : text.slice(0, maxChars).trimEnd() + "....."
 
-  const displayedTitle = isExpanded ? title : shortTitle
+  // Vista normal: muy reducido. Hover/click: reducido pero menos.
+  const collapsedTitle = truncateTitle(cleanTitle, 26)
+  const expandedTitle = truncateTitle(cleanTitle, 42)
+  const isActive = isExpanded || isHovered
+  const displayedTitle = isActive ? expandedTitle : collapsedTitle
 
   return (
     <Card
       onClick={() => setIsExpanded(!isExpanded)}
-      className="group relative h-[390px] overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 shadow-2xl transition-all duration-500 hover:-translate-y-2 hover:shadow-black/50 cursor-pointer"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="group relative h-[320px] overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 cursor-pointer sm:h-[390px]"
       role="article"
     >
       <div className="relative h-full overflow-hidden">
@@ -160,9 +166,9 @@ export function EventCard({
         >
           <h3
             className={cn(
-              "break-words font-bold text-white drop-shadow-xl transition-all duration-500 [overflow-wrap:anywhere]",
-              isExpanded ? "text-xl" : "text-2xl sm:text-3xl",
-              "group-hover:text-xl"
+              "break-words font-bold text-white drop-shadow-xl transition-all duration-500 [overflow-wrap:anywhere] leading-tight",
+              isActive ? "text-xl line-clamp-3" : "text-2xl sm:text-2xl line-clamp-3",
+              "group-hover:text-xl group-hover:line-clamp-3"
             )}
           >
             {displayedTitle || "Evento"}

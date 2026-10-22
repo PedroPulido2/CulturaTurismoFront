@@ -26,6 +26,8 @@ import {
 } from "lucide-react"
 import { type AuthProfile, getProfileName, getProfileRole, isSuperAdmin, saveSession, getStoredToken } from "@/lib/auth"
 import { gdriveUrl } from "@/lib/events"
+import { useAlert } from "@/components/global-alert"
+import { useConfirmation } from "@/components/confirmacion-alert"
 
 interface PerfilDialogProps {
   open: boolean
@@ -54,18 +56,17 @@ function getAvatarUrl(profile: AuthProfile | null): string {
 export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: PerfilDialogProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isUploading, setIsUploading] = useState(false)
-  const [message, setMessage] = useState("")
-  const [error, setError] = useState("")
   const [previewUrl, setPreviewUrl] = useState("")
 
   // Password change state
   const [pwOpen, setPwOpen] = useState(false)
   const [pwForm, setPwForm] = useState({ nueva: "", confirmar: "" })
-  const [pwError, setPwError] = useState("")
-  const [pwMessage, setPwMessage] = useState("")
   const [isSavingPw, setIsSavingPw] = useState(false)
   const [showNueva, setShowNueva] = useState(false)
   const [showConfirmar, setShowConfirmar] = useState(false)
+
+  const { showAlert } = useAlert()
+  const { confirm } = useConfirmation()
 
   const name = getProfileName(profile)
   const role = getProfileRole(profile)
@@ -88,8 +89,6 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
     if (!id) return
 
     setIsUploading(true)
-    setMessage("")
-    setError("")
 
     try {
       const token = typeof window !== "undefined"
@@ -133,9 +132,9 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
 
       saveSession(getStoredToken(), updatedProfile, data)
       onProfileUpdate(updatedProfile)
-      setMessage("Foto de perfil actualizada correctamente.")
+      showAlert("success", "Foto actualizada", "Tu foto de perfil se actualizó correctamente.")
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al subir la foto.")
+      showAlert("error", "Error al subir", err instanceof Error ? err.message : "Error al subir la foto.")
       setPreviewUrl("")
     } finally {
       setIsUploading(false)
@@ -145,17 +144,25 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
-    setPwError("")
-    setPwMessage("")
 
     if (pwForm.nueva.length < 8) {
-      setPwError("La contraseña debe tener al menos 8 caracteres.")
+      showAlert("warning", "Contraseña demasiado corta", "La nueva contraseña debe tener al menos 8 caracteres.")
       return
     }
     if (pwForm.nueva !== pwForm.confirmar) {
-      setPwError("Las contraseñas no coinciden.")
+      showAlert("warning", "Las contraseñas no coinciden", "Verifica que ambas contraseñas escritas sean idénticas.")
       return
     }
+
+    const isConfirmed = await confirm({
+      title: "Actualizar contraseña",
+      message: "¿Estás seguro de que deseas cambiar tu contraseña de acceso?",
+      confirmText: "Actualizar",
+      cancelText: "Cancelar",
+      variant: "warning",
+    })
+
+    if (!isConfirmed) return
 
     const id = String(profile?.id_perfil ?? profile?.id ?? "")
     if (!id) return
@@ -193,9 +200,10 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
       }
 
       setPwForm({ nueva: "", confirmar: "" })
-      setPwMessage("Contraseña actualizada correctamente.")
+      setPwOpen(false)
+      showAlert("success", "Contraseña actualizada", "Tu contraseña ha sido modificada con éxito.")
     } catch (err) {
-      setPwError(err instanceof Error ? err.message : "Error al cambiar la contraseña.")
+      showAlert("error", "Error al cambiar contraseña", err instanceof Error ? err.message : "Error al cambiar la contraseña.")
     } finally {
       setIsSavingPw(false)
     }
@@ -284,20 +292,6 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
             </div>
           </div>
 
-          {/* Feedback */}
-          {message && (
-            <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-              <CheckCircle2 className="size-4 shrink-0 text-green-600" />
-              {message}
-            </div>
-          )}
-          {error && (
-            <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              <XCircle className="size-4 shrink-0 text-red-500" />
-              {error}
-            </div>
-          )}
-
           {/* Info fields */}
           <div className="divide-y divide-border rounded-xl border border-border overflow-hidden">
             <InfoRow icon={<Mail className="size-4" />} label="Correo" value={correo} />
@@ -321,8 +315,6 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
               type="button"
               onClick={() => {
                 setPwOpen((v) => !v)
-                setPwError("")
-                setPwMessage("")
                 setPwForm({ nueva: "", confirmar: "" })
               }}
               className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-muted/40 transition-colors"
@@ -338,18 +330,6 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
 
             {pwOpen && (
               <form onSubmit={handleChangePassword} className="border-t border-border p-4 space-y-3">
-                {pwMessage && (
-                  <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800">
-                    <CheckCircle2 className="size-3.5 shrink-0 text-green-600" />
-                    {pwMessage}
-                  </div>
-                )}
-                {pwError && (
-                  <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                    <XCircle className="size-3.5 shrink-0 text-red-500" />
-                    {pwError}
-                  </div>
-                )}
                 <div className="space-y-1.5">
                   <Label htmlFor="pw-nueva" className="text-xs">Nueva contraseña</Label>
                   <div className="relative">

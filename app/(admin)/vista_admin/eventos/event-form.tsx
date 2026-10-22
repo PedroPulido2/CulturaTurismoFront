@@ -189,10 +189,29 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
 
     setExistingImages((prev) => prev.filter((img) => img.id !== idFoto))
     updateField("fotosAEliminar", [...form.fotosAEliminar, idFoto])
+    showAlert("info", "Fotografía seleccionada", "La imagen se marcará para eliminar al guardar el evento.")
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+
+    // Validación de campos obligatorios
+    if (!form.nombre.trim() || !form.tipo.trim() || !form.fechaInicio || !form.fechaFin || !form.direccion.trim()) {
+      showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados con asterisco (*).")
+      return
+    }
+
+    // Confirmación al editar
+    if (editingEvent) {
+      const isConfirmed = await confirm({
+        title: "Actualizar evento",
+        message: "Se guardarán todos los cambios realizados en la información del evento.",
+        confirmText: "Actualizar",
+        cancelText: "Cancelar",
+        variant: "warning",
+      })
+      if (!isConfirmed) return
+    }
 
     // Extraemos los archivos físicos de la galería
     const imageFiles = newImages.map((img) => img.file)
@@ -202,8 +221,8 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
       urlFoto: form.urlFoto ?? (form.urlFotoExistente || null),
       fotos: imageFiles, // Mandamos la nueva galería extraída
       fotosAEliminar: form.fotosAEliminar,
-      latitud: coords?.lat ?? null,
-      longitud: coords?.lng ?? null,
+      latitud: coords?.lat !== null && coords?.lat !== undefined ? String(coords.lat) : "",
+      longitud: coords?.lng !== null && coords?.lng !== undefined ? String(coords.lng) : "",
     }
     await onSave(payload)
   }

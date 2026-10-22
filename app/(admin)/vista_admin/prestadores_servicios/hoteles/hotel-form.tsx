@@ -3,12 +3,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Switch } from "@/components/ui/switch"
 import { Loader2, ArrowLeft, Save, Building2, MapPin } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
 import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import type { Hotel } from "../types"
 import { motion } from "framer-motion"
+import { useAlert } from "@/components/global-alert"
+import { useConfirmation } from "@/components/confirmacion-alert"
 
 interface HotelFormProps {
     hotel?: Hotel & { fotosOriginales?: any[] } | null
@@ -16,14 +17,15 @@ interface HotelFormProps {
     onSave: (data: Partial<Hotel> & {
         imageFiles?: File[]
         fotosAEliminar?: number[]
-        portada_index?: number
-        portada_foto_id?: number
+        id_foto_portada?: number | null
         latitud?: number | null
         longitud?: number | null
     }) => Promise<void>
 }
 
 export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
+    const { showAlert } = useAlert()
+    const { confirm } = useConfirmation()
 
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [errors, setErrors] = useState<Record<string, boolean>>({})
@@ -31,7 +33,7 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
     const [newImages, setNewImages] = useState<ImageFile[]>([])
     const [existingImages, setExistingImages] = useState<any[]>([])
     const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
-    const [portadaKey, setPortadaKey] = useState<string | number | null>(null)
+    const [portadaId, setPortadaId] = useState<number | null>(null)
 
     const existingLat = (hotel as any)?.latitud ?? (hotel as any)?.lat ?? null
     const existingLng = (hotel as any)?.longitud ?? (hotel as any)?.lng ?? null
@@ -42,6 +44,9 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
     useEffect(() => {
         if (hotel?.fotosOriginales) {
             setExistingImages(hotel.fotosOriginales)
+            // Inicializar portada con la foto marcada como portada en la base de datos
+            const portadaExistente = hotel.fotosOriginales.find((f: any) => f.is_portada)
+            setPortadaId(portadaExistente?.id_foto || portadaExistente?.id || null)
         }
     }, [hotel])
 
@@ -109,22 +114,32 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
         if (!getString("direccion").trim()) newErrors.direccion = true
 
         setErrors(newErrors)
-        return Object.keys(newErrors).length === 0
+        const isValid = Object.keys(newErrors).length === 0
+        if (!isValid) {
+            showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados en rojo.")
+        }
+        return isValid
     }
 
     const resolvePortada = () => {
-        if (portadaKey === null) return {}
-        if (typeof portadaKey === "string" && portadaKey.startsWith("new-")) {
-            const idx = newImages.findIndex((img) => img.id === portadaKey.replace("new-", ""))
-            return idx >= 0 ? { portada_index: idx } : {}
-        }
-        if (typeof portadaKey === "number") return { portada_foto_id: portadaKey }
-        return {}
+        if (portadaId === null) return {}
+        return { id_foto_portada: portadaId }
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
+
+        if (hotel) {
+            const isConfirmed = await confirm({
+                title: "Actualizar hotel",
+                message: "Se guardarán todos los cambios realizados en el hotel.",
+                confirmText: "Actualizar",
+                cancelText: "Cancelar",
+                variant: "warning",
+            })
+            if (!isConfirmed) return
+        }
 
         setIsSubmitting(true)
 
@@ -496,8 +511,7 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
                     </motion.div>
                 </motion.section>
 
-                {/* 7. GALERÍA */}
-                {/* UBICACIÓN EN MAPA */}
+                {/*7. UBICACIÓN EN MAPA */}
                 <section className="bg-white p-6 rounded-2xl border shadow-sm">
                     <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
                         <MapPin className="h-5 w-5 text-[#6b1d1d]" />
@@ -521,8 +535,8 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
                     setExistingImages={setExistingImages}
                     fotosAEliminar={fotosAEliminar}
                     setFotosAEliminar={setFotosAEliminar}
-                    portadaKey={portadaKey}
-                    setPortadaKey={setPortadaKey}
+                    portadaId={portadaId}
+                    setPortadaId={setPortadaId}
                 />
 
                 {/* ACCIONES */}

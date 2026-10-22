@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge"
 import { Loader2, ArrowLeft, Save, Compass, Plus } from "lucide-react"
 import type { Guia } from "../types"
 import { motion } from "framer-motion"
+import { useAlert } from "@/components/global-alert"
+import { useConfirmation } from "@/components/confirmacion-alert"
 
 interface GuiaFormProps {
     guia?: Guia | null
@@ -30,6 +32,8 @@ const especialidadesDisponibles = [
 ]
 
 export function GuiaForm({ guia, onBack, onSave }: GuiaFormProps) {
+    const { showAlert } = useAlert()
+    const { confirm } = useConfirmation()
 
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [errors, setErrors] = useState<Record<string, boolean>>({})
@@ -84,12 +88,27 @@ export function GuiaForm({ guia, onBack, onSave }: GuiaFormProps) {
         if (data.idiomas.length === 0) newErrors.idiomas = true
 
         setErrors(newErrors)
-        return Object.keys(newErrors).length === 0
+        const isValid = Object.keys(newErrors).length === 0
+        if (!isValid) {
+            showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados en rojo.")
+        }
+        return isValid
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
+
+        if (guia) {
+            const isConfirmed = await confirm({
+                title: "Actualizar guía turístico",
+                message: "Se guardarán todos los cambios realizados en el perfil del guía.",
+                confirmText: "Actualizar",
+                cancelText: "Cancelar",
+                variant: "warning",
+            })
+            if (!isConfirmed) return
+        }
 
         setIsSubmitting(true)
 

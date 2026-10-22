@@ -10,6 +10,8 @@ import { Loader2, ArrowLeft, Save, Briefcase } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
 import type { Agencia } from "../types"
 import { motion } from "framer-motion"
+import { useAlert } from "@/components/global-alert"
+import { useConfirmation } from "@/components/confirmacion-alert"
 
 interface AgenciaFormProps {
     agencia?: Agencia & { fotosOriginales?: any[] } | null
@@ -17,14 +19,15 @@ interface AgenciaFormProps {
     onSave: (data: Partial<Agencia> & {
         imageFiles?: File[]
         fotosAEliminar?: number[]
-        portada_index?: number
-        portada_foto_id?: number
+        id_foto_portada?: number | null
         latitud?: number | null
         longitud?: number | null
     }) => Promise<void>
 }
 
 export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
+    const { showAlert } = useAlert()
+    const { confirm } = useConfirmation()
 
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [errors, setErrors] = useState<Record<string, boolean>>({})
@@ -32,11 +35,14 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
     const [newImages, setNewImages] = useState<ImageFile[]>([])
     const [existingImages, setExistingImages] = useState<any[]>([])
     const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
-    const [portadaKey, setPortadaKey] = useState<string | number | null>(null)
+    const [portadaId, setPortadaId] = useState<number | null>(null)
 
     useEffect(() => {
         if (agencia?.fotosOriginales) {
             setExistingImages(agencia.fotosOriginales)
+            // Inicializar portada con la foto marcada como portada en la base de datos
+            const portadaExistente = agencia.fotosOriginales.find((f: any) => f.is_portada)
+            setPortadaId(portadaExistente?.id_foto || portadaExistente?.id || null)
         }
     }, [agencia])
 
@@ -78,22 +84,32 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
         if (!getString("tipo")) newErrors.tipo = true
 
         setErrors(newErrors)
-        return Object.keys(newErrors).length === 0
+        const isValid = Object.keys(newErrors).length === 0
+        if (!isValid) {
+            showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados en rojo.")
+        }
+        return isValid
     }
 
     const resolvePortada = () => {
-        if (portadaKey === null) return {}
-        if (typeof portadaKey === "string" && portadaKey.startsWith("new-")) {
-            const idx = newImages.findIndex((img) => img.id === portadaKey.replace("new-", ""))
-            return idx >= 0 ? { portada_index: idx } : {}
-        }
-        if (typeof portadaKey === "number") return { portada_foto_id: portadaKey }
-        return {}
+        if (portadaId === null) return {}
+        return { id_foto_portada: portadaId }
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
+
+        if (agencia) {
+            const isConfirmed = await confirm({
+                title: "Actualizar agencia",
+                message: "Se guardarán todos los cambios realizados en la agencia de viajes.",
+                confirmText: "Actualizar",
+                cancelText: "Cancelar",
+                variant: "warning",
+            })
+            if (!isConfirmed) return
+        }
 
         setIsSubmitting(true)
 
@@ -387,8 +403,8 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
                     setExistingImages={setExistingImages}
                     fotosAEliminar={fotosAEliminar}
                     setFotosAEliminar={setFotosAEliminar}
-                    portadaKey={portadaKey}
-                    setPortadaKey={setPortadaKey}
+                    portadaId={portadaId}
+                    setPortadaId={setPortadaId}
                 />
 
                 {/* ACCIONES */}

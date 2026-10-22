@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { useAlert } from "@/components/global-alert"
 import type { EventRecord } from "@/lib/events"
 
 interface PostEventFormProps {
@@ -25,6 +26,7 @@ interface PostEventFormProps {
 export function PostEventForm({ isOpen, onOpenChange, selectedEvent, onSave }: PostEventFormProps) {
   const [asistentesReales, setAsistentesReales] = useState("")
   const [impactoEconomico, setImpactoEconomico] = useState("")
+  const { showAlert } = useAlert()
 
   useEffect(() => {
     if (isOpen && selectedEvent) {
@@ -34,6 +36,10 @@ export function PostEventForm({ isOpen, onOpenChange, selectedEvent, onSave }: P
   }, [isOpen, selectedEvent])
 
   const handleSubmit = () => {
+    if (!asistentesReales.trim() && !impactoEconomico.trim()) {
+      showAlert("warning", "Campos vacíos", "Por favor ingresa al menos el número de asistentes reales o el impacto económico estimado.")
+      return
+    }
     onSave(asistentesReales, impactoEconomico)
   }
 

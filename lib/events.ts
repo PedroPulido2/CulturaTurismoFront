@@ -64,6 +64,8 @@ export type EventRecord = {
   googlePlaceId: string;
   imageUrl: string;
   fotos: Array<{ id: string; url: string }>;
+  /** Visibilidad en vitrina (solo la trae el endpoint admin o el shape con el campo) */
+  isVisible: boolean;
 };
 
 export type EventPayload = {
@@ -245,6 +247,8 @@ export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
   const fechaInicio = String(event.fecha_inicio || "");
   const fechaFin = String(event.fecha_fin || "");
 
+  const rawVisible = (event as Record<string, unknown>).is_visible ?? (event as Record<string, unknown>).isvisible;
+
   return {
     id: String(event.id_evento || event.id || ""),
     nombre: String(event.nombre || "Evento sin nombre"),
@@ -264,6 +268,7 @@ export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
     googlePlaceId: String(event.google_place_id || ""),
     imageUrl,
     fotos,
+    isVisible: rawVisible === undefined ? true : rawVisible === true || rawVisible === 1 || rawVisible === "1",
   };
 }
 
@@ -292,6 +297,77 @@ export async function getEventById(id: string) {
 
   const event = extractEvent(data);
   return event ? mapBackendEvent(event) : null;
+}
+
+/**
+ * Lista admin: intenta GET /admin/event (con token + permiso del módulo
+ * Eventos, trae visibles y ocultos). Si el backend aún no expone esa ruta
+ * (404), usa la vitrina pública como respaldo.
+ */
+export async function getAdminEvents() {
+  const { getAuthHeaders } = await import("./api");
+
+  try {
+    const adminResponse = await fetch(apiUrl("/admin/event"), {
+      headers: { Accept: "application/json", ...getAuthHeaders() },
+    });
+
+    if (adminResponse.ok) {
+      const adminData = await readJsonResponse(adminResponse);
+      return extractEventList(adminData).map(mapBackendEvent);
+    }
+  } catch {
+    // Sin red hacia /admin/event: se usa la vitrina pública
+  }
+
+  return getEvents();
+}
+
+/**
+ * Cambia la visibilidad: PATCH /event/{id}/visibility (backend nuevo).
+ * Si la ruta no existe (backend anterior), usa PUT /event/{id} {is_visible}.
+ */
+export async function toggleEventVisibility(id: string, isVisible: boolean) {
+  const { getAuthHeaders } = await import("./api");
+  const headers = { Accept: "application/json", ...getAuthHeaders() };
+
+  // 1. Backend nuevo: endpoint dedicado (responde {success, data:{id_evento, is_visible}})
+  try {
+    const patchResponse = await fetch(apiUrl(`/event/${encodeURIComponent(id)}/visibility`), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ is_visible: isVisible }),
+    });
+
+    if (patchResponse.status !== 404 && patchResponse.status !== 405) {
+      const patchData = await readJsonResponse(patchResponse);
+      if (!patchResponse.ok) {
+        throw new Error(getResponseMessage(patchData, "No se pudo cambiar la visibilidad del evento."));
+      }
+      return patchData;
+    }
+    // 404/405: el backend anterior no expone la ruta -> usar el fallback PUT
+  } catch (err) {
+    // Error de red en el PATCH: se intenta el fallback PUT antes de fallar
+    if (err instanceof Error && err.message !== "Failed to fetch" && !(err instanceof TypeError)) {
+      throw err;
+    }
+  }
+
+  // 2. Fallback (ambos backends): PUT parcial con is_visible
+
+  const fallbackResponse = await fetch(apiUrl(`/event/${encodeURIComponent(id)}`), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ is_visible: isVisible }),
+  });
+  const fallbackData = await readJsonResponse(fallbackResponse);
+
+  if (!fallbackResponse.ok) {
+    throw new Error(getResponseMessage(fallbackData, "No se pudo cambiar la visibilidad del evento."));
+  }
+
+  return fallbackData;
 }
 
 function appendEventPayload(formData: FormData, payload: EventPayload, isUpdate: boolean) {

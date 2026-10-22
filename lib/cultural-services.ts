@@ -1,232 +1,397 @@
-"use client";
+// Tipos y capa de datos para Servicios Culturales (vista admin).
+// El panel se diseñó con nombres legacy (nombre_artistico, id_tipo_perfil_sc,
+// "tipos de perfil"); el backend real expone nombre, id_tipo_servicio,
+// id_area_artistica, id_publico_dirigido y el catálogo /tipos-servicio.
+// Este módulo mapea entre ambos para que la UI existente funcione sin cambios.
+"use client"
 
-import { apiUrl, API_ORIGIN } from "./api";
+import { apiUrl, getAuthHeaders } from "./api"
 
-function getAuthHeaders(): HeadersInit {
-  const token =
-    typeof window !== "undefined"
-      ? (localStorage.getItem("sogamoso_auth_token") ?? localStorage.getItem("token"))
-      : null;
+// Tipos TypeScript para Servicios Culturales
+// Basado en los modelos de Laravel: ServicioCultural, TipoServicio, PublicoDirigido, AreaArtistica
 
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  return headers;
+export type ArtisticArea = {
+  id: number
+  id_area_artistica: number
+  nombre: string
+}
+
+export type TipoServicio = {
+  id_tipo_servicio: number
+  nombre: string
+}
+
+export type PublicoDirigido = {
+  id_publico_dirigido: number
+  nombre: string
+}
+
+export type Foto = {
+  id_foto: number
+  url_foto: string
+  is_portada: boolean
+  id_servicio_cultural: number
+}
+
+// "Tipo de perfil" del panel = TipoServicio del backend
+export type ProfileTypeSc = {
+  id: number
+  id_tipo_perfil_sc: number
+  nombre: string
+}
+
+export type CulturalService = {
+  id: number
+  id_servicio_cultural: number
+  id_tipo_servicio: number | null
+  id_publico_dirigido: number | null
+  id_area_artistica: number | null
+  nit: number | null
+  nombre: string | null
+  telefono: number | string | null
+  correo: string
+  contacto: string
+  biografia: string
+  reconocimientos: string
+  tipo_servicio?: TipoServicio
+  publico_dirigido?: PublicoDirigido
+  area_artistica?: ArtisticArea
+  fotos?: Foto[]
+  url_foto?: string
+  // Aliases legacy que usa el panel admin (siempre string, nunca null)
+  nombre_artistico: string
+  id_tipo_perfil_sc: number
+  tipo_perfil_sc?: { nombre: string }
+  tipo_servicio_nombre?: string
+  publico_objetivo: string
+  correo_publicar: string
+  telefono_publicar: string
+  sitio_web: string
+  instagram: string
+  facebook: string
+  youtube: string
+  tiktok: string
+  otra_red: string
 }
 
 async function readJson(response: Response) {
-  const ct = response.headers.get("content-type") || "";
-  return ct.includes("application/json") ? response.json() : null;
+  const contentType = response.headers.get("content-type") || ""
+  if (!contentType.includes("application/json")) return null
+  return response.json()
 }
 
 function getMessage(data: unknown, fallback: string) {
   if (data && typeof data === "object") {
-    const r = data as Record<string, unknown>;
-    const m = r.message || r.error || r.mensaje;
-    if (typeof m === "string") return m;
+    const record = data as Record<string, unknown>
+    const message = record.message || record.error || record.mensaje
+    if (typeof message === "string") return message
+    if (record.errors && typeof record.errors === "object") {
+      const first = Object.values(record.errors as Record<string, unknown>)[0]
+      const detail = Array.isArray(first) ? first[0] : first
+      if (typeof detail === "string") return detail
+    }
   }
-  return fallback;
+  return fallback
 }
 
-export type ArtisticArea = {
-  id: number;
-  nombre: string;
-};
+function extractList(data: unknown): Record<string, unknown>[] {
+  if (Array.isArray(data)) return data as Record<string, unknown>[]
+  if (data && typeof data === "object") {
+    const record = data as Record<string, unknown>
+    for (const key of ["data", "services", "servicios", "items"]) {
+      if (Array.isArray(record[key])) return record[key] as Record<string, unknown>[]
+    }
+  }
+  return []
+}
 
-export type ProfileTypeSc = {
-  id: number;
-  nombre: string;
-};
+function mapService(raw: Record<string, unknown>): CulturalService {
+  const id = Number(raw.id_servicio_cultural ?? raw.id ?? 0)
+  const fotosRaw = Array.isArray(raw.fotos) ? (raw.fotos as Record<string, unknown>[]) : []
+  const fotos: Foto[] = fotosRaw.map((f, index) => ({
+    id_foto: Number(f.id_foto ?? f.id ?? index),
+    url_foto: String(f.url_foto ?? ""),
+    is_portada: f.is_portada === true || f.is_portada === 1 || f.is_portada === "1",
+    id_servicio_cultural: Number(f.id_servicio_cultural ?? id),
+  }))
+  const portada = fotos.find((f) => f.is_portada) || fotos[0]
+  const nombre = String(raw.nombre ?? "")
+  const idTipoServicio =
+    raw.id_tipo_servicio === null || raw.id_tipo_servicio === undefined || raw.id_tipo_servicio === ""
+      ? null
+      : Number(raw.id_tipo_servicio)
+  const tipoServicioObj =
+    raw.tipo_servicio && typeof raw.tipo_servicio === "object"
+      ? (raw.tipo_servicio as TipoServicio)
+      : undefined
+  const tipoNombre =
+    typeof raw.tipo_servicio === "string"
+      ? raw.tipo_servicio
+      : (tipoServicioObj?.nombre ?? "")
 
-export type CulturalService = {
-  id: number;
-  id_area_artistica: number;
-  id_tipo_perfil_sc: number;
-  nombre_artistico: string;
-  telefono: number | string;
-  correo: string;
-  contacto: string;
-  url_foto: string;
-  biografia: string;
-  tipo_servicio: string;
-  publico_objetivo: string;
-  reconocimientos?: string;
-  correo_publicar?: string;
-  telefono_publicar?: number | string;
-  sitio_web?: string;
-  instagram?: string;
-  facebook?: string;
-  youtube?: string;
-  tiktok?: string;
-  otra_red?: string;
-  area_artistica?: ArtisticArea;
-  tipo_perfil_sc?: ProfileTypeSc;
-};
+  return {
+    id,
+    id_servicio_cultural: id,
+    id_tipo_servicio: idTipoServicio,
+    id_publico_dirigido:
+      raw.id_publico_dirigido === null || raw.id_publico_dirigido === undefined || raw.id_publico_dirigido === ""
+        ? null
+        : Number(raw.id_publico_dirigido),
+    id_area_artistica:
+      raw.id_area_artistica === null || raw.id_area_artistica === undefined || raw.id_area_artistica === ""
+        ? null
+        : Number(raw.id_area_artistica),
+    nit: raw.nit === null || raw.nit === undefined || raw.nit === "" ? null : Number(raw.nit),
+    nombre: nombre || null,
+    telefono: raw.telefono === null || raw.telefono === undefined || raw.telefono === "" ? "" : (raw.telefono as number | string),
+    correo: String(raw.correo ?? ""),
+    contacto: String(raw.contacto ?? ""),
+    biografia: String(raw.biografia ?? ""),
+    reconocimientos: String(raw.reconocimientos ?? ""),
+    tipo_servicio: tipoServicioObj,
+    publico_dirigido:
+      raw.publico_dirigido && typeof raw.publico_dirigido === "object"
+        ? (raw.publico_dirigido as PublicoDirigido)
+        : undefined,
+    area_artistica:
+      raw.area_artistica && typeof raw.area_artistica === "object"
+        ? ({ ...(raw.area_artistica as object), id: Number((raw.area_artistica as Record<string, unknown>).id_area_artistica) } as ArtisticArea)
+        : undefined,
+    fotos,
+    url_foto: portada?.url_foto || "",
+    // Aliases legacy del panel
+    nombre_artistico: nombre,
+    id_tipo_perfil_sc: idTipoServicio ?? 0,
+    tipo_perfil_sc: tipoNombre ? { nombre: tipoNombre } : undefined,
+    tipo_servicio_nombre: tipoNombre,
+    publico_objetivo: "",
+    correo_publicar: "",
+    telefono_publicar: "",
+    sitio_web: "",
+    instagram: "",
+    facebook: "",
+    youtube: "",
+    tiktok: "",
+    otra_red: "",
+  }
+}
 
-// 1. GET ALL SERVICES
+/* ------------------------------- Lecturas ------------------------------- */
+
+/**
+ * Lista admin: intenta GET /admin/cultural-services (visibles + ocultos).
+ * Si el backend aún no expone esa ruta, usa la vitrina pública como respaldo.
+ */
 export async function getCulturalServices(): Promise<CulturalService[]> {
-  const response = await fetch(apiUrl("cultural-services"), {
+  try {
+    const adminResponse = await fetch(apiUrl("/admin/cultural-services"), {
+      headers: { Accept: "application/json", ...getAuthHeaders() },
+    })
+    if (adminResponse.ok) {
+      const adminData = await readJson(adminResponse)
+      return extractList(adminData).map((r) => mapService(r as Record<string, unknown>))
+    }
+  } catch {
+    // Sin red hacia /admin: se usa la vitrina pública
+  }
+
+  const response = await fetch(apiUrl("/cultural-services"), {
     headers: { Accept: "application/json" },
-  });
-  const data = await readJson(response);
-
+  })
+  const data = await readJson(response)
   if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudieron cargar los servicios culturales."));
+    throw new Error(getMessage(data, "No se pudieron cargar los servicios culturales."))
   }
-
-  return (data?.data || data || []) as CulturalService[];
+  return extractList(data).map((r) => mapService(r as Record<string, unknown>))
 }
 
-// 2. GET BY ID
-export async function getCulturalServiceById(id: number | string): Promise<CulturalService> {
-  const response = await fetch(apiUrl(`cultural-services/${id}`), {
+export async function getCulturalServiceById(id: number | string): Promise<CulturalService | null> {
+  const response = await fetch(apiUrl(`/cultural-services/${encodeURIComponent(String(id))}`), {
     headers: { Accept: "application/json" },
-  });
-  const data = await readJson(response);
-
+  })
+  const data = await readJson(response)
   if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo cargar el servicio cultural."));
+    throw new Error(getMessage(data, "No se pudo cargar el servicio cultural."))
   }
-
-  return (data?.data || data) as CulturalService;
+  if (!data || typeof data !== "object") return null
+  const record = data as Record<string, unknown>
+  const raw = (record.data && typeof record.data === "object" ? record.data : record) as Record<string, unknown>
+  return mapService(raw)
 }
 
-// 3. CREATE SERVICE
-export async function createCulturalService(formData: FormData): Promise<any> {
-  const response = await fetch(apiUrl("cultural-services/register"), {
-    method: "POST",
-    headers: getAuthHeaders(),
-    body: formData,
-  });
-  const data = await readJson(response);
-
-  if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo registrar el servicio cultural."));
-  }
-
-  return data;
-}
-
-// 4. UPDATE SERVICE
-export async function updateCulturalService(id: number | string, formData: FormData): Promise<any> {
-  // Laravel usualmente requiere POST con _method = PUT para peticiones multipart/form-data
-  formData.append("_method", "PUT");
-  const response = await fetch(apiUrl(`cultural-services/${id}`), {
-    method: "POST",
-    headers: getAuthHeaders(),
-    body: formData,
-  });
-  const data = await readJson(response);
-
-  if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo actualizar el servicio cultural."));
-  }
-
-  return data;
-}
-
-// 5. DELETE SERVICE
-export async function deleteCulturalService(id: number | string): Promise<any> {
-  const response = await fetch(apiUrl(`cultural-services/${id}`), {
-    method: "DELETE",
-    headers: getAuthHeaders(),
-  });
-  const data = await readJson(response);
-
-  if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo eliminar el servicio cultural."));
-  }
-
-  return data;
-}
-
-// --- AREAS ARTISTICAS ---
 export async function getArtisticAreas(): Promise<ArtisticArea[]> {
-  const response = await fetch(apiUrl("areas-artisticas"), {
+  const response = await fetch(apiUrl("/areas-artisticas"), {
     headers: { Accept: "application/json" },
-  });
-  const data = await readJson(response);
-
+  })
+  const data = await readJson(response)
   if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudieron cargar las áreas artísticas."));
+    throw new Error(getMessage(data, "No se pudieron cargar las áreas artísticas."))
   }
-
-  return (data?.data || data || []) as ArtisticArea[];
+  return extractList(data).map((r) => ({
+    id: Number(r.id_area_artistica ?? r.id ?? 0),
+    id_area_artistica: Number(r.id_area_artistica ?? r.id ?? 0),
+    nombre: String(r.nombre ?? ""),
+  }))
 }
 
-export async function createArtisticArea(nombre: string): Promise<ArtisticArea> {
-  const response = await fetch(apiUrl("areas-artisticas/register"), {
-    method: "POST",
-    headers: {
-      ...getAuthHeaders(),
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ nombre }),
-  });
-  const data = await readJson(response);
-
-  if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo registrar el área artística."));
-  }
-
-  return (data?.data || data) as ArtisticArea;
-}
-
-export async function deleteArtisticArea(id: number | string): Promise<any> {
-  const response = await fetch(apiUrl(`areas-artisticas/${id}`), {
-    method: "DELETE",
-    headers: getAuthHeaders(),
-  });
-  const data = await readJson(response);
-
-  if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo eliminar el área artística."));
-  }
-
-  return data;
-}
-
-// --- TIPOS PERFILES SC ---
+/** "Tipos de perfil" del panel = catálogo /tipos-servicio del backend. */
 export async function getProfileTypesSc(): Promise<ProfileTypeSc[]> {
-  const response = await fetch(apiUrl("tipos-perfiles-sc"), {
+  const response = await fetch(apiUrl("/tipos-servicio"), {
     headers: { Accept: "application/json" },
-  });
-  const data = await readJson(response);
-
+  })
+  const data = await readJson(response)
   if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudieron cargar los tipos de perfil."));
+    throw new Error(getMessage(data, "No se pudieron cargar los tipos de servicio."))
   }
-
-  return (data?.data || data || []) as ProfileTypeSc[];
+  return extractList(data).map((r) => ({
+    id: Number(r.id_tipo_servicio ?? r.id ?? 0),
+    id_tipo_perfil_sc: Number(r.id_tipo_servicio ?? r.id ?? 0),
+    nombre: String(r.nombre ?? ""),
+  }))
 }
 
-export async function createProfileTypeSc(nombre: string): Promise<ProfileTypeSc> {
-  const response = await fetch(apiUrl("tipos-perfiles-sc/register"), {
+/* ------------------------------- Escritura ------------------------------ */
+
+/**
+ * Traduce las claves legacy del formulario al esquema real del backend.
+ * url_foto (File) -> fotos[] ; el resto se mapea 1:1 cuando existe.
+ */
+function translateServiceForm(formData: FormData): FormData {
+  const out = new FormData()
+  const get = (key: string) => {
+    const value = formData.get(key)
+    return value === null ? undefined : value
+  }
+
+  const nombre = get("nombre_artistico") ?? get("nombre")
+  if (nombre !== undefined && String(nombre) !== "") out.append("nombre", nombre as string)
+
+  const tipo = get("id_tipo_perfil_sc") ?? get("id_tipo_servicio")
+  if (tipo !== undefined && String(tipo) !== "") out.append("id_tipo_servicio", String(tipo))
+
+  const idDirecto = get("id_servicio_cultural")
+  if (idDirecto !== undefined && String(idDirecto) !== "") out.append("id_servicio_cultural", String(idDirecto))
+
+  for (const key of [
+    "id_area_artistica",
+    "id_publico_dirigido",
+    "nit",
+    "telefono",
+    "correo",
+    "contacto",
+    "biografia",
+    "reconocimientos",
+    "is_visible",
+  ]) {
+    const value = get(key)
+    if (value !== undefined && String(value) !== "") out.append(key, value as string)
+  }
+
+  const foto = formData.get("url_foto")
+  if (foto instanceof File && foto.size > 0) {
+    out.append("fotos[]", foto, foto.name)
+  }
+
+  return out
+}
+
+export async function createCulturalService(formData: FormData) {
+  const payload = translateServiceForm(formData)
+
+  // El backend exige id_servicio_cultural entero manual: si el formulario no
+  // lo trae, se asigna max(id existentes) + 1.
+  if (!payload.get("id_servicio_cultural")) {
+    const existentes = await getCulturalServices()
+    const maxId = existentes.reduce((max, s) => Math.max(max, s.id_servicio_cultural || 0), 0)
+    payload.append("id_servicio_cultural", String(maxId + 1))
+  }
+
+  const response = await fetch(apiUrl("/cultural-services/register"), {
     method: "POST",
-    headers: {
-      ...getAuthHeaders(),
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ nombre }),
-  });
-  const data = await readJson(response);
-
+    headers: { Accept: "application/json", ...getAuthHeaders() },
+    body: payload,
+  })
+  const data = await readJson(response)
   if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo registrar el tipo de perfil."));
+    throw new Error(getMessage(data, "No se pudo crear el servicio cultural."))
   }
-
-  return (data?.data || data) as ProfileTypeSc;
+  return data
 }
 
-export async function deleteProfileTypeSc(id: number | string): Promise<any> {
-  const response = await fetch(apiUrl(`tipos-perfiles-sc/${id}`), {
-    method: "DELETE",
-    headers: getAuthHeaders(),
-  });
-  const data = await readJson(response);
+export async function updateCulturalService(id: number | string, formData: FormData) {
+  const payload = translateServiceForm(formData)
+  payload.append("_method", "PUT")
 
+  const response = await fetch(apiUrl(`/cultural-services/${encodeURIComponent(String(id))}`), {
+    method: "POST",
+    headers: { Accept: "application/json", ...getAuthHeaders() },
+    body: payload,
+  })
+  const data = await readJson(response)
   if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo eliminar el tipo de perfil."));
+    throw new Error(getMessage(data, "No se pudo actualizar el servicio cultural."))
   }
+  return data
+}
 
-  return data;
+export async function deleteCulturalService(id: number | string) {
+  const response = await fetch(apiUrl(`/cultural-services/${encodeURIComponent(String(id))}`), {
+    method: "DELETE",
+    headers: { Accept: "application/json", ...getAuthHeaders() },
+  })
+  const data = await readJson(response)
+  if (!response.ok) {
+    throw new Error(getMessage(data, "No se pudo eliminar el servicio cultural."))
+  }
+  return data
+}
+
+export async function createArtisticArea(nombre: string) {
+  const response = await fetch(apiUrl("/areas-artisticas/register"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", ...getAuthHeaders() },
+    body: JSON.stringify({ nombre }),
+  })
+  const data = await readJson(response)
+  if (!response.ok) {
+    throw new Error(getMessage(data, "No se pudo crear el área artística."))
+  }
+  return data
+}
+
+export async function deleteArtisticArea(id: number | string) {
+  const response = await fetch(apiUrl(`/areas-artisticas/${encodeURIComponent(String(id))}`), {
+    method: "DELETE",
+    headers: { Accept: "application/json", ...getAuthHeaders() },
+  })
+  const data = await readJson(response)
+  if (!response.ok) {
+    throw new Error(getMessage(data, "No se pudo eliminar el área artística."))
+  }
+  return data
+}
+
+export async function createProfileTypeSc(nombre: string) {
+  const response = await fetch(apiUrl("/tipos-servicio/register"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", ...getAuthHeaders() },
+    body: JSON.stringify({ nombre }),
+  })
+  const data = await readJson(response)
+  if (!response.ok) {
+    throw new Error(getMessage(data, "No se pudo crear el tipo de servicio."))
+  }
+  return data
+}
+
+export async function deleteProfileTypeSc(id: number | string) {
+  const response = await fetch(apiUrl(`/tipos-servicio/${encodeURIComponent(String(id))}`), {
+    method: "DELETE",
+    headers: { Accept: "application/json", ...getAuthHeaders() },
+  })
+  const data = await readJson(response)
+  if (!response.ok) {
+    throw new Error(getMessage(data, "No se pudo eliminar el tipo de servicio."))
+  }
+  return data
 }

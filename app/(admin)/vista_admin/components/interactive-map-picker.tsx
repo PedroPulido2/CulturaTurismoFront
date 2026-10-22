@@ -61,7 +61,7 @@ function MapContent({
   function MapClickHandler({ onMapClick }: { onMapClick: (lat: number, lng: number) => void }) {
     const map = useMap()
     useEffect(() => {
-      const handleClick = (e: L.LeafletMouseEvent) => {
+      const handleClick = (e: { latlng: { lat: number; lng: number } }) => {
         onMapClick(e.latlng.lat, e.latlng.lng)
       }
       map.on("click", handleClick)
@@ -254,7 +254,7 @@ export function InteractiveMapPicker({ value, onChange, addressHint }: Interacti
             center={mapCenter}
             zoom={zoom}
             onMapClick={applyCoords}
-            showMarker={hasRealCoords}
+            showMarker={Boolean(hasRealCoords)}
             markerPosition={[currentCoords.lat, currentCoords.lng]}
           />
         </div>

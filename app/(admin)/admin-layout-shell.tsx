@@ -5,20 +5,23 @@ import { useRouter } from "next/navigation"
 import { AdminSidebar } from "./vista_admin/admin-sidebar"
 import { AdminHeader } from "./vista_admin/admin-header"
 import { MobileSidebar } from "./vista_admin/mobile-sidebar"
-import { RoleManagement } from "./vista_admin/gestor_roles/role-management"
 import { ROUTES } from "@/lib/routes"
 import { PerfilDialog } from "./vista_admin/perfil-dialog"
-import { AuthProfile, canAccessAdmin, clearSession, getAllowedAdminSections, getInitialAdminSection, getProfileName, getProfileRole, getStoredProfile, getStoredToken } from "@/lib/auth"
+import { AuthProfile, canAccessAdmin, clearSession, getAllowedAdminSections, getProfileName, getProfileRole, getStoredProfile, getStoredToken, isSuperAdmin } from "@/lib/auth"
 import { gdriveUrl } from "@/lib/events"
 import ServiciosCulturalesPage from "./vista_admin/servicios_culturales/page"
-import { GraficasAdmin } from "./vista_admin/estadisticas/graficas"
+import UsuariosPage from "./vista_admin/usuarios/page"
 import AdminTourismPage from "./vista_admin/atracciones/controlador"
 import AdminPrestadoresPage from "./vista_admin/prestadores_servicios/page"
 import EventosAdmin from "./vista_admin/eventos/page"
+import { BienvenidaAdmin } from "./vista_admin/bienvenida"
 
+
+import { useConfirmation } from "@/components/confirmacion-alert"
 
 export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
-    const [activeItem, setActiveItem] = useState("roles")
+    const { confirm } = useConfirmation()
+    const [activeItem, setActiveItem] = useState("bienvenida")
     const [collapsed, setCollapsed] = useState(false)
     const [profile, setProfile] = useState<AuthProfile | null>(null)
     const [isCheckingSession, setIsCheckingSession] = useState(true)
@@ -42,38 +45,59 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
         }
 
         setProfile(storedProfile)
-        setActiveItem(getInitialAdminSection(storedProfile))
+        // Al iniciar sesión se muestra primero la bienvenida (o el aviso
+        // de sin permisos si el usuario no tiene módulos asignados)
+        const initialSections = getAllowedAdminSections(storedProfile)
+        setActiveItem(initialSections.length > 0 ? "bienvenida" : "sin-permisos")
         setIsCheckingSession(false)
     }, [router])
 
     const allowedSections = getAllowedAdminSections(profile)
-    const canOpenUserManagement = profile?.role === 1
+    // Solo el Super Administrador abre Gestión de Roles y Usuarios
+    const canOpenUserManagement = isSuperAdmin(profile)
 
     const handleNavigate = (item: string) => {
-        if (!allowedSections.includes(item)) {
+        if (item !== "bienvenida" && !allowedSections.includes(item)) {
             return
         }
 
         setActiveItem(item)
     }
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
+        const isConfirmed = await confirm({
+            title: "¿Cerrar Sesión?",
+            message: "¿Estás seguro de que deseas salir del panel de administración?",
+            confirmText: "Cerrar Sesión",
+            cancelText: "Cancelar",
+            variant: "warning",
+        })
+
+        if (!isConfirmed) return
+
         clearSession()
         router.replace(ROUTES.autenticacion)
     }
 
     const renderContent = () => {
         switch (activeItem) {
+            case "bienvenida":
+                return (
+                    <BienvenidaAdmin
+                        profile={profile}
+                        allowedSections={allowedSections}
+                        isSuperadmin={canOpenUserManagement}
+                        onNavigate={handleNavigate}
+                    />
+                );
             case "attractions":
                 return <AdminTourismPage />;
             case "providers":
                 return <AdminPrestadoresPage />;
-            case "roles":
-                return canOpenUserManagement ? <RoleManagement /> : <AccessDenied />
+            case "usuarios":
+                return canOpenUserManagement ? <UsuariosPage /> : <AccessDenied />
             case "events":
                 return <EventosAdmin />
-            case "dashboard":
-                return <GraficasAdmin />
             case "cultural-services":
                 return <ServiciosCulturalesPage />
             case "sin-permisos":

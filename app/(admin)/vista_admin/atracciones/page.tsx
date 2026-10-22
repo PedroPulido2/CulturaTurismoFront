@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/components/ui/table"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Search, Plus, Pencil, Trash2, MapPin, ImageIcon } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
+import { useConfirmation } from "@/components/confirmacion-alert"
 
 export interface Attraction {
   id: string
@@ -24,18 +24,20 @@ export interface Attraction {
   whatsapp?: string
   instagram?: string
   facebook?: string
-  isvisible?: boolean
+  is_visible?: boolean
   website?: string
   coordinates?: string
   mapsLink?: string
-
+  latitud?: number | null
+  longitud?: number | null
+  redes_sociales?: Array<{ id_redes_sociales: number; url: string }>
 }
 
 interface AttractionsTableProps {
   attractions: Attraction[]
   isLoading: boolean
   onEdit: (attraction: Attraction) => void
-  onToggleActive: (id: string, isvisible: boolean) => void
+  onToggleActive: (id: string, is_visible: boolean) => void
   onDelete: (id: string) => void
   onAddClick: () => void
 }
@@ -69,7 +71,7 @@ export function AttractionsTable({
 }: AttractionsTableProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [categoryFilter, setCategoryFilter] = useState("all")
-  const [deleteId, setDeleteId] = useState<string | null>(null)
+  const { confirm } = useConfirmation()
 
   const filteredAttractions = useMemo(() => {
     return attractions.filter((attraction) => {
@@ -82,10 +84,17 @@ export function AttractionsTable({
     })
   }, [attractions, searchQuery, categoryFilter])
 
-  const handleDeleteConfirm = () => {
-    if (deleteId) {
-      onDelete(deleteId)
-      setDeleteId(null)
+  const handleDeleteClick = async (attraction: Attraction) => {
+    const isConfirmed = await confirm({
+      title: "Eliminar atractivo turístico",
+      message: `¿Estás seguro de que deseas eliminar "${attraction.name}"? Esta acción no se puede deshacer y el atractivo dejará de aparecer en el portal público.`,
+      confirmText: "Eliminar",
+      cancelText: "Cancelar",
+      variant: "danger",
+    })
+
+    if (isConfirmed) {
+      onDelete(attraction.id)
     }
   }
 
@@ -129,13 +138,13 @@ export function AttractionsTable({
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Activos</p>
           <p className="text-2xl font-bold text-emerald-600">
-            {isLoading ? "..." : attractions.filter((a) => a.isvisible).length}
+            {isLoading ? "..." : attractions.filter((a) => a.is_visible).length}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Inactivos</p>
           <p className="text-2xl font-bold text-gray-400">
-            {isLoading ? "..." : attractions.filter((a) => !a.isvisible).length}
+            {isLoading ? "..." : attractions.filter((a) => !a.is_visible).length}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
@@ -280,19 +289,19 @@ export function AttractionsTable({
                   <TableCell>
                     <div className="flex items-center justify-center gap-2">
                       <Switch
-                        checked={attraction.isvisible}
+                        checked={attraction.is_visible}
                         onCheckedChange={(checked) =>
                           onToggleActive(attraction.id, checked)
                         }
-                        aria-label={`${attraction.isvisible ? "Desactivar" : "Activar"} ${attraction.name}`}
+                        aria-label={`${attraction.is_visible ? "Desactivar" : "Activar"} ${attraction.name}`}
                       />
                       <span
-                        className={`text-xs font-medium ${attraction.isvisible
+                        className={`text-xs font-medium ${attraction.is_visible
                           ? "text-emerald-600"
                           : "text-gray-400"
                           }`}
                       >
-                        {attraction.isvisible ? "Activo" : "Inactivo"}
+                        {attraction.is_visible ? "Activo" : "Inactivo"}
                       </span>
                     </div>
                   </TableCell>
@@ -310,8 +319,8 @@ export function AttractionsTable({
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => setDeleteId(attraction.id)}
-                        className="text-gray-600 hover:text-red-600 hover:bg-red-50 pr-20"
+                        onClick={() => handleDeleteClick(attraction)}
+                        className="text-gray-600 hover:text-red-600 hover:bg-red-50 pr-20 cursor-pointer"
                         aria-label={`Eliminar ${attraction.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -335,29 +344,6 @@ export function AttractionsTable({
           </p>
         </div>
       )}
-
-      {/* Delete Confirmation Dialog */}
-      <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar eliminación</AlertDialogTitle>
-            <AlertDialogDescription>
-              ¿Estás seguro de que deseas eliminar este atractivo turístico?
-              Esta acción no se puede deshacer y el atractivo dejará de aparecer
-              en el portal público.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteConfirm}
-              className="bg-red-600 hover:bg-red-700 text-white"
-            >
-              Eliminar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }

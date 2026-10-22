@@ -1,96 +1,159 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { Phone, Mail, ArrowRight, Palette, User } from "lucide-react"
+import { Card } from "@/components/ui/card"
+import { Phone, Mail, ArrowRight, Palette, User, Instagram, Facebook, Globe } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { type CulturalService } from "@/lib/cultural-services"
-import { gdriveUrl } from "@/lib/events"
-import { ROUTES } from "@/lib/routes"
 
-interface CulturalServiceCardProps {
+export interface CulturalServiceCardProps {
   service: CulturalService
 }
 
 export function CulturalServiceCard({ service }: CulturalServiceCardProps) {
-  const displayImage = service.url_foto
-    ? gdriveUrl(service.url_foto)
-    : "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=600"
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [isHovered, setIsHovered] = useState(false)
 
-  const bioShort =
-    service.biografia.length > 130
-      ? service.biografia.slice(0, 130) + "..."
-      : service.biografia
+  const getDriveImage = (url: string) => {
+    if (!url) return ""
+    const match = url.match(/[-\w]{25,}/)
+    if (!match) return url
+    return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w2000`
+  }
+
+  const fotoPortada = service.fotos?.find((f) => f.is_portada) || service.fotos?.[0]
+  const imageUrl = fotoPortada ? getDriveImage(fotoPortada.url_foto) : "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=800"
+  const nombre = service.nombre || "Sin nombre"
+  const cleanNombre = nombre.trim().replace(/\s+/g, " ")
+  const truncateTitle = (text: string, maxChars: number) =>
+    text.length <= maxChars ? text : text.slice(0, maxChars).trimEnd() + "....."
+  // Vista normal: muy reducido. Hover/click: reducido pero menos.
+  const collapsedTitle = truncateTitle(cleanNombre, 26)
+  const expandedTitle = truncateTitle(cleanNombre, 42)
+  const isActive = isExpanded || isHovered
+  const displayedTitle = isActive ? expandedTitle : collapsedTitle
+  const biografia = service.biografia || "Sin descripción disponible."
+  const areaArtistica = service.area_artistica?.nombre || "Sin área"
+  const tipoServicio = service.tipo_servicio?.nombre || "Sin tipo"
 
   return (
-    <Card className="group relative overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition-all duration-300 hover:shadow-md hover:-translate-y-1">
-      {/* Photo Header */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
+    <Card
+      onClick={() => setIsExpanded(!isExpanded)}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="group relative overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 cursor-pointer h-[300px] sm:h-[380px]"
+    >
+      <div className="relative h-full overflow-hidden">
+        {/* Imagen */}
         <img
-          src={displayImage}
-          alt={service.nombre_artistico}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          src={imageUrl}
+          alt={nombre}
           loading="lazy"
           referrerPolicy="no-referrer"
-          onError={(e) => {
-            e.currentTarget.src = "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=600"
-          }}
-        />
-        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
-          {service.area_artistica?.nombre && (
-            <Badge className="bg-[#60150F] text-white border-none text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 shadow-sm">
-              {service.area_artistica.nombre}
-            </Badge>
+          onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=800" }}
+          className={cn(
+            "absolute inset-0 h-full w-full object-cover transition-all duration-700 group-hover:scale-110",
+            isExpanded
+              ? "scale-110 brightness-50"
+              : "group-hover:scale-110 group-hover:brightness-50"
           )}
-        </div>
-      </div>
+        />
 
-      <CardContent className="p-5 space-y-4">
-        {/* Name and Profile Type */}
-        <div>
-          <span className="text-[10px] font-bold text-yellow-600 uppercase tracking-widest block mb-1">
-            {service.tipo_perfil_sc?.nombre || "Gestor Cultural"}
-          </span>
-          <h3 className="text-lg font-bold text-gray-900 tracking-tight line-clamp-1 group-hover:text-[#60150F] transition-colors">
-            {service.nombre_artistico}
+        {/* Overlay */}
+        <div
+          className={cn(
+            "absolute inset-0 transition-all duration-500",
+            isExpanded
+              ? "bg-gradient-to-t from-black/95 via-black/85 to-black/60"
+              : "bg-gradient-to-t from-black/90 via-black/20 to-transparent group-hover:from-black/95 group-hover:via-black/85 group-hover:to-black/60"
+          )}
+        />
+
+        {/* Badges de categoría */}
+        <div
+          className={cn(
+            "absolute left-5 top-5 flex flex-wrap items-center gap-2 transition-all duration-500",
+            isExpanded ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2",
+            "group-hover:opacity-100 group-hover:translate-y-0"
+          )}
+        >
+          <Badge className="bg-[#6b1d1d] text-white border-0">
+            {areaArtistica}
+          </Badge>
+          <Badge className="bg-[#d4a84b] text-white border-0">
+            {tipoServicio}
+          </Badge>
+        </div>
+
+        {/* Título */}
+        <div
+          className={cn(
+            "absolute left-6 right-6 z-20 transition-all duration-500",
+            isExpanded ? "bottom-68" : "bottom-6",
+            "group-hover:bottom-68"
+          )}
+        >
+          <h3
+            className={cn(
+              "font-bold text-white drop-shadow-xl transition-all duration-500 break-words [overflow-wrap:anywhere] leading-tight",
+              isActive ? "text-xl line-clamp-3" : "text-2xl sm:text-2xl line-clamp-2",
+              "group-hover:text-xl group-hover:line-clamp-3"
+            )}
+          >
+            {displayedTitle}
           </h3>
         </div>
 
-        {/* Short Biography */}
-        <p className="text-sm text-gray-600 leading-relaxed text-justify h-[60px] overflow-hidden">
-          {bioShort || "Artista y promotor cultural de la ciudad de Sogamoso."}
-        </p>
+        {/* Contenido Expandible */}
+        <div className="absolute inset-x-0 bottom-0 p-6 duration-500 group-hover:-translate-y-3">
+          <div
+            className={cn(
+              "rounded-2xl border border-white/10 bg-white/10 backdrop-blur-md p-4 overflow-hidden transition-all duration-500",
+              isExpanded ? "max-h-80 opacity-100 mt-4" : "max-h-0 opacity-0",
+              "group-hover:max-h-80 group-hover:opacity-100 group-hover:mt-4"
+            )}
+          >
+            {/* Biografía */}
+            <div className="space-y-3 text-sm text-white/85">
+              <div className="flex items-start gap-2">
+                <User className="h-4 w-4 text-[#d4a84b] shrink-0 mt-0.5" />
+                <p className="text-gray-200 line-clamp-3">
+                  {biografia}
+                </p>
+              </div>
 
-        {/* Contacts */}
-        <div className="pt-3 border-t border-slate-50 space-y-1.5 text-xs text-gray-500">
-          {service.telefono_publicar && (
-            <div className="flex items-center gap-2">
-              <Phone className="size-3.5 text-emerald-600" />
-              <span className="font-medium text-gray-700">{service.telefono_publicar}</span>
+              {/* Contacto */}
+              {service.telefono && (
+                <div className="flex items-center gap-2">
+                  <Phone className="h-4 w-4 text-green-400 shrink-0" />
+                  <span>{service.telefono}</span>
+                </div>
+              )}
             </div>
-          )}
-          {service.correo_publicar && (
-            <div className="flex items-center gap-2">
-              <Mail className="size-3.5 text-[#60150F]" />
-              <span className="truncate max-w-[200px]">{service.correo_publicar}</span>
-            </div>
-          )}
-        </div>
+          </div>
 
-        {/* Action Button */}
-        <div className="pt-2">
-          <Link href={`${ROUTES.serviciosCulturales}/${service.id}`}>
-            <Button
-              className="w-full bg-[#60150F]/5 hover:bg-[#60150F] text-[#60150F] hover:text-white rounded-xl text-xs font-semibold group/btn transition-all duration-300 py-4 cursor-pointer"
+          {/* Footer */}
+          <div
+            className={cn(
+              "flex items-center justify-between pt-3 transition-all duration-500",
+              isExpanded ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4",
+              "group-hover:opacity-100 group-hover:translate-y-0"
+            )}
+          >
+            <span className="text-xs uppercase tracking-widest text-white/50">Más información</span>
+            <Link
+              href={`/servicios_culturales/${service.id_servicio_cultural}`}
+              onClick={(e) => e.stopPropagation()}
             >
-              Conocer trayectoria
-              <ArrowRight className="size-3.5 ml-2 transition-transform duration-300 group-hover/btn:translate-x-1" />
-            </Button>
-          </Link>
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#60150F] shadow-2xl transition-all duration-300 hover:scale-110 hover:bg-yellow-400 hover:shadow-yellow-400/30">
+                <ArrowRight className="h-5 w-5" />
+              </div>
+            </Link>
+          </div>
         </div>
-      </CardContent>
+      </div>
     </Card>
   )
 }

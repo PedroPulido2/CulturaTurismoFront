@@ -1,6 +1,6 @@
 "use client"
 
-import { Menu, MapPin, LayoutDashboard, Users, Palette, Calendar, Shield } from "lucide-react"
+import { Menu, MapPin, Users, Palette, Calendar, Home, UserCog } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -19,6 +19,7 @@ interface NavItem {
   href: string
   active?: boolean
   superadminOnly?: boolean
+  alwaysShow?: boolean
 }
 
 interface MobileSidebarProps {
@@ -31,14 +32,15 @@ interface MobileSidebarProps {
 export function MobileSidebar({
   isSuperadmin = false,
   allowedItems,
-  activeItem = "dashboard",
+  activeItem = "bienvenida",
   onNavigate,
 }: MobileSidebarProps) {
   const navItems: NavItem[] = [
     {
-      label: "Dashboard (Estadísticas)",
-      icon: <LayoutDashboard className="size-5" />,
-      href: "dashboard",
+      label: "Inicio",
+      icon: <Home className="size-5" />,
+      href: "bienvenida",
+      alwaysShow: true,
     },
     {
       label: "Atractivos Turísticos",
@@ -56,9 +58,9 @@ export function MobileSidebar({
       href: "events",
     },
     {
-      label: "Gestión de Roles",
-      icon: <Shield className="size-5" />,
-      href: "roles",
+      label: "Usuarios y Roles",
+      icon: <UserCog className="size-5" />,
+      href: "usuarios",
       superadminOnly: true,
     },
   ]
@@ -66,6 +68,10 @@ export function MobileSidebar({
   const filteredNavItems = navItems.filter((item) => {
     if (item.superadminOnly && !isSuperadmin) {
       return false
+    }
+
+    if (item.alwaysShow) {
+      return !allowedItems || allowedItems.length > 0
     }
 
     return !allowedItems || allowedItems.includes(item.href)

@@ -8,16 +8,8 @@ import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import { Switch } from "@/components/ui/switch"
+import { useConfirmation } from "@/components/confirmacion-alert"
 import type { EventRecord } from "@/lib/events"
 
 // Función auxiliar para optimizar imágenes de Google Drive
@@ -34,6 +26,7 @@ interface EventsTableProps {
   isLoading: boolean
   onEdit: (event: EventRecord) => void
   onDelete: (event: EventRecord) => void
+  onToggleVisibility: (id: string, isVisible: boolean) => void
   onPostEvent: (event: EventRecord) => void
   onAdd: () => void
 }
@@ -65,10 +58,10 @@ function formatDate(dateString: string) {
   }).format(date)
 }
 
-export function EventsTable({ events, isLoading, onEdit, onDelete, onPostEvent, onAdd }: EventsTableProps) {
+export function EventsTable({ events, isLoading, onEdit, onDelete, onToggleVisibility, onPostEvent, onAdd }: EventsTableProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
-  const [eventToDelete, setEventToDelete] = useState<EventRecord | null>(null)
+  const { confirm } = useConfirmation()
 
   // Cálculo de métricas
   const countTotal = events.length
@@ -90,10 +83,17 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onPostEvent, 
     })
   }, [events, searchQuery, statusFilter])
 
-  const handleDeleteConfirm = () => {
-    if (eventToDelete) {
-      onDelete(eventToDelete)
-      setEventToDelete(null)
+  const handleDeleteClick = async (event: EventRecord) => {
+    const isConfirmed = await confirm({
+      title: "Eliminar evento",
+      message: `¿Estás seguro de que deseas eliminar el evento "${event.nombre}"? Esta acción no se puede deshacer.`,
+      confirmText: "Eliminar",
+      cancelText: "Cancelar",
+      variant: "danger",
+    })
+
+    if (isConfirmed) {
+      onDelete(event)
     }
   }
 
@@ -173,10 +173,10 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onPostEvent, 
             <TableRow className="bg-gray-50 hover:bg-gray-50">
               <TableHead className="w-[70px]">Imagen</TableHead>
               <TableHead className="w-[200px]">Nombre</TableHead>
-              <TableHead className="hidden md:table-cell w-[140px]">Tipo</TableHead>
               <TableHead className="hidden md:table-cell w-[140px]">Dirección</TableHead>
               <TableHead className="hidden lg:table-cell w-[180px]">Fechas</TableHead>
               <TableHead className="w-[120px]">Estado</TableHead>
+              <TableHead className="w-[110px] text-center">Visible</TableHead>
               <TableHead className="text-right w-[140px] pr-12">Acciones</TableHead>
             </TableRow>
           </TableHeader>
@@ -186,16 +186,16 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onPostEvent, 
                 <TableRow key={index}>
                   <TableCell><Skeleton className="h-12 w-12 rounded-lg" /></TableCell>
                   <TableCell><Skeleton className="h-5 w-full max-w-[200px]" /></TableCell>
-                  <TableCell className="hidden md:table-cell"><Skeleton className="h-4 w-20 rounded-full" /></TableCell>
                   <TableCell className="hidden md:table-cell"><Skeleton className="h-4 w-30 rounded-full" /></TableCell>
                   <TableCell className="hidden lg:table-cell"><Skeleton className="h-4 w-32" /></TableCell>
                   <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell>
+                  <TableCell><div className="flex flex-col items-center gap-2"><Skeleton className="h-6 w-11 rounded-full" /></div></TableCell>
                   <TableCell><Skeleton className="h-8 w-16 rounded-md ml-14" /></TableCell>
                 </TableRow>
               ))
             ) : filteredEvents.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="h-32 text-center">
+                <TableCell colSpan={7} className="h-32 text-center">
                   <div className="flex flex-col items-center justify-center text-gray-500">
                     <CalendarDays className="h-10 w-10 mb-2 text-gray-300" />
                     <p className="font-medium">No se encontraron eventos</p>
@@ -239,16 +239,12 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onPostEvent, 
                     </TableCell>
 
                     <TableCell className="hidden md:table-cell">
-                      <span className="text-sm text-gray-600">{event.tipo}</span>
-                    </TableCell>
-
-                    <TableCell className="hidden md:table-cell">
                       <div className="flex items-center gap-1 text-gray-500 mt-0.5">
                         <MapPin className="h-3 w-3 text-[#d4a84b]" />
                         <span className="text-xs truncate max-w-[180px] ">{event.direccion}</span>
                       </div>
                     </TableCell>
-                    
+
                     <TableCell className="hidden lg:table-cell">
                       <div className="flex flex-col text-sm text-gray-600">
                         <span><strong className="font-medium">Inicio:</strong> {formatDate(event.fechaInicio)}</span>
@@ -258,6 +254,19 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onPostEvent, 
 
                     <TableCell>
                       {getStatusBadge(event.estado)}
+                    </TableCell>
+
+                    <TableCell>
+                      <div className="flex flex-col items-center justify-center gap-1">
+                        <Switch
+                          checked={!!event.isVisible}
+                          onCheckedChange={(checked) => onToggleVisibility(event.id, checked)}
+                          aria-label={`${event.isVisible ? "Ocultar" : "Mostrar"} ${event.nombre}`}
+                        />
+                        <span className={`text-[10px] font-medium uppercase tracking-wider ${event.isVisible ? "text-emerald-600" : "text-gray-400"}`}>
+                          {event.isVisible ? "Visible" : "Oculto"}
+                        </span>
+                      </div>
                     </TableCell>
 
                     <TableCell>
@@ -274,8 +283,8 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onPostEvent, 
                         <Button
                           variant="ghost"
                           size="icon"
-                          onClick={() => setEventToDelete(event)}
-                          className="size-8 text-gray-600 hover:text-red-600 hover:bg-red-50"
+                          onClick={() => handleDeleteClick(event)}
+                          className="size-8 text-gray-600 hover:text-red-600 hover:bg-red-50 cursor-pointer"
                           title={`Eliminar ${event.nombre}`}
                         >
                           <Trash2 className="size-4" />
@@ -285,7 +294,7 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onPostEvent, 
                             variant="ghost"
                             size="icon"
                             onClick={() => onPostEvent(event)}
-                            className="size-8 text-gray-700 hover:bg-blue-100 hover:text-blue-700"
+                            className="size-8 text-gray-700 hover:bg-blue-100 hover:text-blue-700 cursor-pointer"
                             title={`Registro post-evento`}
                           >
                             <CalendarCheck className="size-4" />
@@ -309,28 +318,6 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onPostEvent, 
           </p>
         </div>
       )}
-
-      {/* Modal de Confirmación de Eliminación */}
-      <AlertDialog open={!!eventToDelete} onOpenChange={() => setEventToDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar eliminación</AlertDialogTitle>
-            <AlertDialogDescription>
-              ¿Estás seguro de que deseas eliminar el evento <strong>{eventToDelete?.nombre}</strong>?
-              Esta acción no se puede deshacer.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteConfirm}
-              className="bg-red-600 hover:bg-red-700 text-white"
-            >
-              Eliminar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }

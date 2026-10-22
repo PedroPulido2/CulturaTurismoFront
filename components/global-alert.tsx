@@ -43,7 +43,7 @@ export const GlobalAlertProvider = ({ children }: { children: React.ReactNode })
     <AlertContext.Provider value={{ showAlert }}>
       {children}
       {/* Contenedor fijo para las alertas */}
-      <div className="fixed top-4 right-4 z-[100] flex flex-col gap-3 pointer-events-none">
+      <div className="fixed top-4 right-4 z-[10000] flex flex-col gap-3 pointer-events-none">
         {alerts.map((alert) => (
           <AlertItem key={alert.id} alert={alert} onRemove={() => removeAlert(alert.id)} />
         ))}
@@ -97,7 +97,7 @@ const AlertItem = ({ alert, onRemove }: { alert: Alert; onRemove: () => void }) 
   return (
     <div
       className={cn(
-        "pointer-events-auto flex items-start w-[400px] p-4 rounded-md shadow-lg text-white transition-all duration-300 ease-in-out",
+        "pointer-events-auto flex items-start w-[calc(100vw-2rem)] sm:w-[400px] p-4 rounded-xl shadow-2xl text-white transition-all duration-300 ease-in-out border border-white/20",
         bg,
         isClosing 
           ? "opacity-0 translate-x-8 scale-95" // Animación de salida

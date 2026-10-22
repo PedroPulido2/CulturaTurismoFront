@@ -32,16 +32,52 @@ function parseBoolean(val: any): boolean {
     return val === undefined ? true : Boolean(val);
 }
 
+/**
+ * GET con autenticación para las listas admin (/admin/* exigen token +
+ * permiso del módulo). Devuelve {success:false,data:[]} si falla.
+ */
+async function authFetchJson(url: string) {
+    try {
+        const response = await fetch(url, {
+            headers: { Accept: "application/json", ...getAuthHeaders() },
+        })
+        if (!response.ok) {
+            // 404/405 = el backend anterior no expone la ruta: es un caso
+            // esperado (hay respaldo) y no debe reportarse como error.
+            if (response.status !== 404 && response.status !== 405) {
+                console.error(`Error HTTP ${response.status} en la ruta: ${url}`)
+            }
+            return { success: false, status: response.status, data: [] }
+        }
+        const contentType = response.headers.get("content-type")
+        if (contentType && contentType.includes("application/json")) {
+            const json = await response.json()
+            return { ...json, status: response.status }
+        }
+        console.error(`La ruta ${url} devolvió HTML en lugar de JSON.`)
+        return { success: false, status: response.status, data: [] }
+    } catch (error) {
+        console.error(`Error de conexión con ${url}:`, error)
+        return { success: false, status: 0, data: [] }
+    }
+}
+
 // =========================================================================
 // 1. OBTENER Y NORMALIZAR TODOS LOS PRESTADORES Y GUÍAS
 // =========================================================================
 export async function fetchAllPrestadoresYGuias() {
     try {
-        const [jsonHoteles, jsonRestos, jsonAgencias, jsonGuias] = await Promise.all([
+        // Guías: lista admin (trae visibles y ocultos). Si el backend aún no
+        // expone /admin/guide (404), se usa la vitrina pública como respaldo.
+        let jsonGuias = await authFetchJson(`${API_URL}/admin/guide`)
+        if (!jsonGuias.success && (jsonGuias.status === 404 || jsonGuias.status === 405)) {
+            jsonGuias = await safeFetchJson(`${API_URL}/guide`)
+        }
+
+        const [jsonHoteles, jsonRestos, jsonAgencias] = await Promise.all([
             safeFetchJson(`${API_URL}/hotel`),
             safeFetchJson(`${API_URL}/restaurant`),
             safeFetchJson(`${API_URL}/agency`),
-            safeFetchJson(`${API_URL}/guide`)
         ])
 
         const unifiedPrestadores: Prestador[] = []
@@ -118,7 +154,7 @@ export async function fetchAllPrestadoresYGuias() {
                 tipo_documento: "CC",
                 telefono: g.celular?.toString() || "",
                 email: g.correo || "",
-                isvisible: parseBoolean(g.isvisible),
+                isvisible: parseBoolean(g.is_visible ?? g.isvisible),
 
                 idiomas: typeof g.idiomas === 'string'
                     ? g.idiomas.split(',').map((s: string) => s.trim())
@@ -161,7 +197,7 @@ export async function savePrestadorService(
         : `${API_URL}/${rutaBase}/register`
 
     const formData = new FormData()
-    const keysToIgnore = ['imageFiles', 'fotosAEliminar', 'id', 'rawId', 'categoria', 'fotosOriginales', 'portada_index', 'portada_foto_id']
+    const keysToIgnore = ['imageFiles', 'fotosAEliminar', 'id', 'rawId', 'categoria', 'fotosOriginales', 'id_foto_portada']
 
     Object.keys(data).forEach((key) => {
         if (!keysToIgnore.includes(key)) {
@@ -193,12 +229,9 @@ export async function savePrestadorService(
         })
     }
 
-    // Imagen de portada
-    if (data.portada_index !== undefined && data.portada_index !== null) {
-        formData.append("portada_index", String(data.portada_index))
-    }
-    if (data.portada_foto_id !== undefined && data.portada_foto_id !== null) {
-        formData.append("portada_foto_id", String(data.portada_foto_id))
+    // Imagen de portada (usando PortadaService del backend)
+    if (data.id_foto_portada !== undefined && data.id_foto_portada !== null) {
+        formData.append("id_foto_portada", String(data.id_foto_portada))
     }
 
     const response = await fetch(url, {
@@ -362,6 +395,40 @@ export async function togglePrestadorVisibilityService(
     } catch (parseError) {
         return { success: true }
     }
+}
+
+// =========================================================================
+// 5b. MODIFICAR VISIBILIDAD DE GUÍA (PUT parcial, ambos backends)
+// No existe PATCH /guide/{id}/visibility: se usa updateGuia con is_visible,
+// que ambos backends aceptan (requiere token + permiso Prestadores Servicios).
+// =========================================================================
+export async function toggleGuiaVisibilityService(
+    rawId: number | string,
+    isVisible: boolean
+) {
+    const url = `${API_URL}/guide/${rawId}`
+
+    const formData = new FormData()
+    formData.append("_method", "PUT")
+    formData.append("is_visible", isVisible ? "1" : "0")
+
+    const response = await fetch(url, {
+        method: "POST",
+        headers: {
+            "Accept": "application/json",
+            ...getAuthHeaders()
+        },
+        body: formData,
+    })
+
+    const result = await response.json().catch(() => ({}))
+
+    if (!response.ok || result.success === false) {
+        console.error(`Error del backend en visibilidad de guía (${response.status}):`, result)
+        throw new Error(result.message || `Error HTTP: ${response.status}`)
+    }
+
+    return result
 }
 export async function fetchTiposCocina(): Promise<TipoCocina[]> {
     const json = await safeFetchJson(`${API_URL}/tipos-cocina`)

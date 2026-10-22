@@ -32,7 +32,17 @@ export type AdminPermissions = {
   perm_prestadores_servicios: boolean;
   perm_servicios_culturales: boolean;
   perm_agenda_eventos: boolean;
-  perm_dashboard: boolean;
+};
+
+export type RegisteredUser = {
+  id: string;
+  nombre: string;
+  apellido: string;
+  correo: string;
+  rol: string;
+  id_rol: number | string | null;
+  url_foto: string;
+  modulos: { id_modulo: number; nombre: string }[];
 };
 
 export type AdminUser = {
@@ -67,7 +77,6 @@ const MODULO_NOMBRES: Record<keyof AdminPermissions, string[]> = {
   perm_prestadores_servicios: ["prestador", "prestadores", "hotel", "restaurante", "agencia", "guia"],
   perm_servicios_culturales: ["cultural", "servicio cultural", "servicios culturales"],
   perm_agenda_eventos: ["evento", "eventos", "agenda"],
-  perm_dashboard: ["estadistica", "estadísticas", "dashboard"],
 };
 
 function normalizeUrl(url: unknown): string {
@@ -91,7 +100,6 @@ function modulosToPermissions(modulos: Record<string, unknown>[]): AdminPermissi
     perm_prestadores_servicios: false,
     perm_servicios_culturales: false,
     perm_agenda_eventos: false,
-    perm_dashboard: false,
   };
 
   for (const mod of modulos) {
@@ -201,6 +209,52 @@ export async function getAdminUsers(): Promise<AdminUser[]> {
 }
 
 /**
+ * Obtiene TODOS los usuarios registrados (solo Super Administrador).
+ * No filtra por rol: incluye visitantes, administradores y superadmins.
+ */
+export async function getRegisteredUsers(): Promise<RegisteredUser[]> {
+  const response = await fetch(apiUrl("/profiles"), {
+    headers: getAuthHeaders(),
+  });
+  const data = await readJson(response);
+
+  if (!response.ok) {
+    throw new Error(getMessage(data, "No se pudieron cargar los usuarios."));
+  }
+
+  const list = extractList(data);
+  return list.map((raw) => {
+    const rolObj = raw.rol as Record<string, unknown> | undefined;
+    const nombreRol =
+      rolObj && typeof rolObj === "object" && typeof rolObj.nombre === "string"
+        ? String(rolObj.nombre)
+        : "";
+    const idRol =
+      (rolObj && typeof rolObj === "object"
+        ? (rolObj.id_rol ?? rolObj.id ?? raw.id_rol)
+        : raw.id_rol) ?? null;
+
+    const rawModulos = Array.isArray(raw.modulos)
+      ? (raw.modulos as Record<string, unknown>[])
+      : [];
+
+    return {
+      id: String(raw.id_usuario ?? raw.id ?? ""),
+      nombre: String(raw.nombre ?? ""),
+      apellido: String(raw.apellido ?? ""),
+      correo: String(raw.correo ?? ""),
+      rol: nombreRol || "Sin rol",
+      id_rol: typeof idRol === "number" || typeof idRol === "string" ? idRol : null,
+      url_foto: normalizeUrl(raw.url_foto),
+      modulos: rawModulos.map((m) => ({
+        id_modulo: Number(m.id_modulo ?? m.id),
+        nombre: String(m.nombre ?? ""),
+      })),
+    };
+  });
+}
+
+/**
  * Obtiene todos los módulos disponibles en el sistema.
  */
 async function getAllModulos(): Promise<{ id_modulo: number; nombre: string }[]> {
@@ -215,6 +269,18 @@ async function getAllModulos(): Promise<{ id_modulo: number; nombre: string }[]>
     id_modulo: Number(m.id_modulo ?? m.id),
     nombre: String(m.nombre ?? ""),
   }));
+}
+
+/**
+ * Convierte la lista de módulos asignados a un usuario en el objeto
+ * AdminPermissions (útil para precargar el editor de permisos).
+ */
+export function permissionsFromModulos(
+  modulos: { id_modulo: number; nombre: string }[],
+): AdminPermissions {
+  return modulosToPermissions(
+    modulos as unknown as Record<string, unknown>[],
+  );
 }
 
 /**

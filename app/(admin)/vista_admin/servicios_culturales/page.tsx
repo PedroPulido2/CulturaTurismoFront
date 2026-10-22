@@ -2,17 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { Loader2 } from "lucide-react"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import { useAlert } from "@/components/global-alert"
+import { useConfirmation } from "@/components/confirmacion-alert"
 
 import {
   getCulturalServices,
@@ -50,9 +41,9 @@ export default function CulturalServicesPage() {
   const [manageAreasOpen, setManageAreasOpen] = useState(false)
   const [manageProfilesOpen, setManageProfilesOpen] = useState(false)
   const [editingService, setEditingService] = useState<CulturalService | null>(null)
-  const [serviceToDelete, setServiceToDelete] = useState<CulturalService | null>(null)
 
   const { showAlert } = useAlert()
+  const { confirm } = useConfirmation()
 
   const loadAllData = async (showMainSpinner = true) => {
     try {
@@ -110,13 +101,21 @@ export default function CulturalServicesPage() {
     }
   }
 
-  const handleDelete = async () => {
-    if (!serviceToDelete) return
+  const handleDeleteService = async (service: CulturalService) => {
+    const isConfirmed = await confirm({
+      title: "Eliminar servicio cultural",
+      message: `¿Estás seguro de que deseas eliminar permanentemente el registro cultural "${service.nombre_artistico || "este registro"}"? Esta acción no se puede deshacer.`,
+      confirmText: "Eliminar",
+      cancelText: "Cancelar",
+      variant: "danger",
+    })
+
+    if (!isConfirmed) return
+
     setIsDeleting(true)
     try {
-      await deleteCulturalService(serviceToDelete.id)
-      showAlert("success", "Eliminado", "El registro ha sido eliminado permanentemente.")
-      setServiceToDelete(null)
+      await deleteCulturalService(service.id)
+      showAlert("success", "Eliminado", "El registro cultural ha sido eliminado permanentemente.")
       await loadAllData(false)
     } catch (err: any) {
       showAlert("error", "Error al eliminar", err.message || "Ocurrió un error en el servidor.")
@@ -188,7 +187,7 @@ export default function CulturalServicesPage() {
           isLoading={isLoading}
           fetchingServiceId={fetchingServiceId}
           onEdit={openEditDialog}
-          onDelete={setServiceToDelete}
+          onDelete={handleDeleteService}
           onAdd={openCreateDialog}
         />
       ) : (
@@ -226,32 +225,6 @@ export default function CulturalServicesPage() {
         onDelete={handleDeleteProfile}
         isManaging={isManagingSec}
       />
-
-      <AlertDialog open={!!serviceToDelete} onOpenChange={(open) => !open && setServiceToDelete(null)}>
-        <AlertDialogContent className="bg-white rounded-2xl p-6 shadow-xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar eliminación</AlertDialogTitle>
-            <AlertDialogDescription>
-              ¿Estás seguro de que deseas eliminar este registro cultural permanentemente?
-              Esta acción no se puede deshacer.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting} className="border-slate-200 cursor-pointer">Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault()
-                handleDelete()
-              }}
-              disabled={isDeleting}
-              className="bg-red-600 hover:bg-red-700 text-white cursor-pointer gap-2"
-            >
-              {isDeleting && <Loader2 className="size-4 animate-spin" />}
-              {isDeleting ? "Eliminando..." : "Eliminar"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }

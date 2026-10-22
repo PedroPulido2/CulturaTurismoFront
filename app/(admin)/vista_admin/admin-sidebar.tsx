@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
-import { LayoutDashboard, MapPin, Users, Palette, Calendar, Shield, ChevronLeft, ChevronRight, } from "lucide-react"
+import { MapPin, Users, Palette, Calendar, ChevronLeft, ChevronRight, Home, UserCog, } from "lucide-react"
 
 interface NavItem {
   label: string
@@ -11,6 +11,7 @@ interface NavItem {
   href: string
   active?: boolean
   superadminOnly?: boolean
+  alwaysShow?: boolean
 }
 
 interface AdminSidebarProps {
@@ -25,12 +26,18 @@ interface AdminSidebarProps {
 export function AdminSidebar({
   isSuperadmin = false,
   allowedItems,
-  activeItem = "dashboard",
+  activeItem = "bienvenida",
   onNavigate,
   collapsed = false,
   onToggleCollapse,
 }: AdminSidebarProps) {
   const navItems: NavItem[] = [
+    {
+      label: "Inicio",
+      icon: <Home className="size-5" />,
+      href: "bienvenida",
+      alwaysShow: true,
+    },
     {
       label: "Atractivos Turísticos",
       icon: <MapPin className="size-5" />,
@@ -52,14 +59,9 @@ export function AdminSidebar({
       href: "cultural-services",
     },
     {
-      label: "Dashboard",
-      icon: <LayoutDashboard className="size-5" />,
-      href: "dashboard",
-    },
-    {
-      label: "Gestión de Roles",
-      icon: <Shield className="size-5" />,
-      href: "roles",
+      label: "Usuarios y Roles",
+      icon: <UserCog className="size-5" />,
+      href: "usuarios",
       superadminOnly: true,
     },
   ]
@@ -67,6 +69,10 @@ export function AdminSidebar({
   const filteredNavItems = navItems.filter((item) => {
     if (item.superadminOnly) {
       return isSuperadmin
+    }
+
+    if (item.alwaysShow) {
+      return !allowedItems || allowedItems.length > 0
     }
 
     return !allowedItems || allowedItems.includes(item.href)
