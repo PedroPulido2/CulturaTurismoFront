@@ -1,30 +1,45 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import { useState, useMemo, useEffect, useRef } from "react"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 import { Search, X, SlidersHorizontal, Palette } from "lucide-react"
 import { apiUrl } from "@/lib/api"
 import {
+  getCulturalServicesPage,
   type CulturalService,
   type ArtisticArea,
   type TipoServicio,
 } from "@/lib/cultural-services"
 import { CulturalServiceCard } from "./cultural-service-card"
 import { useAlert } from "@/components/global-alert"
+import { Paginator, PerPageSelector } from "@/components/pagination"
+import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
+import { useDebouncedValue } from "@/lib/list-query"
+import { getPublicoDirigidoCatalog, type CatalogItem } from "@/lib/catalogs"
 
 export default function CulturalServicesPublicPage() {
   const [services, setServices] = useState<CulturalService[]>([])
+  const [meta, setMeta] = useState<PageMeta>(EMPTY_META)
   const [areas, setAreas] = useState<ArtisticArea[]>([])
   const [tipos, setTipos] = useState<TipoServicio[]>([])
 
   const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const debouncedSearch = useDebouncedValue(searchQuery, 400)
   const [selectedArea, setSelectedArea] = useState<string | null>(null)
   const [selectedTipo, setSelectedTipo] = useState<string | null>(null)
+  const [selectedPublico, setSelectedPublico] = useState<string | null>(null)
+  const [publicos, setPublicos] = useState<CatalogItem[]>([])
   const [currentPage, setCurrentPage] = useState(1)
-  const itemsPerPage = 20
+  const [perPage, setPerPage] = useState<number>(DEFAULT_PER_PAGE)
+  const listRef = useRef<HTMLDivElement>(null)
 
   const { showAlert } = useAlert()
+
+  const scrollToList = () => {
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
   const handleAreaClick = (areaId: string) => {
     setSelectedArea(prev => prev === areaId ? null : areaId)
@@ -34,64 +49,77 @@ export default function CulturalServicesPublicPage() {
     setSelectedTipo(prev => prev === tipoId ? null : tipoId)
   }
 
-  const loadData = async () => {
-    try {
-      setIsLoading(true)
-      const [servicesResponse, areasResponse, tiposResponse] = await Promise.all([
-        fetch(apiUrl("cultural-services"), { headers: { Accept: "application/json" } }),
-        fetch(apiUrl("areas-artisticas"), { headers: { Accept: "application/json" } }),
-        fetch(apiUrl("tipos-servicio"), { headers: { Accept: "application/json" } }),
-      ])
-
-      const servicesData = await servicesResponse.json()
-      const areasData = await areasResponse.json()
-      const tiposData = await tiposResponse.json()
-
-      setServices(servicesData.data || servicesData || [])
-      setAreas(areasData.data || areasData || [])
-      setTipos(tiposData.data || tiposData || [])
-    } catch (err: any) {
-      console.error(err)
-      showAlert("error", "Error", "No se pudieron obtener los servicios culturales de Sogamoso.")
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
+  // Catálogos (no paginan)
   useEffect(() => {
-    loadData()
+    const loadCatalogs = async () => {
+      try {
+        const [areasResponse, tiposResponse, publicosData] = await Promise.all([
+          fetch(apiUrl("areas-artisticas"), { headers: { Accept: "application/json" } }),
+          fetch(apiUrl("tipos-servicio"), { headers: { Accept: "application/json" } }),
+          getPublicoDirigidoCatalog(),
+        ])
+        const areasData = await areasResponse.json()
+        const tiposData = await tiposResponse.json()
+        setAreas(areasData.data || areasData || [])
+        setTipos(tiposData.data || tiposData || [])
+        setPublicos(publicosData)
+      } catch (err: unknown) {
+        console.error(err)
+      }
+    }
+    loadCatalogs()
   }, [])
 
-  const filteredServices = useMemo(() => {
-    return services.filter((item) => {
-      const matchesSearch =
-        searchQuery === "" ||
-        (item.nombre || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (item.biografia || "").toLowerCase().includes(searchQuery.toLowerCase())
+  // Contrato B: 1 query paginada por cambio (?search=&ids=&page=&per_page=).
+  // El back filtra en nombre/biografia + ids exactos ANTES del paginate().
+  useEffect(() => {
+    let cancelled = false
+    const loadPage = async () => {
+      try {
+        setIsLoading(true)
+        setError(null)
+        const paged = await getCulturalServicesPage({
+          page: currentPage,
+          perPage: perPage,
+          search: debouncedSearch,
+          id_area_artistica: selectedArea ?? undefined,
+          id_tipo_servicio: selectedTipo ?? undefined,
+          id_publico_dirigido: selectedPublico ?? undefined,
+        })
+        if (cancelled) return
+        setServices(paged.data)
+        setMeta(paged.meta)
+      } catch (err: unknown) {
+        if (cancelled) return
+        const msg = err instanceof Error ? err.message : "No se pudieron obtener los servicios culturales de Sogamoso."
+        setError(msg)
+        showAlert("error", "Error", msg)
+      } finally {
+        if (!cancelled) setIsLoading(false)
+      }
+    }
+    loadPage()
+    return () => { cancelled = true }
+  }, [currentPage, perPage, debouncedSearch, selectedArea, selectedTipo, selectedPublico, showAlert])
 
-      const matchesArea = !selectedArea || String(item.id_area_artistica) === selectedArea
-      const matchesTipo = !selectedTipo || String(item.id_tipo_servicio) === selectedTipo
-
-      return matchesSearch && matchesArea && matchesTipo
-    })
-  }, [services, searchQuery, selectedArea, selectedTipo])
-
-  const paginatedServices = useMemo(() => {
-    const startIndex = (currentPage - 1) * itemsPerPage
-    const endIndex = startIndex + itemsPerPage
-    return filteredServices.slice(startIndex, endIndex)
-  }, [filteredServices, currentPage])
-
-  const totalPages = Math.ceil(filteredServices.length / itemsPerPage)
+  // Sin filtro en cliente: el back ya filtró antes del paginate().
+  const filteredServices = services
 
   const handlePageChange = (page: number) => {
     setCurrentPage(page)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    scrollToList()
   }
 
+  const handlePerPageChange = (n: number) => {
+    setPerPage(n)
+    setCurrentPage(1)
+    scrollToList()
+  }
+
+  // Al cambiar search (debounced) o filtro exacto → page=1 + scroll arriba.
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchQuery, selectedArea, selectedTipo])
+  }, [debouncedSearch, selectedArea, selectedTipo, selectedPublico])
 
   return (
     <section
@@ -206,7 +234,7 @@ export default function CulturalServicesPublicPage() {
               </div>
 
               {/* TIPO DE SERVICIO */}
-              <div>
+              <div className="mb-3 lg:mb-5">
                 <p className="mb-2 hidden text-xs font-bold uppercase tracking-wide text-gray-700 lg:block">
                   Tipo de Servicio
                 </p>
@@ -227,11 +255,36 @@ export default function CulturalServicesPublicPage() {
                   ))}
                 </div>
               </div>
+
+              {/* PÚBLICO DIRIGIDO (?id_publico_dirigido=) */}
+              {publicos.length > 0 && (
+                <div>
+                  <p className="mb-2 hidden text-xs font-bold uppercase tracking-wide text-gray-700 lg:block">
+                    Público Dirigido
+                  </p>
+                  <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0 lg:pb-0">
+                    {publicos.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSelectedPublico((prev) => (prev === p.id ? null : p.id))}
+                        className={`flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all lg:w-full lg:justify-between lg:rounded-lg lg:px-3 lg:py-2 lg:text-left lg:text-sm ${
+                          selectedPublico === p.id
+                            ? "bg-[#176b50] text-white shadow-sm"
+                            : "text-gray-600 hover:bg-gray-50 hover:text-[#176b50]"
+                        }`}
+                      >
+                        <span>{p.nombre}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </aside>
 
           {/* RESULTADOS */}
-          <div className="min-w-0">
+          <div className="min-w-0" ref={listRef}>
             {/* ENCABEZADO DE RESULTADOS */}
             <div className="mb-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
@@ -243,15 +296,16 @@ export default function CulturalServicesPublicPage() {
                     Servicios Culturales
                   </h3>
                   <p className="mt-1 text-sm text-gray-500">
-                    {filteredServices.length}{" "}
-                    {filteredServices.length === 1
+                    {meta.total}{" "}
+                    {meta.total === 1
                       ? "servicio disponible"
                       : "servicios disponibles"}
                   </p>
                 </div>
+                <PerPageSelector value={perPage} onChange={handlePerPageChange} disabled={isLoading} />
 
                 {/* FILTROS ACTIVOS */}
-                {(selectedArea !== null || selectedTipo !== null) && (
+                {(selectedArea !== null || selectedTipo !== null || selectedPublico !== null) && (
                   <div className="flex items-center gap-2">
                     {selectedArea !== null && (
                       <div className="flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm">
@@ -265,6 +319,12 @@ export default function CulturalServicesPublicPage() {
                         {tipos.find((t) => String(t.id_tipo_servicio) === selectedTipo)?.nombre}
                       </div>
                     )}
+                    {selectedPublico !== null && (
+                      <div className="flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#176b50]" />
+                        {publicos.find((p) => p.id === selectedPublico)?.nombre}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -273,63 +333,34 @@ export default function CulturalServicesPublicPage() {
             {/* ESTADO DE CARGA */}
             {isLoading ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                {Array.from({ length: perPage > 8 ? 8 : perPage }).map((_, n) => (
                   <div key={n} className="overflow-hidden rounded-2xl bg-white shadow-sm">
                     <div className="h-[300px] animate-pulse bg-gray-200 sm:h-80" />
                   </div>
                 ))}
               </div>
+            ) : error ? (
+              <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700">
+                {error}
+              </div>
             ) : (
               <>
-                {/* TARJETAS */}
+                {/* TARJETAS (página actual del servidor) */}
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  {paginatedServices.map((service) => (
+                  {filteredServices.map((service) => (
                     <CulturalServiceCard key={service.id_servicio_cultural} service={service} />
                   ))}
                 </div>
 
-                {/* PAGINACIÓN */}
-                {totalPages > 1 && (
-                  <div className="mt-8 flex items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handlePageChange(currentPage - 1)}
-                      disabled={currentPage === 1}
-                      className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    >
-                      Anterior
-                    </button>
-
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                      <button
-                        key={page}
-                        type="button"
-                        onClick={() => handlePageChange(page)}
-                        className={`w-10 h-10 rounded-lg text-sm font-medium transition-colors ${
-                          currentPage === page
-                            ? "bg-[#6b1d1d] text-white"
-                            : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-                        }`}
-                      >
-                        {page}
-                      </button>
-                    ))}
-
-                    <button
-                      type="button"
-                      onClick={() => handlePageChange(currentPage + 1)}
-                      disabled={currentPage === totalPages}
-                      className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    >
-                      Siguiente
-                    </button>
-                  </div>
-                )}
+                {/* PAGINADOR server-side desde meta */}
+                <div className="mt-6 overflow-hidden rounded-2xl border border-gray-200 bg-white">
+                  <Paginator meta={meta} onPage={handlePageChange} disabled={isLoading} />
+                </div>
               </>
             )}
 
             {/* SIN RESULTADOS */}
-            {!isLoading && filteredServices.length === 0 && (
+            {!isLoading && !error && filteredServices.length === 0 && (
               <div className="flex flex-col items-center justify-center py-20 text-center">
                 <div className="size-16 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-4">
                   <Palette className="size-8" />

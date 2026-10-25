@@ -30,6 +30,13 @@ interface EventsTableProps {
   onToggleVisibility: (id: string, isVisible: boolean) => void
   onPostEvent: (event: EventRecord) => void
   onAdd: () => void
+  // Contrato B: search + tipo exacto controlados por el padre (server-side).
+  serverSearch?: string
+  onServerSearchChange?: (v: string) => void
+  serverTipo?: string
+  onServerTipoChange?: (v: string) => void
+  tipoOptions?: string[]
+  metaTotal?: number
 }
 
 function getStatusBadge(estado: string) {
@@ -59,30 +66,30 @@ function formatDate(dateString: string) {
   }).format(date)
 }
 
-export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDelete, onToggleVisibility, onPostEvent, onAdd }: EventsTableProps) {
-  const [searchQuery, setSearchQuery] = useState("")
+export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDelete, onToggleVisibility, onPostEvent, onAdd, serverSearch, onServerSearchChange, serverTipo, onServerTipoChange, tipoOptions, metaTotal }: EventsTableProps) {
+  const [localSearch, setLocalSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const { confirm } = useConfirmation()
 
-  // Cálculo de métricas
-  const countTotal = events.length
+  // Contrato B: search + tipo van al servidor (el back filtra antes del paginate()).
+  // statusFilter queda como refinamiento local sobre la página (derivado de fechas).
+  const searchQuery = serverSearch ?? localSearch
+  const setSearchQuery = onServerSearchChange ?? setLocalSearch
+  const tipoFilter = serverTipo ?? "all"
+
+  // Cálculo de métricas: total desde meta del server (post-filtro)
+  const countTotal = metaTotal ?? events.length
   const countProgramados = events.filter((e) => e.estado?.toLowerCase() === "programado").length
   const countEnCurso = events.filter((e) => e.estado?.toLowerCase() === "en curso").length
   const countFinalizados = events.filter((e) => e.estado?.toLowerCase() === "finalizado").length
 
-  // Filtrado de eventos
+  // Solo refinamiento local por estado sobre la página actual del servidor.
   const filteredEvents = useMemo(() => {
     return events.filter((event) => {
-      const matchesSearch =
-        event.nombre.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        event.tipo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        event.direccion?.toLowerCase().includes(searchQuery.toLowerCase())
-
       const matchesStatus = statusFilter === "all" || event.estado?.toLowerCase() === statusFilter.toLowerCase()
-
-      return matchesSearch && matchesStatus
+      return matchesStatus
     })
-  }, [events, searchQuery, statusFilter])
+  }, [events, statusFilter])
 
   const handleDeleteClick = async (event: EventRecord) => {
     const isConfirmed = await confirm({
@@ -141,21 +148,34 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
         </div>
       </div>
 
-      {/* Barra de Búsqueda y Filtros */}
+      {/* Barra de Búsqueda y Filtros (?search= + ?tipo= van al servidor) */}
       <div className="p-4 border-b border-gray-200 bg-gray-50">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             <Input
-              placeholder="Buscar por nombre, tipo o ubicación..."
+              placeholder="Buscar por nombre, descripción u organizador..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-10 bg-white"
             />
           </div>
+          {onServerTipoChange && (
+            <Select value={tipoFilter} onValueChange={onServerTipoChange}>
+              <SelectTrigger className="w-full sm:w-[220px] bg-white">
+                <SelectValue placeholder="Filtrar por tipo (servidor)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos los tipos</SelectItem>
+                {(tipoOptions ?? []).map((t) => (
+                  <SelectItem key={t} value={t}>{t}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-full sm:w-[220px] bg-white">
-              <SelectValue placeholder="Filtrar por estado" />
+              <SelectValue placeholder="Estado (página actual)" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos los estados</SelectItem>

@@ -6,6 +6,8 @@
 "use client"
 
 import { apiUrl, getAuthHeaders } from "./api"
+import { parseMeta, type Paged } from "./pagination"
+import { buildListQuery } from "./list-query"
 
 // Tipos TypeScript para Servicios Culturales
 // Basado en los modelos de Laravel: ServicioCultural, TipoServicio, PublicoDirigido, AreaArtistica
@@ -187,36 +189,73 @@ function mapService(raw: Record<string, unknown>): CulturalService {
  * Acepta ?is_visible=true|false y ?page&per_page. Sin token: 401.
  * Si el backend aún no expone esa ruta (404/405), usa la vitrina pública como respaldo.
  */
-export async function getCulturalServices(opts?: { isVisible?: boolean; page?: number; perPage?: number }): Promise<CulturalService[]> {
-  const params = new URLSearchParams()
-  if (opts?.isVisible !== undefined) params.set("is_visible", String(opts.isVisible))
-  if (opts?.page !== undefined) params.set("page", String(opts.page))
-  if (opts?.perPage !== undefined) params.set("per_page", String(opts.perPage))
-  const qs = params.toString() ? `?${params.toString()}` : ""
-  try {
-    const adminResponse = await fetch(apiUrl(`/admin/cultural-services${qs}`), {
-      headers: { Accept: "application/json", ...getAuthHeaders() },
-    })
-    if (adminResponse.ok) {
-      const adminData = await readJson(adminResponse)
-      return extractList(adminData).map((r) => mapService(r as Record<string, unknown>))
+/**
+ * Contrato B — search en nombre/biografia + exactos, siempre antes del paginate().
+ * Pública: GET /cultural-services?search=&id_area_artistica=&id_tipo_servicio=&id_publico_dirigido=&page=&per_page= (NUNCA is_visible).
+ * Admin: GET /admin/cultural-services?...[&is_visible=].
+ * Retorna {data, meta}; last_page/total SOLO desde meta.
+ */
+export async function getCulturalServicesPage(opts?: {
+  isVisible?: boolean;
+  page?: number;
+  perPage?: number;
+  admin?: boolean;
+  search?: string;
+  id_area_artistica?: string;
+  id_tipo_servicio?: string;
+  id_publico_dirigido?: string;
+}): Promise<Paged<CulturalService>> {
+  const page = Math.max(Math.floor(Number(opts?.page) || 1), 1);
+  const perPage = Math.min(Math.max(Math.floor(Number(opts?.perPage) || 15), 1), 50);
+  const filters = {
+    id_area_artistica: opts?.id_area_artistica,
+    id_tipo_servicio: opts?.id_tipo_servicio,
+    id_publico_dirigido: opts?.id_publico_dirigido,
+  };
+
+  if (opts?.admin) {
+    const qs = buildListQuery({ page, perPage, isVisible: opts?.isVisible, search: opts?.search, filters });
+    try {
+      const adminResponse = await fetch(apiUrl(`/admin/cultural-services${qs}`), {
+        headers: { Accept: "application/json", ...getAuthHeaders() },
+      });
+      if (adminResponse.ok) {
+        const adminData = await readJson(adminResponse);
+        return {
+          data: extractList(adminData).map((r) => mapService(r as Record<string, unknown>)),
+          meta: parseMeta(adminData, page, perPage),
+        };
+      }
+      if (adminResponse.status === 401) {
+        throw new Error("Sesión expirada o sin permiso del módulo Servicios Culturales (401).");
+      }
+      if (adminResponse.status !== 404 && adminResponse.status !== 405) {
+        throw new Error(getMessage(await readJson(adminResponse), "No se pudieron cargar los servicios culturales."));
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("401")) throw err;
+      if (err instanceof Error && err.message.includes("No se pudieron cargar")) throw err;
     }
-    if (adminResponse.status === 401) {
-      throw new Error("Sesión expirada o sin permiso del módulo Servicios Culturales (401).")
-    }
-  } catch (err) {
-    if (err instanceof Error && err.message.includes("401")) throw err
-    // Sin red hacia /admin: se usa la vitrina pública
   }
 
-  const response = await fetch(apiUrl("/cultural-services"), {
+  const qs = buildListQuery({ page, perPage, search: opts?.search, filters });
+  const response = await fetch(apiUrl(`/cultural-services${qs}`), {
     headers: { Accept: "application/json" },
-  })
-  const data = await readJson(response)
+  });
+  const data = await readJson(response);
   if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudieron cargar los servicios culturales."))
+    throw new Error(getMessage(data, "No se pudieron cargar los servicios culturales."));
   }
-  return extractList(data).map((r) => mapService(r as Record<string, unknown>))
+  return {
+    data: extractList(data).map((r) => mapService(r as Record<string, unknown>)),
+    meta: parseMeta(data, page, perPage),
+  };
+}
+
+/** Compat: lista completa legacy (admin sin paginar). Preferir getCulturalServicesPage. */
+export async function getCulturalServices(opts?: { isVisible?: boolean; page?: number; perPage?: number }): Promise<CulturalService[]> {
+  const paged = await getCulturalServicesPage({ ...opts, admin: true });
+  return paged.data;
 }
 
 export async function getCulturalServiceById(id: number | string): Promise<CulturalService | null> {

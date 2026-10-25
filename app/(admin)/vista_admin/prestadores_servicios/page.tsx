@@ -1,6 +1,9 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+export const dynamic = "force-dynamic"
+
+import { useState, useMemo, useEffect, useRef, useCallback } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -10,11 +13,17 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Search, Plus, Pencil, Trash2, MapPin, ImageIcon, Star, Phone, Loader2 } from "lucide-react"
 import { Guia } from "../prestadores_servicios/types"
 import { PrestadorForm } from "./prestadores-form"
-import { fetchAllPrestadoresYGuias, getPrestadorDetail, getGuiaDetail, savePrestadorService, saveGuiaService, deletePrestadorService, deleteGuiaService, togglePrestadorVisibilityService, toggleGuiaVisibilityService } from "./controlador-general"
+import { fetchPrestadoresPageAdmin, mapHotelItem, mapRestaurantItem, mapAgencyItem, mapGuiaItem, getPrestadorDetail, getGuiaDetail, savePrestadorService, saveGuiaService, deletePrestadorService, deleteGuiaService, togglePrestadorVisibilityService, toggleGuiaVisibilityService } from "./controlador-general"
 import { Switch } from "@/components/ui/switch"
 import type { Prestador } from "../prestadores_servicios/types"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
+import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
+import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
+import { useDebouncedValue } from "@/lib/list-query"
+import { getTiposAgenciaCatalog, getEspecialidadesCatalog, getDisponibilidadesCatalog, getTiposPublicoCatalog, type CatalogItem } from "@/lib/catalogs"
+import { fetchTiposCocina } from "./controlador-general"
+import type { TipoCocina } from "../prestadores_servicios/types"
 
 
 const getDriveImage = (url: string) => {
@@ -24,11 +33,43 @@ const getDriveImage = (url: string) => {
     return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w2000`;
 };
 
+export type AdminPrestadorTab = "Hotel" | "Restaurante" | "Agencia" | "Guia";
+
+const ADMIN_TABS: AdminPrestadorTab[] = ["Hotel", "Restaurante", "Agencia", "Guia"];
+const TAB_TO_ROUTE = { Hotel: "hotel", Restaurante: "restaurant", Agencia: "agency", Guia: "guide" } as const;
+
 export default function AdminPrestadoresPage() {
+    const router = useRouter()
+    const searchParams = useSearchParams()
     const [view, setView] = useState<"table" | "form">("table")
     const [prestadores, setPrestadores] = useState<Prestador[]>([])
     const [guias, setGuias] = useState<Guia[]>([])
+    const [meta, setMeta] = useState<PageMeta>(EMPTY_META)
+    const [activeTab, setActiveTab] = useState<AdminPrestadorTab>(() => {
+        const t = searchParams.get("tab")
+        return (ADMIN_TABS as string[]).includes(t ?? "") ? (t as AdminPrestadorTab) : "Hotel"
+    })
+    const [page, setPage] = useState(() => clampPage(searchParams.get("page")))
+    const [perPage, setPerPage] = useState(() => clampPerPage(searchParams.get("per_page") ?? DEFAULT_PER_PAGE))
+    const [visibility, setVisibility] = useState<VisibilityFilter>(() => {
+        const v = searchParams.get("is_visible")
+        return v === "true" ? "visible" : v === "false" ? "hidden" : "all"
+    })
+    // Contrato B por tab: search + exactos (siempre antes del paginate()).
+    const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") ?? "")
+    const debouncedSearch = useDebouncedValue(searchQuery, 400)
+    const [fCocina, setFCocina] = useState(() => searchParams.get("id_tipo_cocina") ?? "all")
+    const [fAgencia, setFAgencia] = useState(() => searchParams.get("id_tipo_agencia") ?? "all")
+    const [fEsp, setFEsp] = useState(() => searchParams.get("id_especialidad") ?? "all")
+    const [fDisp, setFDisp] = useState(() => searchParams.get("id_disponibilidad") ?? "all")
+    const [fPub, setFPub] = useState(() => searchParams.get("id_tipo_publico") ?? "all")
+    const [tiposCocina, setTiposCocina] = useState<TipoCocina[]>([])
+    const [tiposAgencia, setTiposAgencia] = useState<CatalogItem[]>([])
+    const [especialidades, setEspecialidades] = useState<CatalogItem[]>([])
+    const [disponibilidades, setDisponibilidades] = useState<CatalogItem[]>([])
+    const [tiposPublico, setTiposPublico] = useState<CatalogItem[]>([])
     const [isLoading, setIsLoading] = useState(true)
+    const listRef = useRef<HTMLDivElement>(null)
 
     // Estados de edición
     const [currentPrestador, setCurrentPrestador] = useState<Prestador | null>(null)
@@ -70,23 +111,156 @@ export default function AdminPrestadoresPage() {
         }
     }
 
-    const loadData = async () => {
+    const syncUrl = useCallback((tab: AdminPrestadorTab, p: number, pp: number, vis: VisibilityFilter, search?: string, f?: { cocina?: string; agencia?: string; esp?: string; disp?: string; pub?: string }) => {
+        const qs = new URLSearchParams()
+        qs.set("tab", tab)
+        qs.set("page", String(p))
+        qs.set("per_page", String(pp))
+        if (vis === "visible") qs.set("is_visible", "true")
+        else if (vis === "hidden") qs.set("is_visible", "false")
+        if (search && search.trim()) qs.set("search", search.trim())
+        if (tab === "Restaurante" && f?.cocina && f.cocina !== "all") qs.set("id_tipo_cocina", f.cocina)
+        if (tab === "Agencia" && f?.agencia && f.agencia !== "all") qs.set("id_tipo_agencia", f.agencia)
+        if (tab === "Guia") {
+            if (f?.esp && f.esp !== "all") qs.set("id_especialidad", f.esp)
+            if (f?.disp && f.disp !== "all") qs.set("id_disponibilidad", f.disp)
+            if (f?.pub && f.pub !== "all") qs.set("id_tipo_publico", f.pub)
+        }
+        router.replace(`?${qs.toString()}`, { scroll: false })
+    }, [router])
+
+    const currentFilters = { cocina: fCocina, agencia: fAgencia, esp: fEsp, disp: fDisp, pub: fPub }
+
+    // Contrato B: 1 sola petición a la ruta del tab activo (?search=&filtros=&page=&per_page=[&is_visible=]).
+    const loadData = useCallback(async (
+        tab: AdminPrestadorTab,
+        p: number,
+        pp: number,
+        vis: VisibilityFilter,
+        search?: string,
+        f?: { cocina?: string; agencia?: string; esp?: string; disp?: string; pub?: string },
+    ) => {
         setIsLoading(true)
         try {
-            const data = await fetchAllPrestadoresYGuias()
-            setPrestadores(data.prestadores)
-            setGuias(data.guias)
+            const isVisible = vis === "all" ? undefined : vis === "visible"
+            const route = TAB_TO_ROUTE[tab]
+            const paged = await fetchPrestadoresPageAdmin(route, {
+                page: p,
+                perPage: pp,
+                isVisible,
+                search,
+                id_tipo_cocina: f?.cocina === "all" ? undefined : f?.cocina,
+                id_tipo_agencia: f?.agencia === "all" ? undefined : f?.agencia,
+                id_especialidad: f?.esp === "all" ? undefined : f?.esp,
+                id_disponibilidad: f?.disp === "all" ? undefined : f?.disp,
+                id_tipo_publico: f?.pub === "all" ? undefined : f?.pub,
+            })
+            if (tab === "Guia") {
+                setGuias((paged.data as unknown[]).map((g) => mapGuiaItem(g)))
+                setPrestadores([])
+            } else if (tab === "Hotel") {
+                setPrestadores((paged.data as unknown[]).map((h) => mapHotelItem(h)))
+                setGuias([])
+            } else if (tab === "Restaurante") {
+                setPrestadores((paged.data as unknown[]).map((r) => mapRestaurantItem(r)))
+                setGuias([])
+            } else {
+                setPrestadores((paged.data as unknown[]).map((a) => mapAgencyItem(a)))
+                setGuias([])
+            }
+            setMeta(paged.meta)
         } catch (error) {
             console.error("Error al cargar datos:", error)
             showAlert("error", "Error de conexión", "No se pudieron cargar los prestadores y guías.")
         } finally {
             setIsLoading(false)
         }
-    }
+    }, [showAlert])
+
+    // Catálogos públicos para los filtros exactos de cada tab.
+    useEffect(() => {
+        let cancelled = false
+        const loadCatalogs = async () => {
+            try {
+                const [coc, age, esp, dis, pub] = await Promise.all([
+                    fetchTiposCocina().catch(() => []),
+                    getTiposAgenciaCatalog().catch(() => []),
+                    getEspecialidadesCatalog().catch(() => []),
+                    getDisponibilidadesCatalog().catch(() => []),
+                    getTiposPublicoCatalog().catch(() => []),
+                ])
+                if (cancelled) return
+                setTiposCocina(Array.isArray(coc) ? coc : [])
+                setTiposAgencia(age)
+                setEspecialidades(esp)
+                setDisponibilidades(dis)
+                setTiposPublico(pub)
+            } catch { /* catálogos opcionales */ }
+        }
+        loadCatalogs()
+        return () => { cancelled = true }
+    }, [])
 
     useEffect(() => {
-        loadData()
-    }, [])
+        loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeTab, page, perPage, visibility, debouncedSearch, fCocina, fAgencia, fEsp, fDisp, fPub, loadData])
+
+    // Al cambiar search (debounced), tab, filtros, visibilidad o perPage → page=1 + URL + scroll.
+    // Se omite el primer render para no pisar ?page=/?tab= de un link compartido.
+    const firstReset = useRef(true)
+    useEffect(() => {
+        if (firstReset.current) { firstReset.current = false; return }
+        setPage(1)
+        syncUrl(activeTab, 1, perPage, visibility, debouncedSearch, currentFilters)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debouncedSearch, activeTab, fCocina, fAgencia, fEsp, fDisp, fPub, visibility, perPage])
+
+    const handlePageChange = (p: number) => {
+        setPage(p)
+        syncUrl(activeTab, p, perPage, visibility, debouncedSearch, currentFilters)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+
+    const handlePerPageChange = (pp: number) => {
+        setPerPage(pp)
+        setPage(1)
+        syncUrl(activeTab, 1, pp, visibility, debouncedSearch, currentFilters)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+
+    const handleVisibilityChange = (vis: VisibilityFilter) => {
+        setVisibility(vis)
+        setPage(1)
+        syncUrl(activeTab, 1, perPage, vis, debouncedSearch, currentFilters)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+
+    const handleTabChange = (tab: AdminPrestadorTab) => {
+        setActiveTab(tab)
+        setPage(1)
+        syncUrl(tab, 1, perPage, visibility, debouncedSearch, currentFilters)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+
+    const handleFilter = (kind: "cocina" | "agencia" | "esp" | "disp" | "pub", v: string) => {
+        if (kind === "cocina") setFCocina(v)
+        else if (kind === "agencia") setFAgencia(v)
+        else if (kind === "esp") setFEsp(v)
+        else if (kind === "disp") setFDisp(v)
+        else setFPub(v)
+        setPage(1)
+        const next = {
+            cocina: kind === "cocina" ? v : fCocina,
+            agencia: kind === "agencia" ? v : fAgencia,
+            esp: kind === "esp" ? v : fEsp,
+            disp: kind === "disp" ? v : fDisp,
+            pub: kind === "pub" ? v : fPub,
+        }
+        syncUrl(activeTab, 1, perPage, visibility, debouncedSearch, next)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
 
     const handleToggleActivePrestador = async (id: string, is_visible: boolean) => {
         const target = prestadores.find(p => p.id === id)
@@ -96,6 +270,7 @@ export default function AdminPrestadoresPage() {
         try {
             await togglePrestadorVisibilityService((target as any).rawId, target.categoria, is_visible)
             showAlert("success", "Visibilidad actualizada", is_visible ? `"${target.nombre}" ahora es visible.` : `"${target.nombre}" ahora está oculto.`)
+            await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
         } catch (error) {
             setPrestadores(prev => prev.map(p => p.id === id ? { ...p, is_visible: !is_visible } : p))
             showAlert("error", "Error de visibilidad", "No se pudo cambiar la visibilidad del prestador.")
@@ -110,6 +285,7 @@ export default function AdminPrestadoresPage() {
         try {
             await toggleGuiaVisibilityService((target as any).rawId || target.id, is_visible)
             showAlert("success", "Visibilidad actualizada", is_visible ? `El guía "${target.nombre}" ahora es visible.` : `El guía "${target.nombre}" ahora está oculto.`)
+            await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
         } catch (error) {
             setGuias(prev => prev.map(g => g.id === id ? { ...g, isvisible: !is_visible, is_visible: !is_visible } : g))
             showAlert("error", "Error de visibilidad", "No se pudo cambiar la visibilidad del guía.")
@@ -124,7 +300,7 @@ export default function AdminPrestadoresPage() {
                 await deletePrestadorService(prestador)
                 showAlert("success", "Prestador eliminado", `El prestador "${prestador.nombre}" fue eliminado exitosamente.`)
             } catch (error) {
-                loadData()
+                loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
                 showAlert("error", "Error al eliminar", "Ocurrió un error al eliminar el prestador.")
             }
         }
@@ -138,7 +314,7 @@ export default function AdminPrestadoresPage() {
                 await deleteGuiaService(guia)
                 showAlert("success", "Guía eliminado", `El guía "${guia.nombre} ${guia.apellido}" fue eliminado exitosamente.`)
             } catch (error) {
-                loadData()
+                loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
                 showAlert("error", "Error al eliminar", "Ocurrió un error al eliminar el guía.")
             }
         }
@@ -194,14 +370,14 @@ export default function AdminPrestadoresPage() {
                     const retryPk = bumpPk(String((data as any).pkId))
                     await savePrestadorService({ ...data, pkId: retryPk }, currentPrestador)
                     showAlert("success", "Prestador registrado", `El ID estaba duplicado. Se registró con ${retryPk}.`)
-                    await loadData()
+                    await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
                     setView("table")
                     setCurrentPrestador(null)
                     return
                 }
                 throw error
             }
-            await loadData()
+            await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
             setView("table")
             showAlert(
                 "success",
@@ -226,14 +402,14 @@ export default function AdminPrestadoresPage() {
                     const retryPk = bumpPk(String((data as any).pkId))
                     await saveGuiaService({ ...data, pkId: retryPk }, currentGuia)
                     showAlert("success", "Guía registrado", `El ID estaba duplicado. Se registró con ${retryPk}.`)
-                    await loadData()
+                    await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
                     setView("table")
                     setCurrentGuia(null)
                     return
                 }
                 throw error
             }
-            await loadData()
+            await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
             setView("table")
             showAlert(
                 "success",
@@ -269,12 +445,91 @@ export default function AdminPrestadoresPage() {
         )
     }
 
-    // Renderizado de la Tabla
+    // Renderizado de la Tabla (tabs por ruta: 1 petición por cambio)
     return (
-        <div className="container mx-auto p-6 space-y-6">
+        <div className="container mx-auto p-6 space-y-6" ref={listRef}>
+            <div className="flex flex-wrap items-center gap-2">
+                {ADMIN_TABS.map((tab) => (
+                    <Button
+                        key={tab}
+                        type="button"
+                        variant={activeTab === tab ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => handleTabChange(tab)}
+                        className={activeTab === tab ? "bg-[#6b1d1d] hover:bg-[#551717] text-white border-[#6b1d1d]" : ""}
+                    >
+                        {tab === "Guia" ? "Guías" : tab === "Agencia" ? "Agencias" : tab === "Restaurante" ? "Restaurantes" : "Hoteles"}
+                    </Button>
+                ))}
+            </div>
+            <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 sm:flex-row sm:items-end">
+                <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                    <Input
+                        placeholder={activeTab === "Guia" ? "Buscar por nombre, idiomas, atractivos o descripción..." : activeTab === "Restaurante" ? "Buscar por nombre o platos principales..." : activeTab === "Agencia" ? "Buscar por nombre o destinos..." : "Buscar por nombre..."}
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="bg-white pl-10"
+                    />
+                </div>
+                {activeTab === "Restaurante" && (
+                    <Select value={fCocina} onValueChange={(v) => handleFilter("cocina", v)}>
+                        <SelectTrigger className="w-full bg-white sm:w-[220px]"><SelectValue placeholder="Tipo de cocina (?id_tipo_cocina=)" /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">Todas las cocinas</SelectItem>
+                            {tiposCocina.map((t) => <SelectItem key={String(t.id_tipo_cocina)} value={String(t.id_tipo_cocina)}>{t.nombre}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                )}
+                {activeTab === "Agencia" && (
+                    <Select value={fAgencia} onValueChange={(v) => handleFilter("agencia", v)}>
+                        <SelectTrigger className="w-full bg-white sm:w-[220px]"><SelectValue placeholder="Tipo de agencia (?id_tipo_agencia=)" /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">Todos los tipos</SelectItem>
+                            {tiposAgencia.map((t) => <SelectItem key={t.id} value={t.id}>{t.nombre}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                )}
+                {activeTab === "Guia" && (
+                    <>
+                        <Select value={fEsp} onValueChange={(v) => handleFilter("esp", v)}>
+                            <SelectTrigger className="w-full bg-white sm:w-[200px]"><SelectValue placeholder="Especialidad (?id_especialidad=)" /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Todas</SelectItem>
+                                {especialidades.map((t) => <SelectItem key={t.id} value={t.id}>{t.nombre}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                        <Select value={fDisp} onValueChange={(v) => handleFilter("disp", v)}>
+                            <SelectTrigger className="w-full bg-white sm:w-[200px]"><SelectValue placeholder="Disponibilidad (?id_disponibilidad=)" /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Toda</SelectItem>
+                                {disponibilidades.map((t) => <SelectItem key={t.id} value={t.id}>{t.nombre}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                        <Select value={fPub} onValueChange={(v) => handleFilter("pub", v)}>
+                            <SelectTrigger className="w-full bg-white sm:w-[200px]"><SelectValue placeholder="Tipo de público (?id_tipo_publico=)" /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Todo</SelectItem>
+                                {tiposPublico.map((t) => <SelectItem key={t.id} value={t.id}>{t.nombre}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </>
+                )}
+            </div>
+            <TableToolbar
+                perPage={perPage}
+                onPerPage={handlePerPageChange}
+                visibility={visibility}
+                onVisibility={handleVisibilityChange}
+                showVisibility
+                disabled={isLoading}
+            />
             <PrestadoresTable
                 prestadores={prestadores}
                 guias={guias}
+                forceTab={activeTab}
+                hideFilters
+                metaTotal={meta.total}
                 onToggleActive={handleToggleActivePrestador}
                 onToggleGuia={handleToggleActiveGuia}
                 isLoading={isLoading}
@@ -290,6 +545,9 @@ export default function AdminPrestadoresPage() {
                 onEditGuia={handleEditGuia}
                 onDeleteGuia={handleDeleteGuia}
             />
+            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+                <Paginator meta={meta} onPage={handlePageChange} disabled={isLoading} />
+            </div>
         </div>
     )
 }
@@ -311,6 +569,10 @@ interface PrestadoresTableProps {
     onEditGuia: (guia: Guia) => void
     onDeleteGuia: (id: string) => void
     onAdd: () => void
+    // Contrato B con tabs: el padre filtra en el servidor; la tabla no filtra en cliente.
+    forceTab?: AdminPrestadorTab
+    hideFilters?: boolean
+    metaTotal?: number
 }
 
 const categories = [
@@ -341,17 +603,26 @@ export function PrestadoresTable({
     onEditGuia,
     onDeleteGuia,
     onAdd,
+    forceTab,
+    hideFilters,
+    metaTotal,
 }: PrestadoresTableProps) {
     const [searchQuery, setSearchQuery] = useState("")
     const [categoryFilter, setCategoryFilter] = useState("all")
     const { confirm } = useConfirmation()
+
+    // Contrato B con tabs: categoryFilter y search los gobierna el padre (server-side).
+    const effectiveCategory = forceTab ?? categoryFilter
+    const showGuias = effectiveCategory === "Guia"
 
     const countHoteles = prestadores.filter((p) => p.categoria === "Hotel").length
     const countRestaurantes = prestadores.filter((p) => p.categoria === "Restaurante").length
     const countAgencias = prestadores.filter((p) => p.categoria === "Agencia").length
     const countGuias = guias.length
 
+    // Sin filtro en cliente cuando hay tabs server-side: el back ya filtró antes del paginate().
     const filteredPrestadores = useMemo(() => {
+        if (forceTab) return prestadores
         if (categoryFilter === "Guia") return []
 
         return prestadores.filter((prestador) => {
@@ -362,9 +633,10 @@ export function PrestadoresTable({
                 categoryFilter === "all" || prestador.categoria === categoryFilter
             return matchesSearch && matchesCategory
         })
-    }, [prestadores, searchQuery, categoryFilter])
+    }, [prestadores, searchQuery, categoryFilter, forceTab])
 
     const filteredGuias = useMemo(() => {
+        if (forceTab) return guias
         if (categoryFilter !== "Guia") return []
 
         return guias.filter((guia) => {
@@ -372,9 +644,7 @@ export function PrestadoresTable({
             return fullName.includes(searchQuery.toLowerCase()) ||
                 guia.documento.includes(searchQuery)
         })
-    }, [guias, searchQuery, categoryFilter])
-
-    const showGuias = categoryFilter === "Guia"
+    }, [guias, searchQuery, categoryFilter, forceTab])
 
     const handleDeleteClick = async (id: string, type: "prestador" | "guia") => {
         let name = "este registro"
@@ -404,6 +674,7 @@ export function PrestadoresTable({
     }
 
     const getTotalCount = () => {
+        if (forceTab) return metaTotal ?? (showGuias ? guias.length : prestadores.length)
         if (categoryFilter === "Guia") return guias.length
         if (categoryFilter === "all") return prestadores.length
         return prestadores.filter(p => p.categoria === categoryFilter).length
@@ -462,7 +733,8 @@ export function PrestadoresTable({
                 </div>
             </div>
 
-            {/* Filters */}
+            {/* Filters: ocultos cuando el padre gobierna tabs+search server-side */}
+            {!hideFilters && (
             <div className="p-4 border-b border-gray-200 bg-gray-50">
                 <div className="flex flex-col sm:flex-row gap-4">
                     <div className="relative flex-1">
@@ -488,6 +760,7 @@ export function PrestadoresTable({
                     </Select>
                 </div>
             </div>
+            )}
 
             {/* Content */}
             {showGuias ? (
@@ -833,7 +1106,7 @@ export function PrestadoresTable({
                 </div>
             )}
 
-            {/* Results count */}
+            {/* Results count: total desde meta del server (post-filtro) con tabs */}
             {!isLoading && (
                 <div className="px-6 py-3 border-t border-gray-200 bg-gray-50">
                     <p className="text-sm text-gray-600">
@@ -843,6 +1116,7 @@ export function PrestadoresTable({
                         </span>{" "}
                         de <span className="font-medium">{getTotalCount()}</span>{" "}
                         {showGuias ? "guías" : "prestadores"}
+                        {forceTab ? " (filtro del servidor)" : ""}
                     </p>
                 </div>
             )}

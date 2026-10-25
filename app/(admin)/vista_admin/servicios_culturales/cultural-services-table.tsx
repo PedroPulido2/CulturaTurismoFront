@@ -17,6 +17,7 @@ interface CulturalServicesTableProps {
   services: CulturalService[]
   areas: ArtisticArea[]
   profiles: ProfileTypeSc[]
+  publicos?: Array<{ id: string; nombre: string }>
   isLoading: boolean
   fetchingServiceId: number | null
   togglingServiceId?: number | null
@@ -24,36 +25,45 @@ interface CulturalServicesTableProps {
   onDelete: (service: CulturalService) => void
   onToggleVisibility?: (service: CulturalService, isVisible: boolean) => void
   onAdd: () => void
+  // Contrato B: filtros server-side controlados por el padre.
+  serverSearch?: string
+  onServerSearchChange?: (v: string) => void
+  serverArea?: string
+  serverTipo?: string
+  serverPublico?: string
+  onServerFilter?: (kind: "area" | "tipo" | "publico", v: string) => void
+  metaTotal?: number
 }
 
 export function CulturalServicesTable({
   services,
   areas,
   profiles,
+  publicos,
   isLoading,
   fetchingServiceId,
   togglingServiceId,
   onEdit,
   onDelete,
   onToggleVisibility,
-  onAdd
+  onAdd,
+  serverSearch,
+  onServerSearchChange,
+  serverArea,
+  serverTipo,
+  serverPublico,
+  onServerFilter,
+  metaTotal,
 }: CulturalServicesTableProps) {
-  const [searchQuery, setSearchQuery] = useState("")
-  const [selectedArea, setSelectedArea] = useState<string>("all")
-  const [selectedProfile, setSelectedProfile] = useState<string>("all")
-
-  // Filtrado de servicios
-  const filteredServices = useMemo(() => {
-    return services.filter((item) => {
-      const query = searchQuery.toLowerCase()
-      const matchesSearch =
-        item.nombre_artistico.toLowerCase().includes(query) ||
-        item.contacto.toLowerCase().includes(query)
-      const matchesArea = selectedArea === "all" || String(item.id_area_artistica) === selectedArea
-      const matchesProfile = selectedProfile === "all" || String(item.id_tipo_perfil_sc) === selectedProfile
-      return matchesSearch && matchesArea && matchesProfile
-    })
-  }, [services, searchQuery, selectedArea, selectedProfile])
+  const [localSearch, setLocalSearch] = useState("")
+  // Contrato B: el back ya filtró (search + ids) antes del paginate(); sin filtro en cliente.
+  const searchQuery = serverSearch ?? localSearch
+  const setSearchQuery = onServerSearchChange ?? setLocalSearch
+  const selectedArea = serverArea ?? "all"
+  const selectedProfile = serverTipo ?? "all"
+  const selectedPublico = serverPublico ?? "all"
+  const setFilter = onServerFilter ?? ((_kind: "area" | "tipo" | "publico", _v: string) => {})
+  const filteredServices = services
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -84,7 +94,7 @@ export function CulturalServicesTable({
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
           <p className="text-sm font-medium text-gray-500 mb-1">Total Registros</p>
           <p className="text-2xl font-bold text-gray-900">
-            {isLoading ? "..." : services.length}
+            {isLoading ? "..." : (metaTotal ?? services.length)}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
@@ -125,24 +135,35 @@ export function CulturalServicesTable({
               className="pl-10 bg-white"
             />
           </div>
-          <Select value={selectedArea} onValueChange={setSelectedArea}>
+          <Select value={selectedArea} onValueChange={(v) => setFilter("area", v)}>
             <SelectTrigger className="w-full sm:w-[220px] bg-white">
-              <SelectValue placeholder="Todas las Áreas" />
+              <SelectValue placeholder="Todas las Áreas (?id_area_artistica=)" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas las Áreas</SelectItem>
               {areas.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.nombre}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Select value={selectedProfile} onValueChange={setSelectedProfile}>
+          <Select value={selectedProfile} onValueChange={(v) => setFilter("tipo", v)}>
             <SelectTrigger className="w-full sm:w-[220px] bg-white">
-              <SelectValue placeholder="Todos los Perfiles" />
+              <SelectValue placeholder="Todos los Perfiles (?id_tipo_servicio=)" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos los Perfiles</SelectItem>
               {profiles.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.nombre}</SelectItem>)}
             </SelectContent>
           </Select>
+          {(publicos ?? []).length > 0 && (
+            <Select value={selectedPublico} onValueChange={(v) => setFilter("publico", v)}>
+              <SelectTrigger className="w-full sm:w-[220px] bg-white">
+                <SelectValue placeholder="Todo público (?id_publico_dirigido=)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todo público</SelectItem>
+                {(publicos ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.nombre}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
         </div>
       </div>
 
@@ -292,11 +313,11 @@ export function CulturalServicesTable({
         </Table>
       </div>
 
-      {/* Contador inferior */}
+      {/* Contador inferior: total desde meta del server (post-filtro) */}
       {!isLoading && (
         <div className="px-6 py-3 border-t border-gray-200 bg-gray-50">
           <p className="text-sm text-gray-600">
-            Mostrando <span className="font-medium">{filteredServices.length}</span> de <span className="font-medium">{services.length}</span> registros culturales
+            Mostrando <span className="font-medium">{filteredServices.length}</span> de <span className="font-medium">{metaTotal ?? services.length}</span> registros culturales (filtro del servidor)
           </p>
         </div>
       )}

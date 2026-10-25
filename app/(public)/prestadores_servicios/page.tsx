@@ -1,13 +1,23 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Search, Hotel, Utensils, BriefcaseBusiness, UserRound, X, SlidersHorizontal, Sparkles, Building2 } from "lucide-react"
 
-import { apiUrl } from "@/lib/api"
 import { ProviderCard, type Provider } from "@/app/(public)/prestadores_servicios/provider-card"
-import { fetchAllProviders, PRESTADOR_ENDPOINTS, type PrestadorTab } from "@/lib/prestadores"
+import { fetchProvidersPage, PRESTADOR_ENDPOINTS, type PrestadorTab } from "@/lib/prestadores"
 import { MuiscaSunIcon } from "@/components/icon-sol"
+import { Paginator, PerPageSelector } from "@/components/pagination"
+import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
+import { useDebouncedValue } from "@/lib/list-query"
+import {
+  getTiposCocinaCatalog,
+  getTiposAgenciaCatalog,
+  getEspecialidadesCatalog,
+  getDisponibilidadesCatalog,
+  getTiposPublicoCatalog,
+  type CatalogItem,
+} from "@/lib/catalogs"
 
 interface TipoCocina {
   id_tipo_cocina: number
@@ -49,32 +59,63 @@ function PrestadoresContent() {
 
   const [selectedCategory, setSelectedCategory] = useState<PrestadorTab>(DEFAULT_TAB)
   const [searchQuery, setSearchQuery] = useState("")
-  const [currentPage, setCurrentPage] = useState(1)
-  const itemsPerPage = 20
+  // Paginación server-side por tab (cada ruta pagina independiente)
+  const [pages, setPages] = useState<Record<PrestadorTab, number>>({
+    hoteles: 1,
+    restaurantes: 1,
+    agencias: 1,
+    guias: 1,
+  })
+  const [perPage, setPerPage] = useState<number>(DEFAULT_PER_PAGE)
+  const [metas, setMetas] = useState<Record<PrestadorTab, PageMeta>>({
+    hoteles: EMPTY_META,
+    restaurantes: EMPTY_META,
+    agencias: EMPTY_META,
+    guias: EMPTY_META,
+  })
+  const currentPage = pages[selectedCategory]
+  const meta = metas[selectedCategory]
+  const listRef = useRef<HTMLDivElement>(null)
+  const scrollToList = () => {
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
   const [tiposCocina, setTiposCocina] = useState<TipoCocina[]>([])
   const [selectedTipoCocina, setSelectedTipoCocina] = useState<string>("all")
+  const [tiposAgencia, setTiposAgencia] = useState<CatalogItem[]>([])
+  const [selectedTipoAgencia, setSelectedTipoAgencia] = useState<string>("all")
+  const [especialidades, setEspecialidades] = useState<CatalogItem[]>([])
+  const [selectedEspecialidad, setSelectedEspecialidad] = useState<string>("all")
+  const [disponibilidades, setDisponibilidades] = useState<CatalogItem[]>([])
+  const [selectedDisponibilidad, setSelectedDisponibilidad] = useState<string>("all")
+  const [tiposPublico, setTiposPublico] = useState<CatalogItem[]>([])
+  const [selectedTipoPublico, setSelectedTipoPublico] = useState<string>("all")
+  const debouncedSearch = useDebouncedValue(searchQuery, 400)
 
-  /* Obtener catálogo de tipos de cocina */
+  /* Catálogos públicos (sin token) para los filtros exactos */
   useEffect(() => {
-    const fetchCocinas = async () => {
+    let cancelled = false
+    const fetchCatalogs = async () => {
       try {
-        const res = await fetch(apiUrl("tipos-cocina"))
-        if (res.ok) {
-          const json = await res.json()
-          if (json.success && Array.isArray(json.data)) {
-            const mappedTipos = json.data.map((t: any) => ({
-              ...t,
-              id_tipo_cocina: t.id_Tipo_Cocina ?? t.id_tipo_cocina,
-            }))
-            setTiposCocina(mappedTipos)
-          }
-        }
+        const [cocinas, agencias, esps, disps, pubs] = await Promise.all([
+          getTiposCocinaCatalog(),
+          getTiposAgenciaCatalog(),
+          getEspecialidadesCatalog(),
+          getDisponibilidadesCatalog(),
+          getTiposPublicoCatalog(),
+        ])
+        if (cancelled) return
+        setTiposCocina(cocinas.map((c) => ({ id_tipo_cocina: Number(c.id), nombre: c.nombre })))
+        setTiposAgencia(agencias)
+        setEspecialidades(esps)
+        setDisponibilidades(disps)
+        setTiposPublico(pubs)
       } catch (err) {
-        console.error("Error al obtener los tipos de cocina:", err)
+        console.error("Error al obtener los catálogos:", err)
       }
     }
-    fetchCocinas()
+    fetchCatalogs()
+    return () => { cancelled = true }
   }, [])
 
   /* Leer categoría desde URL (acepta ?categoria= y ?category=) */
@@ -85,7 +126,9 @@ function PrestadoresContent() {
     }
   }, [searchParams])
 
-  /* Obtener prestadores de la categoría activa (una API por módulo) */
+  // Contrato B: 1 query paginada por cambio con ?search= + filtros exactos del tab.
+  // hotel: search(nombre) · restaurant: +id_tipo_cocina · agency: +id_tipo_agencia
+  // guide: +id_especialidad/id_disponibilidad/id_tipo_publico. Nunca is_visible.
   useEffect(() => {
     let cancelled = false
 
@@ -94,10 +137,21 @@ function PrestadoresContent() {
         setIsLoading(true)
         setError(null)
 
-        const data = await fetchAllProviders(selectedCategory)
-        if (!cancelled) setProviders(data)
-      } catch (err: any) {
-        if (!cancelled) setError(err.message || "Error de conexión con el servidor municipal.")
+        const paged = await fetchProvidersPage(selectedCategory, {
+          page: currentPage,
+          perPage,
+          search: debouncedSearch,
+          id_tipo_cocina: selectedCategory === "restaurantes" ? selectedTipoCocina : undefined,
+          id_tipo_agencia: selectedCategory === "agencias" ? selectedTipoAgencia : undefined,
+          id_especialidad: selectedCategory === "guias" ? selectedEspecialidad : undefined,
+          id_disponibilidad: selectedCategory === "guias" ? selectedDisponibilidad : undefined,
+          id_tipo_publico: selectedCategory === "guias" ? selectedTipoPublico : undefined,
+        })
+        if (cancelled) return
+        setProviders(paged.data)
+        setMetas((prev) => ({ ...prev, [selectedCategory]: paged.meta }))
+      } catch (err: unknown) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Error de conexión con el servidor municipal.")
       } finally {
         if (!cancelled) setIsLoading(false)
       }
@@ -108,87 +162,62 @@ function PrestadoresContent() {
     return () => {
       cancelled = true
     }
-  }, [selectedCategory])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCategory, currentPage, perPage, debouncedSearch, selectedTipoCocina, selectedTipoAgencia, selectedEspecialidad, selectedDisponibilidad, selectedTipoPublico])
 
-  /* Al cambiar de categoría, cocina o búsqueda se vuelve a la primera página */
+  // Al cambiar search (debounced), tab o filtro exacto → page=1 de ese tab + scroll.
   useEffect(() => {
-    setCurrentPage(1)
-  }, [selectedCategory, selectedTipoCocina, searchQuery])
+    setPages((prev) => ({ ...prev, [selectedCategory]: 1 }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, selectedTipoCocina, selectedTipoAgencia, selectedEspecialidad, selectedDisponibilidad, selectedTipoPublico])
 
-  /* Aplicar Filtros combinados (los datos ya vienen de la categoría activa) */
-  const filteredProviders = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
+  const handlePageChange = (page: number) => {
+    setPages((prev) => ({ ...prev, [selectedCategory]: page }))
+    scrollToList()
+  }
 
-    // Buscar el objeto del catálogo seleccionado
-    const selectedCocinaObj = tiposCocina.find(
-      (t) => String(t.id_tipo_cocina) === String(selectedTipoCocina)
-    )
+  const handlePerPageChange = (n: number) => {
+    setPerPage(n)
+    setPages((prev) => ({ ...prev, [selectedCategory]: 1 }))
+    scrollToList()
+  }
 
-    return providers.filter((provider) => {
-      // 1. Filtro por Tipo de Cocina (solo aplica en restaurantes con un tipo específico)
-      let matchesTipoCocina = true
-      if (selectedTipoCocina !== "all" && provider.category === "restaurante") {
-        const pIdCocina = provider.id_tipo_cocina ?? (typeof provider.tipo_cocina === "object" ? provider.tipo_cocina?.id_tipo_cocina : null)
-        const pNombreCocina = typeof provider.tipo_cocina === "string"
-          ? provider.tipo_cocina
-          : (typeof provider.tipo_cocina === "object" ? provider.tipo_cocina?.nombre : undefined)
+  const handleCategoryChange = (tab: PrestadorTab) => {
+    setSelectedCategory(tab)
+    setSelectedTipoCocina("all")
+    setSelectedTipoAgencia("all")
+    setSelectedEspecialidad("all")
+    setSelectedDisponibilidad("all")
+    setSelectedTipoPublico("all")
+    setPages((prev) => ({ ...prev, [tab]: 1 }))
+    scrollToList()
+  }
 
-        // Coincidencia por ID
-        const matchesById = pIdCocina !== null && pIdCocina !== undefined && String(pIdCocina) === String(selectedTipoCocina)
-
-        // Coincidencia por Nombre (respaldo si id_tipo_cocina viene nulo pero tiene nombre)
-        const matchesByName = Boolean(
-          selectedCocinaObj?.nombre &&
-          pNombreCocina &&
-          pNombreCocina.toLowerCase().trim() === selectedCocinaObj.nombre.toLowerCase().trim()
-        )
-
-        matchesTipoCocina = matchesById || matchesByName
-      }
-
-      // 2. Búsqueda por Texto
-      const fullName = `${provider.name || ""} ${provider.apellido || ""}`.trim().toLowerCase()
-      const matchesSearch =
-        query === "" ||
-        fullName.includes(query) ||
-        (provider.direccion || "").toLowerCase().includes(query)
-
-      return matchesTipoCocina && matchesSearch
-    })
-  }, [providers, selectedTipoCocina, searchQuery, tiposCocina])
+  // Sin filtro en cliente: el back ya filtró (search + exactos del tab) antes del paginate().
+  const filteredProviders = providers
 
 
-  /* Hoteles destacados: los 8 con mejor calificación de salud */
+  /* Hoteles destacados dentro de la PÁGINA actual (server-side: no se recorre todo) */
   const featuredProviders = useMemo(() => {
     return providers
       .filter((provider) => {
         if (provider.category !== "hotel") return false
-        const score = (provider as any).calificacion_salud ?? provider.calificacion_salud
+        const score = (provider as unknown as { calificacion_salud?: unknown }).calificacion_salud ?? provider.calificacion_salud
         if (score === null || score === undefined || score === "") return false
 
         return Number.isFinite(Number(score))
       })
       .sort((a, b) => {
-        const scoreA = Number((a as any).calificacion_salud ?? a.calificacion_salud)
-        const scoreB = Number((b as any).calificacion_salud ?? b.calificacion_salud)
+        const scoreA = Number((a as unknown as { calificacion_salud?: unknown }).calificacion_salud ?? a.calificacion_salud)
+        const scoreB = Number((b as unknown as { calificacion_salud?: unknown }).calificacion_salud ?? b.calificacion_salud)
 
         return scoreB - scoreA
       })
       .slice(0, 8)
   }, [providers])
 
-  /* Paginación de 20 en 20 (como servicios culturales) */
-  const totalPages = Math.ceil(filteredProviders.length / itemsPerPage)
-
-  const paginatedProviders = useMemo(() => {
-    const startIndex = (currentPage - 1) * itemsPerPage
-    return filteredProviders.slice(startIndex, startIndex + itemsPerPage)
-  }, [filteredProviders, currentPage, itemsPerPage])
-
-  const handlePageChange = (page: number) => {
-    setCurrentPage(page)
-    window.scrollTo({ top: 0, behavior: "smooth" })
-  }
+  /* Filtros en cliente SOBRE la página actual (no hay ?search= en el back) */
+  const paginatedProviders = filteredProviders
 
   // Mostrar la sección especial únicamente en Hoteles, sin búsqueda y en la primera página
   const showFeaturedSection =
@@ -204,8 +233,22 @@ function PrestadoresContent() {
     setSearchQuery("")
     setSelectedCategory(DEFAULT_TAB)
     setSelectedTipoCocina("all")
-    setCurrentPage(1)
+    setSelectedTipoAgencia("all")
+    setSelectedEspecialidad("all")
+    setSelectedDisponibilidad("all")
+    setSelectedTipoPublico("all")
+    setPages({ hoteles: 1, restaurantes: 1, agencias: 1, guias: 1 })
+    scrollToList()
   }
+
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    selectedCategory !== DEFAULT_TAB ||
+    selectedTipoCocina !== "all" ||
+    selectedTipoAgencia !== "all" ||
+    selectedEspecialidad !== "all" ||
+    selectedDisponibilidad !== "all" ||
+    selectedTipoPublico !== "all"
 
   const selectedCategoryLabel = categories.find((c) => c.value === selectedCategory)?.label
 
@@ -289,8 +332,7 @@ function PrestadoresContent() {
                         <button
                           type="button"
                           onClick={() => {
-                            setSelectedCategory(isActive ? DEFAULT_TAB : category.value)
-                            if (isActive || category.value !== "restaurantes") setSelectedTipoCocina("all")
+                            handleCategoryChange(isActive ? DEFAULT_TAB : category.value)
                           }}
                           className={`group flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-all lg:w-full lg:justify-start lg:gap-2.5 lg:rounded-lg lg:px-3 lg:py-2.5 lg:text-left lg:text-sm ${isActive
                             ? "bg-[#6b1d1d] font-medium text-white shadow-sm"
@@ -374,8 +416,49 @@ function PrestadoresContent() {
                 </div>
               )}
 
+              {/* FILTROS EXACTOS POR TAB (server-side, siempre antes del paginate()) */}
+              {selectedCategory === "agencias" && (
+                <div>
+                  <label className="mb-2 hidden text-xs font-semibold uppercase tracking-wide text-gray-500 lg:block">Tipo de agencia</label>
+                  <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0 lg:pb-0">
+                    <button type="button" onClick={() => setSelectedTipoAgencia("all")} className={`flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-all lg:w-full lg:rounded-lg lg:px-3 lg:py-2 lg:text-left ${selectedTipoAgencia === "all" ? "bg-[#6b1d1d]/10 font-semibold text-[#6b1d1d]" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900"}`}>
+                      Todos los tipos
+                    </button>
+                    {tiposAgencia.map((t) => (
+                      <button key={t.id} type="button" onClick={() => setSelectedTipoAgencia(selectedTipoAgencia === t.id ? "all" : t.id)} className={`flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-all lg:w-full lg:rounded-lg lg:px-3 lg:py-2 lg:text-left ${selectedTipoAgencia === t.id ? "bg-[#6b1d1d]/10 font-semibold text-[#6b1d1d]" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900"}`}>
+                        <span className="truncate">{t.nombre}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selectedCategory === "guias" && (
+                <div className="space-y-3">
+                  {[
+                    { label: "Especialidad", value: selectedEspecialidad, set: setSelectedEspecialidad, items: especialidades, all: "Todas las especialidades" },
+                    { label: "Disponibilidad", value: selectedDisponibilidad, set: setSelectedDisponibilidad, items: disponibilidades, all: "Toda disponibilidad" },
+                    { label: "Tipo de público", value: selectedTipoPublico, set: setSelectedTipoPublico, items: tiposPublico, all: "Todo público" },
+                  ].map((group) => (
+                    <div key={group.label}>
+                      <label className="mb-2 hidden text-xs font-semibold uppercase tracking-wide text-gray-500 lg:block">{group.label}</label>
+                      <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0 lg:pb-0">
+                        <button type="button" onClick={() => group.set("all")} className={`flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-all lg:w-full lg:rounded-lg lg:px-3 lg:py-2 lg:text-left ${group.value === "all" ? "bg-[#6b1d1d]/10 font-semibold text-[#6b1d1d]" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900"}`}>
+                          {group.all}
+                        </button>
+                        {group.items.map((t) => (
+                          <button key={t.id} type="button" onClick={() => group.set(group.value === t.id ? "all" : t.id)} className={`flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-all lg:w-full lg:rounded-lg lg:px-3 lg:py-2 lg:text-left ${group.value === t.id ? "bg-[#6b1d1d]/10 font-semibold text-[#6b1d1d]" : "text-gray-500 hover:bg-gray-100 hover:text-gray-900"}`}>
+                            <span className="truncate">{t.nombre}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {/* LIMPIAR FILTROS */}
-              {(searchQuery || selectedCategory !== DEFAULT_TAB || selectedTipoCocina !== "all") && (
+              {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={clearFilters}
@@ -388,7 +471,13 @@ function PrestadoresContent() {
           </aside>
 
           {/* RESULTADOS */}
-          <section className="min-w-0">
+          <section className="min-w-0" ref={listRef}>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-gray-500">
+                {meta.total} {meta.total === 1 ? "opción disponible" : "opciones disponibles"} en esta categoría
+              </p>
+              <PerPageSelector value={perPage} onChange={handlePerPageChange} disabled={isLoading} />
+            </div>
 
             {/* ESTADOS DE CARGA Y CONTENIDO */}
             {isLoading ? (
@@ -435,7 +524,7 @@ function PrestadoresContent() {
                 )}
 
                 {/* DIVISOR ENTRE DESTACADOS Y CATÁLOGO */}
-                {featuredProviders.length > 0 && showFeaturedSection && filteredProviders.length > 0 && (
+                {featuredProviders.length > 0 && showFeaturedSection && paginatedProviders.length > 0 && (
                   <div className="my-2 flex items-center gap-4" aria-hidden="true">
                     <div className="h-px flex-1 bg-gradient-to-r from-transparent via-gray-300 to-gray-300" />
                     <span className="rounded-full border border-gray-200 bg-white px-4 py-1 text-[11px] font-semibold uppercase tracking-widest text-gray-500 shadow-sm">
@@ -445,8 +534,8 @@ function PrestadoresContent() {
                   </div>
                 )}
 
-                {/* TODOS LOS PRESTADORES */}
-                {filteredProviders.length > 0 ? (
+                {/* TODOS LOS PRESTADORES (página actual del servidor) */}
+                {paginatedProviders.length > 0 ? (
                   <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
                     <div className="mb-6 flex w-full flex-wrap items-center justify-between gap-3">
                       {/* Encabezado de prestadores a la izquierda */}
@@ -460,8 +549,8 @@ function PrestadoresContent() {
                             Todos los prestadores
                           </h3>
                           <p className="text-sm text-gray-500">
-                            {filteredProviders.length}{" "}
-                            {filteredProviders.length === 1
+                            {meta.total}{" "}
+                            {meta.total === 1
                               ? "opción disponible"
                               : "opciones disponibles"}{" "}
                             en esta categoría
@@ -476,7 +565,7 @@ function PrestadoresContent() {
 
                           {selectedCategoryLabel}
 
-                          {selectedTipoCocina !== "all" && (
+                          {selectedTipoCocina !== "all" && selectedCategory === "restaurantes" && (
                             <span className="text-gray-400">
                               •{" "}
                               {
@@ -484,6 +573,16 @@ function PrestadoresContent() {
                                   (t) => String(t.id_tipo_cocina) === selectedTipoCocina
                                 )?.nombre
                               }
+                            </span>
+                          )}
+                          {selectedTipoAgencia !== "all" && selectedCategory === "agencias" && (
+                            <span className="text-gray-400">
+                              • {tiposAgencia.find((t) => t.id === selectedTipoAgencia)?.nombre}
+                            </span>
+                          )}
+                          {selectedCategory === "guias" && selectedEspecialidad !== "all" && (
+                            <span className="text-gray-400">
+                              • {especialidades.find((t) => t.id === selectedEspecialidad)?.nombre}
                             </span>
                           )}
                         </div>
@@ -507,42 +606,10 @@ function PrestadoresContent() {
                       })}
                     </div>
 
-                    {/* PAGINACIÓN */}
-                    {totalPages > 1 && (
-                      <div className="mt-8 flex items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handlePageChange(currentPage - 1)}
-                          disabled={currentPage === 1}
-                          className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                        >
-                          Anterior
-                        </button>
-
-                        {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                          <button
-                            key={page}
-                            type="button"
-                            onClick={() => handlePageChange(page)}
-                            className={`w-10 h-10 rounded-lg text-sm font-medium transition-colors ${currentPage === page
-                              ? "bg-[#6b1d1d] text-white"
-                              : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-                              }`}
-                          >
-                            {page}
-                          </button>
-                        ))}
-
-                        <button
-                          type="button"
-                          onClick={() => handlePageChange(currentPage + 1)}
-                          disabled={currentPage === totalPages}
-                          className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                        >
-                          Siguiente
-                        </button>
-                      </div>
-                    )}
+                    {/* PAGINADOR server-side desde meta */}
+                    <div className="mt-6 overflow-hidden rounded-xl border border-gray-200">
+                      <Paginator meta={meta} onPage={handlePageChange} disabled={isLoading} />
+                    </div>
                   </div>
                 ) : (
                   /* SIN RESULTADOS */

@@ -1,12 +1,15 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { Search, X, SlidersHorizontal, CalendarDays, Sparkles } from "lucide-react"
 import { EventCard, type EventStatus } from "@/app/(public)/eventos/event-card"
 import { EventCarousel } from "@/app/(public)/eventos/event-carousel"
 import { getEvents, type EventRecord } from "@/lib/events"
 import { MuiscaSunIcon } from "@/components/icon-sol"
+import { Paginator, PerPageSelector } from "@/components/pagination"
+import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
+import { useDebouncedValue } from "@/lib/list-query"
 
 function toPublicStatus(status: EventRecord["estado"]): EventStatus {
   if (status === "Finalizado") {
@@ -40,11 +43,23 @@ function formatDate(dateString: string) {
 
 export default function EventsPage() {
   const [events, setEvents] = useState<EventRecord[]>([])
+  const [meta, setMeta] = useState<PageMeta>(EMPTY_META)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [activeCategory, setActiveCategory] = useState("Todos")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [perPage, setPerPage] = useState<number>(DEFAULT_PER_PAGE)
+  const listRef = useRef<HTMLDivElement>(null)
 
+  const scrollToList = () => {
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const debouncedSearch = useDebouncedValue(searchQuery, 400)
+
+  // Contrato B: 1 query paginada por cambio (?search=&tipo=&page=&per_page=).
+  // El back filtra en nombre/descripcion/organizador + tipo exacto ANTES del paginate().
   useEffect(() => {
     let isMounted = true
 
@@ -52,10 +67,16 @@ export default function EventsPage() {
       try {
         setIsLoading(true)
         setError("")
-        const data = await getEvents()
+        const paged = await getEvents({
+          page: currentPage,
+          perPage,
+          search: debouncedSearch,
+          tipo: activeCategory === "Todos" ? undefined : activeCategory,
+        })
 
         if (isMounted) {
-          setEvents(data)
+          setEvents(paged.data)
+          setMeta(paged.meta)
         }
       } catch (err) {
         if (isMounted) {
@@ -73,7 +94,23 @@ export default function EventsPage() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [currentPage, perPage, debouncedSearch, activeCategory])
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page)
+    scrollToList()
+  }
+
+  const handlePerPageChange = (n: number) => {
+    setPerPage(n)
+    setCurrentPage(1)
+    scrollToList()
+  }
+
+  // Al cambiar search (debounced) o filtro exacto → page=1 + scroll arriba.
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [debouncedSearch, activeCategory])
 
   const categories = useMemo(() => {
     const list = Array.from(new Set(events.map((event) => event.tipo).filter(Boolean))).sort()
@@ -141,22 +178,9 @@ export default function EventsPage() {
     })
   }, [events])
 
-  const filteredEvents = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-
-    return events.filter((event) => {
-      const matchesSearch =
-        !query ||
-        event.nombre.toLowerCase().includes(query) ||
-        event.descripcion.toLowerCase().includes(query) ||
-        event.direccion.toLowerCase().includes(query) ||
-        event.organizador.toLowerCase().includes(query)
-      const matchesCategory =
-        activeCategory === "Todos" || event.tipo === activeCategory
-
-      return matchesSearch && matchesCategory
-    })
-  }, [events, searchQuery, activeCategory])
+  // Sin filtro en cliente: el back ya filtró (search + tipo) antes del paginate().
+  // Las categorías del sidebar se derivan de la página actual (sin catálogo dedicado).
+  const filteredEvents = events
 
   return (
     <section
@@ -339,7 +363,7 @@ export default function EventsPage() {
           {/* =================================================
               RESULTADOS (4 eventos a la derecha)
           ================================================== */}
-          <div className="min-w-0">
+          <div className="min-w-0" ref={listRef}>
             {/* ENCABEZADO DE RESULTADOS */}
             <div className="mb-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
@@ -353,8 +377,8 @@ export default function EventsPage() {
                   <p className="mt-1 text-sm text-gray-500">
                     {!isLoading && (
                       <>
-                        {filteredEvents.length}{" "}
-                        {filteredEvents.length === 1
+                        {meta.total}{" "}
+                        {meta.total === 1
                           ? "evento disponible"
                           : "eventos disponibles"}
                       </>
@@ -362,13 +386,7 @@ export default function EventsPage() {
                   </p>
                 </div>
 
-                {/* CATEGORÍA ACTIVA */}
-                {activeCategory !== "Todos" && (
-                  <div className="flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#6b1d1d]" />
-                    {activeCategory}
-                  </div>
-                )}
+                <PerPageSelector value={perPage} onChange={handlePerPageChange} disabled={isLoading} />
               </div>
             </div>
 
@@ -393,32 +411,37 @@ export default function EventsPage() {
               </div>
             ) : filteredEvents.length === 0 ? (
               <div className="rounded-2xl border border-gray-200 bg-white p-12 text-center text-sm text-gray-600 shadow-sm">
-                No se encontraron eventos que coincidan con los filtros seleccionados.
+                No se encontraron eventos que coincidan con los filtros de esta página.
               </div>
             ) : (
               /* =================================================
-                 TARJETAS DE EVENTOS (4 columnas)
+                 TARJETAS DE EVENTOS (página actual del servidor)
               ================================================== */
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {filteredEvents.map((event, index) => (
-                  <div key={event.id} className="group min-w-0">
-                    <EventCard
-                      index={index}
-                      title={event.nombre}
-                      date={formatDate(event.fechaInicio)}
-                      endDate={event.fechaFin ? formatDate(event.fechaFin) : undefined}
-                      location={event.direccion}
-                      description={event.descripcion}
-                      imageUrl={event.imageUrl}
-                      status={toPublicStatus(event.estado)}
-                      detailHref={`/eventos/${event.id}`}
-                      organizer={event.organizador}
-                      contact={event.contacto}
-                      category={event.tipo}
-                    />
-                  </div>
-                ))}
-              </div>
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  {filteredEvents.map((event, index) => (
+                    <div key={event.id} className="group min-w-0">
+                      <EventCard
+                        index={index}
+                        title={event.nombre}
+                        date={formatDate(event.fechaInicio)}
+                        endDate={event.fechaFin ? formatDate(event.fechaFin) : undefined}
+                        location={event.direccion}
+                        description={event.descripcion}
+                        imageUrl={event.imageUrl}
+                        status={toPublicStatus(event.estado)}
+                        detailHref={`/eventos/${event.id}`}
+                        organizer={event.organizador}
+                        contact={event.contacto}
+                        category={event.tipo}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-6 overflow-hidden rounded-2xl border border-gray-200 bg-white">
+                  <Paginator meta={meta} onPage={handlePageChange} disabled={isLoading} />
+                </div>
+              </>
             )}
           </div>
         </div>

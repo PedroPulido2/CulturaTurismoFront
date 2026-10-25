@@ -136,14 +136,14 @@ export default function EventDetailPage() {
         setIsLoading(true)
         setError("")
 
-        const [eventData, eventsList] = await Promise.all([
+        const [eventData, eventsPaged] = await Promise.all([
           getEventById(params.id),
-          getEvents(),
+          getEvents({ page: 1, perPage: 15 }),
         ])
 
         if (isMounted) {
           setEvent(eventData)
-          setAllEvents(eventsList)
+          setAllEvents(eventsPaged.data)
         }
       } catch (err) {
         if (isMounted) {

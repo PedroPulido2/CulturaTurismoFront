@@ -1,9 +1,12 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { coverImage } from "@/lib/cover-image"
-import { apiUrl } from "@/lib/api"
+import { getTourismPage } from "@/lib/tourism"
+import { Paginator, PerPageSelector } from "@/components/pagination"
+import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
+import { useDebouncedValue } from "@/lib/list-query"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 import { Search, X, SlidersHorizontal } from "lucide-react"
 import { categories } from "./data"
@@ -38,77 +41,98 @@ export default function AttractionsSection() {
   const [activeCategory, setActiveCategory] = useState<AttractionCategory>("Todos")
   const [searchQuery, setSearchQuery] = useState("")
   const [attractions, setAttractions] = useState<Attraction[]>([])
+  const [meta, setMeta] = useState<PageMeta>(EMPTY_META)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [perPage, setPerPage] = useState<number>(DEFAULT_PER_PAGE)
+  const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const router = useRouter()
+  const listRef = useRef<HTMLDivElement>(null)
 
   const { showAlert } = useAlert()
+
+  const scrollToList = () => {
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const debouncedSearch = useDebouncedValue(searchQuery, 400)
 
   const handleNavigateToDetail = (id: number | string) => {
     router.push(`${ROUTES.atractivos}/${id}`)
   }
 
+  // Contrato B: 1 query paginada por cambio (?search=&tipo=&page=&per_page=).
+  // El back filtra en nombre/descripcion + tipo exacto ANTES del paginate().
   useEffect(() => {
+    let cancelled = false
     const fetchAtractivos = async () => {
       try {
-        const response = await fetch(apiUrl("tourism"));
+        setIsLoading(true)
+        setError(null)
+        const paged = await getTourismPage({
+          page: currentPage,
+          perPage,
+          search: debouncedSearch,
+          tipo: activeCategory === "Todos" ? undefined : activeCategory,
+        })
 
-        if (!response.ok) throw new Error('Error en la red');
+        if (cancelled) return
+        const mappedData: Attraction[] = (paged.data || []).map((item) => {
+          const raw = item as unknown as BackendAtractivo
+          const direccion =
+            typeof raw.direccion === "object" && raw.direccion
+              ? raw.direccion.direccion
+              : "Sogamoso, Boyacá"
+          // Portada: url_foto (top-level) > foto is_portada > fotos[0].
+          const imageUrl = coverImage(item as unknown as Record<string, unknown>)
+            || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800"
 
-        const result = await response.json();
+          return {
+            id: raw.id_atractivo_turistico,
+            title: raw.nombre,
+            description: raw.descripcion || "Sin descripción disponible.",
+            image: imageUrl,
+            category: (raw.tipo as unknown as string) || "Patrimonio",
+            distance: direccion,
+            duration: raw.horario || "Horario flexible",
+            featured: false,
+          }
+        })
 
-        if (result.success && result.data) {
-          const visibleItems = result.data.filter((item: any) => {
-            if (!item) return false;
-            const visibleValue = item.is_visible !== undefined ? item.is_visible : item.is_visible;
-            // Retorna true si es undefined, true, 1, o la cadena "1"
-            return visibleValue === undefined || visibleValue === true || visibleValue === 1 || visibleValue === "1";
-          });
-
-          const mappedData: Attraction[] = (visibleItems || []).map((item: BackendAtractivo) => {
-            // Portada: url_foto (top-level) > foto is_portada > fotos[0].
-            const imageUrl = coverImage(item as unknown as Record<string, unknown>)
-              || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800";
-
-            return {
-              id: item.id_atractivo_turistico,
-              title: item.nombre,
-              description: item.descripcion || "Sin descripción disponible.",
-              image: imageUrl,
-              category: (item.tipo as any) || "Patrimonio",
-              distance: item.direccion ? item.direccion.direccion : "Sogamoso, Boyacá",
-              duration: item.horario || "Horario flexible",
-              featured: false,
-            };
-          });
-
-          setAttractions(mappedData);
-        }
+        setAttractions(mappedData)
+        setMeta(paged.meta)
       } catch (error) {
-        console.error("Error al obtener los atractivos:", error);
+        if (cancelled) return
+        console.error("Error al obtener los atractivos:", error)
+        setError("No se pudieron cargar los datos del servidor.")
         showAlert("error", "Error de conexión", "No se pudieron cargar los datos del servidor.")
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false)
       }
-    };
+    }
 
-    fetchAtractivos();
-  }, []);
+    fetchAtractivos()
+    return () => { cancelled = true }
+  }, [currentPage, perPage, debouncedSearch, activeCategory, showAlert])
 
-const filteredAttractions = useMemo(() => {
-  const query = searchQuery.trim().toLowerCase()
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page)
+    scrollToList()
+  }
 
-  return attractions.filter((attraction: Attraction) => {
-    const matchesCategory =
-      activeCategory === "Todos" ||
-      attraction.category === activeCategory
+  const handlePerPageChange = (n: number) => {
+    setPerPage(n)
+    setCurrentPage(1)
+    scrollToList()
+  }
 
-    const matchesSearch =
-      query === "" ||
-      (attraction.title ?? "").toLowerCase().includes(query)
+  // Al cambiar search (debounced) o filtro exacto → page=1 + scroll arriba.
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [debouncedSearch, activeCategory])
 
-    return matchesCategory && matchesSearch
-  })
-}, [activeCategory, attractions, searchQuery])
+  // Sin filtro en cliente: el back ya filtró (search + tipo) antes del paginate().
+  const filteredAttractions = attractions
 
   return (
     <section
@@ -293,7 +317,7 @@ const filteredAttractions = useMemo(() => {
               RESULTADOS
           ================================================== */}
 
-          <div className="min-w-0">
+          <div className="min-w-0" ref={listRef}>
 
             {/* ENCABEZADO DE RESULTADOS */}
             <div className="mb-6">
@@ -311,23 +335,14 @@ const filteredAttractions = useMemo(() => {
 
 
                   <p className="mt-1 text-sm text-gray-500">
-                    {filteredAttractions.length}{" "}
-                    {filteredAttractions.length === 1
+                    {meta.total}{" "}
+                    {meta.total === 1
                       ? "atractivo disponible"
                       : "atractivos disponibles"}
                   </p>
                 </div>
 
-                {/* CATEGORÍA ACTIVA */}
-
-                {activeCategory !== "Todos" && (
-
-                  <div className="flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#6b1d1d]" />
-                    {activeCategory}
-                  </div>
-
-                )}
+                <PerPageSelector value={perPage} onChange={handlePerPageChange} disabled={isLoading} />
 
               </div>
 
@@ -342,10 +357,7 @@ const filteredAttractions = useMemo(() => {
 
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-                {[
-                  1, 2, 3, 4,
-                  5, 6, 7, 8,
-                ].map((n) => (
+                {Array.from({ length: perPage > 8 ? 8 : perPage }).map((_, n) => (
 
                   <div
                     key={n}
@@ -359,37 +371,51 @@ const filteredAttractions = useMemo(() => {
 
                 ))}
               </div>
+            ) : error ? (
+              <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700">
+                {error}
+              </div>
+            ) : filteredAttractions.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-16 text-center">
+                <p className="text-base font-semibold text-gray-900">No se encontraron resultados</p>
+                <p className="mx-auto mt-1.5 max-w-md text-sm text-gray-500">Intenta cambiar la búsqueda o la categoría.</p>
+              </div>
             ) : (
 
               /* =================================================
-                 TARJETAS
+                 TARJETAS (página actual del servidor)
               ================================================== */
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  {filteredAttractions.map(
+                    (attraction) => (
 
-                {filteredAttractions.map(
-                  (attraction) => (
+                      <div
+                        key={attraction.id}
+                        className="group min-w-0"
+                      >
 
-                    <div
-                      key={attraction.id}
-                      className="group min-w-0"
-                    >
+                        <AttractionCard
+                          attraction={attraction}
+                          onLearnMore={() =>
+                            handleNavigateToDetail(
+                              attraction.id
+                            )
+                          }
+                        />
 
-                      <AttractionCard
-                        attraction={attraction}
-                        onLearnMore={() =>
-                          handleNavigateToDetail(
-                            attraction.id
-                          )
-                        }
-                      />
+                      </div>
 
-                    </div>
+                    )
+                  )}
 
-                  )
-                )}
+                </div>
 
-              </div>
+                <div className="mt-6 overflow-hidden rounded-2xl border border-gray-200 bg-white">
+                  <Paginator meta={meta} onPage={handlePageChange} disabled={isLoading} />
+                </div>
+              </>
 
             )}
 

@@ -1,12 +1,16 @@
 "use client"
 
-import { useEffect, useState } from "react"
+export const dynamic = "force-dynamic"
+
+import { useEffect, useState, useRef, useCallback } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Loader2 } from "lucide-react"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 
 import {
   getCulturalServices,
+  getCulturalServicesPage,
   getCulturalServiceById,
   createCulturalService,
   updateCulturalService,
@@ -22,17 +26,37 @@ import {
   type ArtisticArea,
   type ProfileTypeSc,
 } from "@/lib/cultural-services"
+import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
+import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
+import { useDebouncedValue } from "@/lib/list-query"
+import { getPublicoDirigidoCatalog, type CatalogItem } from "@/lib/catalogs"
 
 import { CulturalServicesTable } from "../servicios_culturales/cultural-services-table"
 import { CulturalServiceForm } from "../servicios_culturales/cultural-service-form"
 import { ManageCategoryDialog } from "../servicios_culturales/manage-category-dialog"
 
 export default function CulturalServicesPage() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const [view, setView] = useState<"table" | "form">("table")
-  
+
   const [services, setServices] = useState<CulturalService[]>([])
+  const [meta, setMeta] = useState<PageMeta>(EMPTY_META)
+  const [page, setPage] = useState(() => clampPage(searchParams.get("page")))
+  const [perPage, setPerPage] = useState(() => clampPerPage(searchParams.get("per_page") ?? DEFAULT_PER_PAGE))
+  const [visibility, setVisibility] = useState<VisibilityFilter>(() => {
+    const v = searchParams.get("is_visible")
+    return v === "true" ? "visible" : v === "false" ? "hidden" : "all"
+  })
   const [areas, setAreas] = useState<ArtisticArea[]>([])
   const [profiles, setProfiles] = useState<ProfileTypeSc[]>([])
+  const [publicos, setPublicos] = useState<CatalogItem[]>([])
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") ?? "")
+  const debouncedSearch = useDebouncedValue(searchQuery, 400)
+  const [serverArea, setServerArea] = useState<string>(() => searchParams.get("id_area_artistica") ?? "all")
+  const [serverTipo, setServerTipo] = useState<string>(() => searchParams.get("id_tipo_servicio") ?? "all")
+  const [serverPublico, setServerPublico] = useState<string>(() => searchParams.get("id_publico_dirigido") ?? "all")
+  const listRef = useRef<HTMLDivElement>(null)
 
   const [isLoading, setIsLoading] = useState(true)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -47,27 +71,105 @@ export default function CulturalServicesPage() {
   const { showAlert } = useAlert()
   const { confirm } = useConfirmation()
 
-  const loadAllData = async (showMainSpinner = true) => {
+  const syncUrl = useCallback((p: number, pp: number, vis: VisibilityFilter, search?: string, area?: string, tipo?: string, publico?: string) => {
+    const qs = new URLSearchParams()
+    qs.set("page", String(p))
+    qs.set("per_page", String(pp))
+    if (vis === "visible") qs.set("is_visible", "true")
+    else if (vis === "hidden") qs.set("is_visible", "false")
+    if (search && search.trim()) qs.set("search", search.trim())
+    if (area && area !== "all") qs.set("id_area_artistica", area)
+    if (tipo && tipo !== "all") qs.set("id_tipo_servicio", tipo)
+    if (publico && publico !== "all") qs.set("id_publico_dirigido", publico)
+    router.replace(`?${qs.toString()}`, { scroll: false })
+  }, [router])
+
+  // Contrato B: GET /api/admin/cultural-services?search=&ids=&page=&per_page=[&is_visible=]
+  const loadAllData = useCallback(async (
+    showMainSpinner = true,
+    p = page,
+    pp = perPage,
+    vis = visibility,
+    search: string = debouncedSearch,
+    area: string = serverArea,
+    tipo: string = serverTipo,
+    publico: string = serverPublico,
+  ) => {
     try {
       if (showMainSpinner) setIsLoading(true)
-      const [servicesData, areasData, profilesData] = await Promise.all([
-        getCulturalServices(),
+      const [servicesPaged, areasData, profilesData, publicosData] = await Promise.all([
+        getCulturalServicesPage({
+          page: p,
+          perPage: pp,
+          isVisible: vis === "all" ? undefined : vis === "visible",
+          search,
+          id_area_artistica: area === "all" ? undefined : area,
+          id_tipo_servicio: tipo === "all" ? undefined : tipo,
+          id_publico_dirigido: publico === "all" ? undefined : publico,
+          admin: true,
+        }),
         getArtisticAreas(),
         getProfileTypesSc(),
+        getPublicoDirigidoCatalog(),
       ])
-      setServices(servicesData)
+      setServices(servicesPaged.data)
+      setMeta(servicesPaged.meta)
       setAreas(areasData)
       setProfiles(profilesData)
-    } catch (err: any) {
-      showAlert("error", "Error de red", err.message || "No se pudieron obtener los datos.")
+      setPublicos(publicosData)
+    } catch (err: unknown) {
+      showAlert("error", "Error de red", err instanceof Error ? err.message : "No se pudieron obtener los datos.")
     } finally {
       if (showMainSpinner) setIsLoading(false)
     }
-  }
+  }, [page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico, showAlert])
 
   useEffect(() => {
-    loadAllData(true)
-  }, [])
+    loadAllData(true, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
+  }, [page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico, loadAllData])
+
+  // Al cambiar search (debounced) o filtros exactos → page=1 + URL + scroll.
+  // Se omite el primer render para no pisar ?page= de un link compartido.
+  const firstReset = useRef(true)
+  useEffect(() => {
+    if (firstReset.current) { firstReset.current = false; return }
+    setPage(1)
+    syncUrl(1, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, serverArea, serverTipo, serverPublico, visibility, perPage])
+
+  const handleServerFilter = (kind: "area" | "tipo" | "publico", v: string) => {
+    if (kind === "area") setServerArea(v)
+    else if (kind === "tipo") setServerTipo(v)
+    else setServerPublico(v)
+    setPage(1)
+    const area = kind === "area" ? v : serverArea
+    const tipo = kind === "tipo" ? v : serverTipo
+    const publico = kind === "publico" ? v : serverPublico
+    syncUrl(1, perPage, visibility, debouncedSearch, area, tipo, publico)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const handlePageChange = (p: number) => {
+    setPage(p)
+    syncUrl(p, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const handlePerPageChange = (pp: number) => {
+    setPerPage(pp)
+    setPage(1)
+    syncUrl(1, pp, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const handleVisibilityChange = (vis: VisibilityFilter) => {
+    setVisibility(vis)
+    setPage(1)
+    syncUrl(1, perPage, vis, debouncedSearch, serverArea, serverTipo, serverPublico)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
   const openCreateDialog = () => {
     setEditingService(null)
@@ -105,7 +207,7 @@ export default function CulturalServicesPage() {
             await createCulturalService(formData)
             showAlert("success", "Registrado", `El ID estaba duplicado. Se registró con ${retryId}.`)
             setView("table")
-            await loadAllData(false)
+            await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
             return
           }
           throw err
@@ -113,7 +215,7 @@ export default function CulturalServicesPage() {
         showAlert("success", "Registrado", "Nuevo servicio cultural guardado con éxito.")
       }
       setView("table")
-      await loadAllData(false)
+      await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
     } catch (err: any) {
       showAlert("error", "Error al guardar", err.message || "Hubo un problema procesando la solicitud.")
     }
@@ -129,6 +231,7 @@ export default function CulturalServicesPage() {
         "Visibilidad actualizada",
         isVisible ? "El servicio ahora es visible en la vitrina." : "El servicio ahora está oculto en la vitrina."
       )
+      await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
     } catch (err: unknown) {
       setServices((prev) => prev.map((s) => (s.id === service.id ? { ...s, is_visible: !isVisible } : s)))
       showAlert("error", "Error de visibilidad", err instanceof Error ? err.message : "No se pudo cambiar la visibilidad.")
@@ -151,7 +254,7 @@ export default function CulturalServicesPage() {
     try {
       await deleteCulturalService(service.id)
       showAlert("success", "Eliminado", "El registro cultural ha sido eliminado permanentemente.")
-      await loadAllData(false)
+      await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
     } catch (err: any) {
       showAlert("error", "Error al eliminar", err.message || "Ocurrió un error en el servidor.")
     } finally {
@@ -212,21 +315,42 @@ export default function CulturalServicesPage() {
   }
 
   return (
-    <div className="container mx-auto p-4 sm:p-6 space-y-6">
-      
+    <div className="container mx-auto p-4 sm:p-6 space-y-6" ref={listRef}>
+
       {view === "table" ? (
-        <CulturalServicesTable
-          services={services}
-          areas={areas}
-          profiles={profiles}
-          isLoading={isLoading}
-          fetchingServiceId={fetchingServiceId}
-          togglingServiceId={togglingServiceId}
-          onEdit={openEditDialog}
-          onDelete={handleDeleteService}
-          onToggleVisibility={handleToggleVisibility}
-          onAdd={openCreateDialog}
-        />
+        <>
+          <TableToolbar
+            perPage={perPage}
+            onPerPage={handlePerPageChange}
+            visibility={visibility}
+            onVisibility={handleVisibilityChange}
+            showVisibility
+            disabled={isLoading}
+          />
+          <CulturalServicesTable
+            services={services}
+            areas={areas}
+            profiles={profiles}
+            publicos={publicos}
+            isLoading={isLoading}
+            fetchingServiceId={fetchingServiceId}
+            togglingServiceId={togglingServiceId}
+            serverSearch={searchQuery}
+            onServerSearchChange={setSearchQuery}
+            serverArea={serverArea}
+            serverTipo={serverTipo}
+            serverPublico={serverPublico}
+            onServerFilter={handleServerFilter}
+            metaTotal={meta.total}
+            onEdit={openEditDialog}
+            onDelete={handleDeleteService}
+            onToggleVisibility={handleToggleVisibility}
+            onAdd={openCreateDialog}
+          />
+          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <Paginator meta={meta} onPage={handlePageChange} disabled={isLoading} />
+          </div>
+        </>
       ) : (
         <CulturalServiceForm
           initialData={editingService}

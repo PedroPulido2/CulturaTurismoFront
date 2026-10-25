@@ -2,6 +2,8 @@
 import type { Prestador, Guia, TipoCocina } from "./types"
 import { useAlert } from "@/components/global-alert"
 import { apiUrl, API_BASE as API_URL, getAuthHeaders } from "@/lib/api"
+import { parseMeta, type PageMeta, type Paged } from "@/lib/pagination"
+import { buildListQuery } from "@/lib/list-query"
 
 async function safeFetchJson(url: string) {
     try {
@@ -200,6 +202,49 @@ async function authFetchJson(url: string) {
 // =========================================================================
 // 1. OBTENER Y NORMALIZAR TODOS LOS PRESTADORES Y GUÍAS
 // =========================================================================
+/**
+ * UNA PÁGINA por ruta admin: GET /api/admin/{hotel|restaurant|agency|guide}?page=&per_page=[&is_visible=].
+ * Solo admin acepta is_visible; el front nunca lo manda a rutas públicas.
+ * Retorna {data, meta} por ruta; last_page/total SOLO desde meta.
+ */
+export async function fetchPrestadoresPageAdmin(
+    route: "hotel" | "restaurant" | "agency" | "guide",
+    opts?: {
+        page?: number;
+        perPage?: number;
+        isVisible?: boolean;
+        search?: string;
+        id_tipo_cocina?: string;
+        id_tipo_agencia?: string;
+        id_especialidad?: string;
+        id_disponibilidad?: string;
+        id_tipo_publico?: string;
+    },
+): Promise<Paged<unknown>> {
+    const page = Math.max(Math.floor(Number(opts?.page) || 1), 1);
+    const perPage = Math.min(Math.max(Math.floor(Number(opts?.perPage) || 15), 1), 50);
+    const filters = {
+        id_tipo_cocina: route === "restaurant" ? opts?.id_tipo_cocina : undefined,
+        id_tipo_agencia: route === "agency" ? opts?.id_tipo_agencia : undefined,
+        id_especialidad: route === "guide" ? opts?.id_especialidad : undefined,
+        id_disponibilidad: route === "guide" ? opts?.id_disponibilidad : undefined,
+        id_tipo_publico: route === "guide" ? opts?.id_tipo_publico : undefined,
+    };
+    const qs = buildListQuery({ page, perPage, isVisible: opts?.isVisible, search: opts?.search, filters });
+    const json = await authFetchJson(`${API_URL}/admin/${route}${qs}`);
+    if (json.success && Array.isArray(json.data)) {
+        return { data: json.data, meta: parseMeta(json, page, perPage) };
+    }
+    if (json.status === 404 || json.status === 405) {
+        const pubQs = buildListQuery({ page, perPage, search: opts?.search, filters });
+        const pub = await safeFetchJson(`${API_URL}/${route}${pubQs}`);
+        if (pub.success && Array.isArray(pub.data)) {
+            return { data: pub.data, meta: parseMeta(pub, page, perPage) };
+        }
+    }
+    return { data: [], meta: parseMeta(json, page, perPage) };
+}
+
 export async function fetchAllPrestadoresYGuias() {
     try {
         // Listas admin (visibles + ocultos, con token + permiso Prestadores Servicios).

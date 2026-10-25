@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "@/components/ui/select"
@@ -42,6 +42,12 @@ interface AttractionsTableProps {
   onToggleActive: (id: string, is_visible: boolean) => void
   onDelete: (id: string) => void
   onAddClick: () => void
+  // Contrato B: filtros server-side controlados por el padre (URL + query).
+  serverSearch?: string
+  onServerSearchChange?: (v: string) => void
+  serverCategory?: string
+  onServerCategoryChange?: (v: string) => void
+  metaTotal?: number
 }
 
 const categories = [
@@ -71,21 +77,23 @@ export function AttractionsTable({
   onEdit,
   onDelete,
   onAddClick,
+  serverSearch,
+  onServerSearchChange,
+  serverCategory,
+  onServerCategoryChange,
+  metaTotal,
 }: AttractionsTableProps) {
-  const [searchQuery, setSearchQuery] = useState("")
-  const [categoryFilter, setCategoryFilter] = useState("all")
+  const [localSearch, setLocalSearch] = useState("")
+  const [localCategory, setLocalCategory] = useState("all")
   const { confirm } = useConfirmation()
 
-  const filteredAttractions = useMemo(() => {
-    return attractions.filter((attraction) => {
-      const matchesSearch =
-        attraction.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        attraction.address.toLowerCase().includes(searchQuery.toLowerCase())
-      const matchesCategory =
-        categoryFilter === "all" || attraction.category === categoryFilter
-      return matchesSearch && matchesCategory
-    })
-  }, [attractions, searchQuery, categoryFilter])
+  // Si el padre controla los filtros (contrato B), la tabla no filtra en cliente:
+  // el back ya filtró (search + tipo) antes del paginate().
+  const searchQuery = serverSearch ?? localSearch
+  const setSearchQuery = onServerSearchChange ?? setLocalSearch
+  const categoryFilter = serverCategory ?? localCategory
+  const setCategoryFilter = onServerCategoryChange ?? setLocalCategory
+  const filteredAttractions = attractions
 
   const handleDeleteClick = async (attraction: Attraction) => {
     const isConfirmed = await confirm({
@@ -135,7 +143,7 @@ export function AttractionsTable({
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Total Atractivos</p>
           <p className="text-2xl font-bold text-gray-900">
-            {isLoading ? "..." : attractions.length}
+            {isLoading ? "..." : (metaTotal ?? attractions.length)}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
@@ -338,13 +346,14 @@ export function AttractionsTable({
         </Table>
       </div>
 
-      {/* Results count */}
+      {/* Results count: total desde meta del server (post-filtro) */}
       {!isLoading && (
         <div className="px-6 py-3 border-t border-gray-200 bg-gray-50">
           <p className="text-sm text-gray-600">
             Mostrando{" "}
             <span className="font-medium">{filteredAttractions.length}</span> de{" "}
-            <span className="font-medium">{attractions.length}</span> atractivos
+            <span className="font-medium">{metaTotal ?? attractions.length}</span> atractivos
+            {serverSearch !== undefined || serverCategory !== undefined ? " (filtro del servidor)" : ""}
           </p>
         </div>
       )}

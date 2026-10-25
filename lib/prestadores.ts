@@ -2,6 +2,8 @@
 
 import { apiUrl } from "@/lib/api"
 import { gdriveUrl } from "@/lib/events"
+import { parseMeta, type Paged } from "@/lib/pagination"
+import { buildListQuery } from "@/lib/list-query"
 import type { Provider, ProviderCategory } from "@/app/(public)/prestadores_servicios/provider-card"
 
 /** Categoría de la UI (tabs/filtros) */
@@ -141,11 +143,64 @@ export function normalizeProvider(item: any, category: ProviderCategory): Provid
   } as Provider
 }
 
+export type ProviderFilters = {
+  page?: number;
+  perPage?: number;
+  search?: string;
+  id_tipo_cocina?: string;
+  id_tipo_agencia?: string;
+  id_especialidad?: string;
+  id_disponibilidad?: string;
+  id_tipo_publico?: string;
+};
+
 /**
- * Descarga TODAS las páginas de una categoría (?per_page=50) para que el
- * buscador, el filtro de cocina y la paginación de 20 operen sobre el
- * conjunto completo del lado del cliente. Compatible con el shape viejo
- * (lista sin meta).
+ * Contrato B — una sola página por categoría, filtros server-side antes del paginate().
+ * - hotel: ?search= (nombre)
+ * - restaurant: ?search= (nombre, platos_principales) + ?id_tipo_cocina=
+ * - agency: ?search= (nombre, destinos_principales) + ?id_tipo_agencia=
+ * - guide: ?search= (nombre, idiomas, principales_atractivos, descripcion)
+ *   + ?id_especialidad=, ?id_disponibilidad=, ?id_tipo_publico=
+ * Pública: NUNCA manda is_visible. Retorna {data, meta}; last_page/total SOLO desde meta.
+ */
+export async function fetchProvidersPage(
+  tab: PrestadorTab,
+  opts?: ProviderFilters,
+): Promise<Paged<Provider>> {
+  const { route, category } = PRESTADOR_ENDPOINTS[tab];
+  const page = Math.max(Math.floor(Number(opts?.page) || 1), 1);
+  const perPage = Math.min(Math.max(Math.floor(Number(opts?.perPage) || 15), 1), 50);
+
+  const qs = buildListQuery({
+    page,
+    perPage,
+    search: opts?.search,
+    filters: {
+      id_tipo_cocina: tab === "restaurantes" ? opts?.id_tipo_cocina : undefined,
+      id_tipo_agencia: tab === "agencias" ? opts?.id_tipo_agencia : undefined,
+      id_especialidad: tab === "guias" ? opts?.id_especialidad : undefined,
+      id_disponibilidad: tab === "guias" ? opts?.id_disponibilidad : undefined,
+      id_tipo_publico: tab === "guias" ? opts?.id_tipo_publico : undefined,
+    },
+  });
+
+  const res = await fetch(apiUrl(`${route}${qs}`));
+  if (!res.ok) {
+    throw new Error("No se pudo obtener la información de los prestadores.");
+  }
+  const json: PaginatedResponse & { message?: string } = await res.json();
+  if (json.success === false || !Array.isArray(json.data)) {
+    throw new Error(json.message || "Error inesperado del servidor.");
+  }
+  return {
+    data: json.data.map((item) => normalizeProvider(item, category)),
+    meta: parseMeta(json, page, perPage),
+  };
+}
+
+/**
+ * LEGACY: descarga TODAS las páginas (para destacados). No usar para listados:
+ * los listados deben pedir una sola página con fetchProvidersPage.
  */
 export async function fetchAllProviders(tab: PrestadorTab): Promise<Provider[]> {
   const { route, category } = PRESTADOR_ENDPOINTS[tab]

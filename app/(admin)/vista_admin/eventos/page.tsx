@@ -1,22 +1,52 @@
 "use client"
 
-import { useState, useEffect } from "react"
+export const dynamic = "force-dynamic"
+
+import { useState, useEffect, useMemo, useRef, useCallback } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { EventsTable } from "./events-table"
 import { EventForm } from "./event-form"
 import { PostEventForm } from "./post-event-form"
 import { type EventRecord, type EventPayload, getAdminEvents, getEventById, toggleEventVisibility, createEvent, updateEvent, deleteEvent } from "@/lib/events"
 import { nextPrefixedId } from "@/lib/ids"
 import { useAlert } from "@/components/global-alert"
+import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
+import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
+import { useDebouncedValue } from "@/lib/list-query"
 
 export default function AdminEventsPage() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const [view, setView] = useState<"table" | "form" | "post-event">("table")
   const [events, setEvents] = useState<EventRecord[]>([])
+  const [meta, setMeta] = useState<PageMeta>(EMPTY_META)
+  const [page, setPage] = useState(() => clampPage(searchParams.get("page")))
+  const [perPage, setPerPage] = useState(() => clampPerPage(searchParams.get("per_page") ?? DEFAULT_PER_PAGE))
+  const [visibility, setVisibility] = useState<VisibilityFilter>(() => {
+    const v = searchParams.get("is_visible")
+    return v === "true" ? "visible" : v === "false" ? "hidden" : "all"
+  })
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") ?? "")
+  const debouncedSearch = useDebouncedValue(searchQuery, 400)
+  const [activeTipo, setActiveTipo] = useState<string>(() => searchParams.get("tipo") ?? "all")
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [fetchingEventId, setFetchingEventId] = useState<string | null>(null)
   const [error, setError] = useState("")
+  const listRef = useRef<HTMLDivElement>(null)
 
   const { showAlert } = useAlert()
+
+  const syncUrl = useCallback((p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string) => {
+    const qs = new URLSearchParams()
+    qs.set("page", String(p))
+    qs.set("per_page", String(pp))
+    if (vis === "visible") qs.set("is_visible", "true")
+    else if (vis === "hidden") qs.set("is_visible", "false")
+    if (search && search.trim()) qs.set("search", search.trim())
+    if (tipo && tipo !== "all") qs.set("tipo", tipo)
+    router.replace(`?${qs.toString()}`, { scroll: false })
+  }, [router])
 
   // Estados de edición
   const [currentEvent, setCurrentEvent] = useState<EventRecord | null>(null)
@@ -36,12 +66,20 @@ export default function AdminEventsPage() {
     }
   }
 
-  const loadEvents = async () => {
+  // Contrato B: GET /api/admin/event?search=&tipo=&page=&per_page=[&is_visible=]
+  const loadEvents = useCallback(async (p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string) => {
     try {
       setIsLoading(true)
       setError("")
-      const data = await getAdminEvents()
-      setEvents(data)
+      const paged = await getAdminEvents({
+        page: p,
+        perPage: pp,
+        isVisible: vis === "all" ? undefined : vis === "visible",
+        search,
+        tipo: !tipo || tipo === "all" ? undefined : tipo,
+      })
+      setEvents(paged.data)
+      setMeta(paged.meta)
     } catch (err) {
       const msg = err instanceof Error ? err.message : "No se pudieron cargar los eventos."
       setError(msg)
@@ -49,7 +87,7 @@ export default function AdminEventsPage() {
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [showAlert])
 
   const handleToggleVisibility = async (id: string, isVisible: boolean) => {
     setEvents((prev) => prev.map((e) => (e.id === id ? { ...e, isVisible } : e)))
@@ -60,16 +98,61 @@ export default function AdminEventsPage() {
         "Visibilidad actualizada",
         isVisible ? "El evento ahora es visible en la vitrina." : "El evento ahora está oculto en la vitrina."
       )
+      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
     } catch (err) {
-      loadEvents()
+      loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
       const msg = err instanceof Error ? err.message : "No se pudo cambiar la visibilidad del evento."
       showAlert("error", "Error de visibilidad", msg)
     }
   }
 
   useEffect(() => {
-    loadEvents()
-  }, [])
+    loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
+  }, [page, perPage, visibility, debouncedSearch, activeTipo, loadEvents])
+
+  // Al cambiar search (debounced), filtro, visibilidad o perPage → page=1 + URL + scroll.
+  // Se omite el primer render para no pisar ?page= de un link compartido.
+  const firstReset = useRef(true)
+  useEffect(() => {
+    if (firstReset.current) { firstReset.current = false; return }
+    setPage(1)
+    syncUrl(1, perPage, visibility, debouncedSearch, activeTipo)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, activeTipo, visibility, perPage])
+
+  const tipoOptions = useMemo(() => {
+    const list = Array.from(new Set(events.map((e) => e.tipo).filter(Boolean))).sort()
+    if (activeTipo !== "all" && !list.includes(activeTipo)) list.push(activeTipo)
+    return list.sort()
+  }, [events, activeTipo])
+
+  const handlePageChange = (p: number) => {
+    setPage(p)
+    syncUrl(p, perPage, visibility, debouncedSearch, activeTipo)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const handlePerPageChange = (pp: number) => {
+    setPerPage(pp)
+    setPage(1)
+    syncUrl(1, pp, visibility, debouncedSearch, activeTipo)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const handleVisibilityChange = (vis: VisibilityFilter) => {
+    setVisibility(vis)
+    setPage(1)
+    syncUrl(1, perPage, vis, debouncedSearch, activeTipo)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const handleTipoChange = (v: string) => {
+    setActiveTipo(v)
+    setPage(1)
+    syncUrl(1, perPage, visibility, debouncedSearch, v)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
   const handleDeleteEvent = async (event: EventRecord) => {
     try {
@@ -78,7 +161,7 @@ export default function AdminEventsPage() {
       await deleteEvent(event.id)
       showAlert("success", "Evento eliminado", `El evento "${event.nombre}" fue eliminado exitosamente.`)
     } catch (error) {
-      loadEvents() // Revert on failure
+      loadEvents(page, perPage, visibility, debouncedSearch, activeTipo) // Revert on failure
       const msg = error instanceof Error ? error.message : "No se pudo eliminar el evento. Inténtalo de nuevo."
       showAlert("error", "Error al eliminar", msg)
     }
@@ -106,7 +189,7 @@ export default function AdminEventsPage() {
             const retryId = nextPrefixedId([...events.map((e) => e.id), payload.id_evento], "EVT", 3).full
             await createEvent({ ...payload, id_evento: retryId })
             showAlert("success", "Evento creado", `El ID estaba duplicado. Se registró con ${retryId}.`)
-            await loadEvents()
+            await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
             setView("table")
             setCurrentEvent(null)
             return
@@ -114,7 +197,7 @@ export default function AdminEventsPage() {
           throw err
         }
       }
-      await loadEvents()
+      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
       setView("table")
       showAlert(
         "success",
@@ -136,7 +219,7 @@ export default function AdminEventsPage() {
   const handleSavePostEvent = async (asistentes: string, impacto: string) => {
     try {
       // await savePostEventService(currentEvent?.id, asistentes, impacto)
-      await loadEvents()
+      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
       setView("table")
       showAlert("success", "Registro post-evento", "Los resultados del evento han sido guardados exitosamente.")
       setCurrentEvent(null)
@@ -186,11 +269,25 @@ export default function AdminEventsPage() {
 
   // Renderizado de la Tabla Principal con el nuevo diseño
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto p-6 space-y-6" ref={listRef}>
+      <TableToolbar
+        perPage={perPage}
+        onPerPage={handlePerPageChange}
+        visibility={visibility}
+        onVisibility={handleVisibilityChange}
+        showVisibility
+        disabled={isLoading}
+      />
       <EventsTable
         events={events}
         isLoading={isLoading}
         fetchingEventId={fetchingEventId}
+        serverSearch={searchQuery}
+        onServerSearchChange={setSearchQuery}
+        serverTipo={activeTipo}
+        onServerTipoChange={handleTipoChange}
+        tipoOptions={tipoOptions}
+        metaTotal={meta.total}
         onAdd={() => {
           setCurrentEvent(null)
           setView("form")
@@ -203,6 +300,14 @@ export default function AdminEventsPage() {
           setView("post-event")
         }}
       />
+      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <Paginator meta={meta} onPage={handlePageChange} disabled={isLoading} />
+      </div>
+      {error && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-center text-sm text-red-700">
+          {error}
+        </div>
+      )}
     </div>
   )
 }

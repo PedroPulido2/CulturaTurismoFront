@@ -1,12 +1,19 @@
 "use client"
 
-import { useState, useEffect } from "react"
+export const dynamic = "force-dynamic"
+
+import { useState, useEffect, useRef, useCallback } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { AttractionsTable, Attraction } from "../atracciones/page"
 import { AttractionForm } from "../atracciones/attraction-form"
 import { useAlert } from "@/components/global-alert"
 import { apiUrl, getAuthHeaders } from "@/lib/api"
 import { mapearRedesSociales } from "@/lib/redes-sociales"
 import { nextPrefixedId } from "@/lib/ids"
+import { getTourismPage } from "@/lib/tourism"
+import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
+import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
+import { useDebouncedValue } from "@/lib/list-query"
 
 function mapAttractionItem(item: any): Attraction {
     // Prioridad: url_foto top-level de la API sobre fotos[].portada (mapeo actual)
@@ -73,13 +80,37 @@ export async function getAttractionDetail(id: string): Promise<Attraction | null
 }
 
 export default function AdminTourismPage() {
+    const router = useRouter()
+    const searchParams = useSearchParams()
     const [view, setView] = useState<"table" | "form">("table")
     const [currentAttraction, setCurrentAttraction] = useState<Attraction | null>(null)
     const [attractions, setAttractions] = useState<Attraction[]>([])
+    const [meta, setMeta] = useState<PageMeta>(EMPTY_META)
+    const [page, setPage] = useState(() => clampPage(searchParams.get("page")))
+    const [perPage, setPerPage] = useState(() => clampPerPage(searchParams.get("per_page") ?? DEFAULT_PER_PAGE))
+    const [visibility, setVisibility] = useState<VisibilityFilter>(() => {
+        const v = searchParams.get("is_visible")
+        return v === "true" ? "visible" : v === "false" ? "hidden" : "all"
+    })
+    const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") ?? "")
+    const debouncedSearch = useDebouncedValue(searchQuery, 400)
+    const [activeTipo, setActiveTipo] = useState<string>(() => searchParams.get("tipo") ?? "all")
     const [isLoading, setIsLoading] = useState(true)
     const [fetchingId, setFetchingId] = useState<string | null>(null)
+    const listRef = useRef<HTMLDivElement>(null)
 
     const { showAlert } = useAlert()
+
+    const syncUrl = useCallback((p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string) => {
+        const qs = new URLSearchParams()
+        qs.set("page", String(p))
+        qs.set("per_page", String(pp))
+        if (vis === "visible") qs.set("is_visible", "true")
+        else if (vis === "hidden") qs.set("is_visible", "false")
+        if (search && search.trim()) qs.set("search", search.trim())
+        if (tipo && tipo !== "all") qs.set("tipo", tipo)
+        router.replace(`?${qs.toString()}`, { scroll: false })
+    }, [router])
 
     const handleEdit = async (attraction: Attraction) => {
         try {
@@ -122,6 +153,7 @@ export default function AdminTourismPage() {
             }
 
             showAlert("success", "Visibilidad actualizada", is_visible ? "El atractivo ahora es visible al público." : "El atractivo ahora está oculto.")
+            await fetchAttractions(page, perPage, visibility, debouncedSearch, activeTipo)
         } catch (error) {
             console.error("Error al cambiar visibilidad:", error);
 
@@ -135,42 +167,73 @@ export default function AdminTourismPage() {
         }
     };
 
-    // 2. CARGAR TODOS LOS ATRACTIVOS (GET /api/admin/tourism: visibles + ocultos, con token)
-    const fetchAttractions = async () => {
+    // 2. Contrato B: GET /api/admin/tourism?search=&tipo=&page=&per_page=[&is_visible=]
+    const fetchAttractions = useCallback(async (p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string) => {
         setIsLoading(true)
         try {
-            const response = await fetch(apiUrl("admin/tourism?per_page=50"), {
-                headers: { Accept: "application/json", ...getAuthHeaders() },
+            const paged = await getTourismPage({
+                page: p,
+                perPage: pp,
+                isVisible: vis === "all" ? undefined : vis === "visible",
+                search,
+                tipo: !tipo || tipo === "all" ? undefined : tipo,
+                admin: true,
             })
-            if (response.status === 401) {
-                throw new Error("Sesión expirada o sin permiso del módulo Atractivos Turísticos (401).")
-            }
-            // Fallback solo si el backend anterior no expone /admin/* (404/405)
-            let result: { success?: boolean; data?: unknown[] } | null = null
-            if (response.status === 404 || response.status === 405) {
-                const fallback = await fetch(apiUrl("tourism"))
-                if (!fallback.ok) throw new Error("Error en el servidor")
-                result = await fallback.json()
-            } else {
-                if (!response.ok) throw new Error("Error en el servidor")
-                result = await response.json()
-            }
-
-            if (result?.success && result?.data) {
-                const mapped: Attraction[] = result.data.map((item: any) => mapAttractionItem(item))
-                setAttractions(mapped)
-            }
+            const mapped: Attraction[] = paged.data.map((item: unknown) => mapAttractionItem(item))
+            setAttractions(mapped)
+            setMeta(paged.meta)
         } catch (error) {
             console.error("Error al cargar atractivos:", error)
             showAlert("error", "Error de conexión", "No se pudieron cargar los datos del servidor.")
         } finally {
             setIsLoading(false)
         }
-    }
+    }, [showAlert])
 
     useEffect(() => {
-        fetchAttractions()
-    }, [])
+        fetchAttractions(page, perPage, visibility, debouncedSearch, activeTipo)
+    }, [page, perPage, visibility, debouncedSearch, activeTipo, fetchAttractions])
+
+    // Al cambiar search (debounced), filtro, visibilidad o perPage → page=1 + URL + scroll.
+    // Se omite el primer render para no pisar ?page= de un link compartido.
+    const firstReset = useRef(true)
+    useEffect(() => {
+        if (firstReset.current) { firstReset.current = false; return }
+        setPage(1)
+        syncUrl(1, perPage, visibility, debouncedSearch, activeTipo)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }, [debouncedSearch, activeTipo, visibility, perPage, syncUrl])
+
+    const handlePageChange = (p: number) => {
+        setPage(p)
+        syncUrl(p, perPage, visibility, debouncedSearch, activeTipo)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+
+    const handlePerPageChange = (pp: number) => {
+        setPerPage(pp)
+        setPage(1)
+        syncUrl(1, pp, visibility, debouncedSearch, activeTipo)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+
+    const handleVisibilityChange = (vis: VisibilityFilter) => {
+        setVisibility(vis)
+        setPage(1)
+        syncUrl(1, perPage, vis, debouncedSearch, activeTipo)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+
+    const handleSearchChange = (v: string) => {
+        setSearchQuery(v)
+    }
+
+    const handleTipoChange = (v: string) => {
+        setActiveTipo(v)
+        setPage(1)
+        syncUrl(1, perPage, visibility, debouncedSearch, v)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
 
     // 3. CREAR O EDITAR ATRACTIVO (POST / PUT a Laravel)
     const handleSave = async (data: Partial<Attraction> & {
@@ -294,7 +357,7 @@ export default function AdminTourismPage() {
                     if (retryRes.ok) {
                         const retryJson = await retryRes.json()
                         if (retryJson.success) {
-                            await fetchAttractions()
+                            await fetchAttractions(page, perPage, visibility, debouncedSearch, activeTipo)
                             setView("table")
                             showAlert("success", "Atractivo registrado", `El ID estaba duplicado. Se registró con ${retry}.`)
                             setCurrentAttraction(null)
@@ -310,7 +373,7 @@ export default function AdminTourismPage() {
 
             const result = await response.json()
             if (result.success) {
-                await fetchAttractions()
+                await fetchAttractions(page, perPage, visibility, debouncedSearch, activeTipo)
                 setView("table")
                 showAlert(
                     "success",
@@ -357,20 +420,38 @@ export default function AdminTourismPage() {
     };
 
     return (
-        <div className="p-6 max-w-7xl mx-auto space-y-6">
+        <div className="p-6 max-w-7xl mx-auto space-y-6" ref={listRef}>
             {view === "table" ? (
-                <AttractionsTable
-                    attractions={attractions}
-                    isLoading={isLoading}
-                    fetchingId={fetchingId}
-                    onEdit={handleEdit}
-                    onDelete={handleDelete}
-                    onToggleActive={handleToggleActive}
-                    onAddClick={() => {
-                        setCurrentAttraction(null)
-                        setView("form")
-                    }}
-                />
+                <>
+                    <TableToolbar
+                        perPage={perPage}
+                        onPerPage={handlePerPageChange}
+                        visibility={visibility}
+                        onVisibility={handleVisibilityChange}
+                        showVisibility
+                        disabled={isLoading}
+                    />
+                    <AttractionsTable
+                        attractions={attractions}
+                        isLoading={isLoading}
+                        fetchingId={fetchingId}
+                        onEdit={handleEdit}
+                        onDelete={handleDelete}
+                        onToggleActive={handleToggleActive}
+                        serverSearch={searchQuery}
+                        onServerSearchChange={handleSearchChange}
+                        serverCategory={activeTipo}
+                        onServerCategoryChange={handleTipoChange}
+                        metaTotal={meta.total}
+                        onAddClick={() => {
+                            setCurrentAttraction(null)
+                            setView("form")
+                        }}
+                    />
+                    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+                        <Paginator meta={meta} onPage={handlePageChange} disabled={isLoading} />
+                    </div>
+                </>
             ) : (
                 <AttractionForm
                     attraction={currentAttraction}

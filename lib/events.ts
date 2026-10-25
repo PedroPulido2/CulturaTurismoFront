@@ -1,6 +1,8 @@
 "use client";
 
 import { apiUrl as _apiUrl, API_BASE as API_BASE_URL, API_ORIGIN } from "./api";
+import { parseMeta, type Paged } from "./pagination";
+import { buildListQuery } from "./list-query";
 
 export const FALLBACK_IMAGES = [
   "https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?w=800&h=1000&fit=crop", // Festividad dorada / ámbar
@@ -283,8 +285,12 @@ export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
   };
 }
 
-export async function getEvents() {
-  const response = await fetch(apiUrl("/event"), {
+export async function getEvents(opts?: { page?: number; perPage?: number; search?: string; tipo?: string }): Promise<Paged<EventRecord>> {
+  const page = Math.max(Math.floor(Number(opts?.page) || 1), 1);
+  const perPage = Math.min(Math.max(Math.floor(Number(opts?.perPage) || 15), 1), 50);
+  // Contrato B — search en nombre/descripcion/organizador + ?tipo=. Pública: NUNCA is_visible.
+  const qs = buildListQuery({ page, perPage, search: opts?.search, filters: { tipo: opts?.tipo } });
+  const response = await fetch(apiUrl(`/event${qs}`), {
     headers: { Accept: "application/json" },
   });
   const data = await readJsonResponse(response);
@@ -293,7 +299,10 @@ export async function getEvents() {
     throw new Error(getResponseMessage(data, "No se pudieron cargar los eventos."));
   }
 
-  return extractEventList(data).map(mapBackendEvent);
+  return {
+    data: extractEventList(data).map((e, i) => mapBackendEvent(e, i)),
+    meta: parseMeta(data, page, perPage),
+  };
 }
 
 export async function getEventById(id: string) {
@@ -317,14 +326,13 @@ export async function getEventById(id: string) {
  * ?is_visible=true|false y ?page&per_page. Sin token: 401.
  * Fallback a vitrina pública solo si el backend no expone /admin/* (404/405).
  */
-export async function getAdminEvents(opts?: { isVisible?: boolean; page?: number; perPage?: number }) {
+export async function getAdminEvents(opts?: { isVisible?: boolean; page?: number; perPage?: number; search?: string; tipo?: string }): Promise<Paged<EventRecord>> {
   const { getAuthHeaders } = await import("./api");
 
-  const params = new URLSearchParams();
-  if (opts?.isVisible !== undefined) params.set("is_visible", String(opts.isVisible));
-  if (opts?.page !== undefined) params.set("page", String(opts.page));
-  if (opts?.perPage !== undefined) params.set("per_page", String(opts.perPage));
-  const qs = params.toString() ? `?${params.toString()}` : "";
+  const page = Math.max(Math.floor(Number(opts?.page) || 1), 1);
+  const perPage = Math.min(Math.max(Math.floor(Number(opts?.perPage) || 15), 1), 50);
+  // Contrato B + solo admin acepta ?is_visible=true|false.
+  const qs = buildListQuery({ page, perPage, isVisible: opts?.isVisible, search: opts?.search, filters: { tipo: opts?.tipo } });
 
   try {
     const adminResponse = await fetch(apiUrl(`/admin/event${qs}`), {
@@ -333,7 +341,10 @@ export async function getAdminEvents(opts?: { isVisible?: boolean; page?: number
 
     if (adminResponse.ok) {
       const adminData = await readJsonResponse(adminResponse);
-      return extractEventList(adminData).map(mapBackendEvent);
+      return {
+        data: extractEventList(adminData).map((e, i) => mapBackendEvent(e, i)),
+        meta: parseMeta(adminData, page, perPage),
+      };
     }
     if (adminResponse.status === 401) {
       throw new Error("Sesión expirada o sin permiso del módulo Eventos (401).");
@@ -348,7 +359,7 @@ export async function getAdminEvents(opts?: { isVisible?: boolean; page?: number
     // Sin red hacia /admin/event: se usa la vitrina pública
   }
 
-  return getEvents();
+  return getEvents({ page, perPage, search: opts?.search, tipo: opts?.tipo });
 }
 
 /**
