@@ -63,7 +63,7 @@ export type CulturalService = {
   url_foto?: string
   // Aliases legacy que usa el panel admin (siempre string, nunca null)
   nombre_artistico: string
-  id_tipo_perfil_sc: number
+  id_tipo_perfil_sc: number | null
   tipo_perfil_sc?: { nombre: string }
   tipo_servicio_nombre?: string
   publico_objetivo: string
@@ -108,6 +108,13 @@ function extractList(data: unknown): Record<string, unknown>[] {
   return []
 }
 
+function toFkId(value: unknown, fallback?: unknown): number | null {
+  const pick = value ?? fallback
+  if (pick === null || pick === undefined || pick === "") return null
+  const n = Number(pick)
+  return Number.isFinite(n) ? n : null
+}
+
 function mapService(raw: Record<string, unknown>): CulturalService {
   const id = Number(raw.id_servicio_cultural ?? raw.id ?? 0)
   const fotosRaw = Array.isArray(raw.fotos) ? (raw.fotos as Record<string, unknown>[]) : []
@@ -119,32 +126,46 @@ function mapService(raw: Record<string, unknown>): CulturalService {
   }))
   const portada = fotos.find((f) => f.is_portada) || fotos[0]
   const nombre = String(raw.nombre ?? "")
-  const idTipoServicio =
-    raw.id_tipo_servicio === null || raw.id_tipo_servicio === undefined || raw.id_tipo_servicio === ""
-      ? null
-      : Number(raw.id_tipo_servicio)
   const tipoServicioObj =
     raw.tipo_servicio && typeof raw.tipo_servicio === "object"
       ? (raw.tipo_servicio as TipoServicio)
       : undefined
+  const areaObj =
+    raw.area_artistica && typeof raw.area_artistica === "object"
+      ? (raw.area_artistica as Record<string, unknown>)
+      : undefined
+  const publicoObj =
+    raw.publico_dirigido && typeof raw.publico_dirigido === "object"
+      ? (raw.publico_dirigido as Record<string, unknown>)
+      : undefined
+  const idTipoServicio = toFkId(
+    raw.id_tipo_servicio ?? raw.id_tipo_perfil_sc,
+    tipoServicioObj?.id_tipo_servicio
+  )
+  const idArea = toFkId(
+    raw.id_area_artistica,
+    areaObj?.id_area_artistica ?? areaObj?.id
+  )
+  const idPublico = toFkId(
+    raw.id_publico_dirigido ?? raw.id_tipo_publico,
+    publicoObj?.id_publico_dirigido ?? publicoObj?.id_tipo_publico
+  )
   const tipoNombre =
     typeof raw.tipo_servicio === "string"
       ? raw.tipo_servicio
       : (tipoServicioObj?.nombre ?? "")
+  const publicoNombre =
+    typeof raw.publico_dirigido === "string"
+      ? raw.publico_dirigido
+      : (typeof publicoObj?.nombre === "string" ? (publicoObj.nombre as string) : "")
   const rawVisible = raw.is_visible ?? raw.isvisible ?? raw.isVisible
 
   return {
     id,
     id_servicio_cultural: id,
     id_tipo_servicio: idTipoServicio,
-    id_publico_dirigido:
-      raw.id_publico_dirigido === null || raw.id_publico_dirigido === undefined || raw.id_publico_dirigido === ""
-        ? null
-        : Number(raw.id_publico_dirigido),
-    id_area_artistica:
-      raw.id_area_artistica === null || raw.id_area_artistica === undefined || raw.id_area_artistica === ""
-        ? null
-        : Number(raw.id_area_artistica),
+    id_publico_dirigido: idPublico,
+    id_area_artistica: idArea,
     nit: raw.nit === null || raw.nit === undefined || raw.nit === "" ? null : Number(raw.nit),
     nombre: nombre || null,
     telefono: raw.telefono === null || raw.telefono === undefined || raw.telefono === "" ? "" : (raw.telefono as number | string),
@@ -167,10 +188,10 @@ function mapService(raw: Record<string, unknown>): CulturalService {
     url_foto: String(raw.url_foto || portada?.url_foto || ""),
     // Aliases legacy del panel
     nombre_artistico: nombre,
-    id_tipo_perfil_sc: idTipoServicio ?? 0,
+    id_tipo_perfil_sc: idTipoServicio,
     tipo_perfil_sc: tipoNombre ? { nombre: tipoNombre } : undefined,
     tipo_servicio_nombre: tipoNombre,
-    publico_objetivo: "",
+    publico_objetivo: publicoNombre,
     correo_publicar: "",
     telefono_publicar: "",
     sitio_web: "",

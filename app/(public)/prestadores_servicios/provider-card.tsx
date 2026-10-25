@@ -79,7 +79,6 @@ export function ProviderCard({ provider }: ProviderCardProps) {
     const especialidades = provider.especialidades || []
     const contactoTelefono = provider.celular || provider.telefono
     const contactoCorreo = provider.correo || provider.email
-    const documento = provider.documento
 
     return (
       <Link href={`/prestadores_servicios/${cleanId}?type=guia`} className="block group">
@@ -140,11 +139,6 @@ export function ProviderCard({ provider }: ProviderCardProps) {
                 <h3 className="font-bold text-gray-900 text-xl leading-tight group-hover:text-[#6b1d1d] transition-colors duration-300 break-words line-clamp-2">
                   {fullName}
                 </h3>
-                {documento && (
-                  <p className="text-xs text-gray-500 mt-0.5 font-mono">
-                    CC: {documento}
-                  </p>
-                )}
 
                 <div className="mt-4 space-y-2.5">
                   {contactoTelefono && (

@@ -4,20 +4,11 @@ import { apiUrl as _apiUrl, API_BASE as API_BASE_URL, API_ORIGIN } from "./api";
 import { parseMeta, type Paged } from "./pagination";
 import { buildListQuery } from "./list-query";
 
-export const FALLBACK_IMAGES = [
-  "https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?w=800&h=1000&fit=crop", // Festividad dorada / ámbar
-  "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800&h=1000&fit=crop", // Concierto rojo vino / borgoña
-  "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&h=1000&fit=crop", // Luces neón violeta / púrpura
-  "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?w=800&h=1000&fit=crop", // Parque verde esmeralda / naturaleza
-  "https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?w=800&h=1000&fit=crop", // Festival nocturno azul medianoche
-  "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&h=1000&fit=crop", // Noche cálida ocre / dorada
-  "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800&h=1000&fit=crop", // Carnaval cultural carmesí
-  "https://images.unsplash.com/photo-1506157786151-b8491531f063?w=800&h=1000&fit=crop", // Atardecer turquesa y naranja
-];
+/** Única imagen local cuando el evento no trae foto (sin genéricas externas). */
+export const FALLBACK_IMAGES = ["/images/hero-sogamoso.jpg"];
 
 /** Una sola foto para eventos sin portada ni fotos (como Atractivos). */
-export const EVENT_FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?w=800&h=1000&fit=crop";
+export const EVENT_FALLBACK_IMAGE = "/images/hero-sogamoso.jpg";
 
 export const FALLBACK_IMAGE = EVENT_FALLBACK_IMAGE;
 
@@ -41,12 +32,45 @@ export const EVENT_ESTADOS = [
 
 export type EventEstadoFilter = (typeof EVENT_ESTADOS)[number]["value"];
 
+/** Normaliza un tipo al canónico de EVENT_TIPOS ignorando mayúsculas, tildes y espacios extra. */
+export function normalizeTipo(tipo: unknown): string {
+  const raw = String(tipo ?? "").trim().replace(/\s+/g, " ")
+  if (!raw) return ""
+  const fold = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  const target = fold(raw)
+  const match = (EVENT_TIPOS as readonly string[]).find((t) => fold(t) === target)
+  return match ?? raw
+}
+
+function extractTipoString(event: Record<string, unknown>): string {
+  // El detalle GET /event/{id} puede nombrar el campo distinto al listado
+  // (tipo, tipo_evento, categoria...) o traerlo como objeto {nombre}.
+  const candidates = [
+    event.tipo,
+    (event as Record<string, unknown>).tipo_evento,
+    (event as Record<string, unknown>).type,
+    (event as Record<string, unknown>).categoria,
+    (event as Record<string, unknown>).category,
+    (event as Record<string, unknown>).nombre_tipo,
+  ]
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim()) return c.trim()
+    if (c && typeof c === "object") {
+      const o = c as Record<string, unknown>
+      const n = o.nombre ?? o.name ?? o.tipo ?? o.label
+      if (typeof n === "string" && n.trim()) return n.trim()
+    }
+  }
+  return "General"
+}
+
 export type BackendEvent = {
   id_evento?: string | number;
   id?: string | number;
   nombre?: string;
   descripcion?: string;
-  tipo?: string;
+  tipo?: string | { nombre?: string; name?: string };
   organizador?: string;
   contacto?: string;
   fecha_inicio?: string;
@@ -338,7 +362,7 @@ export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
     id: String(event.id_evento || event.id || ""),
     nombre: String(event.nombre || "Evento sin nombre"),
     descripcion: String(event.descripcion || ""),
-    tipo: String(event.tipo || "General"),
+    tipo: normalizeTipo(extractTipoString(event as unknown as Record<string, unknown>)),
     organizador: String(event.organizador || ""),
     contacto: String(event.contacto || ""),
     fechaInicio,

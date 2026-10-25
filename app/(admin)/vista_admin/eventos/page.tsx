@@ -59,7 +59,19 @@ export default function AdminEventsPage() {
       setFetchingEventId(event.id)
       // Consulta detallada GET /event/{id} (modelo completo) para cargar el formulario
       const detail = await getEventById(event.id)
-      setCurrentEvent(detail ?? event)
+      // El detalle puede venir sin `tipo` (u otro nombre de campo): no dejar que
+      // pise el tipo que ya trae la fila de la tabla.
+      if (detail) {
+        const tipoDetail = String(detail.tipo ?? "").trim()
+        const tipoRow = String(event.tipo ?? "").trim()
+        setCurrentEvent({
+          ...event,
+          ...detail,
+          tipo: tipoDetail && tipoDetail !== "General" ? tipoDetail : (tipoRow || tipoDetail || "General"),
+        })
+      } else {
+        setCurrentEvent(event)
+      }
       setView("form")
     } catch (err) {
       const msg = err instanceof Error ? err.message : "No se pudo obtener el detalle del evento."

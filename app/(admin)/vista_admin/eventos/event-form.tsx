@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
-import { gdriveUrl, normalizeStatus, EVENT_TIPOS, type EventPayload, type EventRecord } from "@/lib/events"
+import { gdriveUrl, normalizeStatus, normalizeTipo, EVENT_TIPOS, type EventPayload, type EventRecord } from "@/lib/events"
 import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
 
@@ -43,11 +43,17 @@ const emptyForm: EventFormState = {
   fotos: [], fotosAEliminar: [], idFotoPortada: null,
 }
 
+function normalizeTipoToList(tipo: unknown): string {
+  return normalizeTipo(tipo)
+}
+
 function toFormState(event: EventRecord): EventFormState {
   const { imageUrl: _imageUrl, urlFotoOriginal: _urlFotoOriginal, estado: _estado, isVisible: _isVisible, cancelado: _cancelado, motivoCancelacion: _motivo, ...rest } = event as EventRecord & Record<string, unknown>
   void _imageUrl; void _urlFotoOriginal; void _estado; void _isVisible; void _cancelado; void _motivo
+  const base = rest as unknown as EventFormState
   return {
-    ...(rest as unknown as EventFormState),
+    ...base,
+    tipo: normalizeTipoToList((base as { tipo?: unknown }).tipo),
     fotos: [],
     fotosAEliminar: [],
     idFotoPortada: null,
@@ -89,7 +95,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
 
   // Estado automático por fechas (America/Bogota); la cancelación la marca el server.
   const derivedEstado = normalizeStatus("", form.fechaInicio, form.fechaFin, editingEvent?.cancelado)
-  const tipoFueraDeLista = form.tipo.trim() !== "" && !(EVENT_TIPOS as readonly string[]).includes(form.tipo)
+  const tipoFueraDeLista = String(form.tipo ?? "").trim() !== "" && !(EVENT_TIPOS as readonly string[]).includes(form.tipo)
 
   useEffect(() => {
     if (!editingEvent && nextIdNum) setIdNum(nextIdNum)
@@ -336,11 +342,16 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
             </div>
             <div className="space-y-2">
               <Label htmlFor="tipo" className="text-gray-700">Tipo de Evento <span className="text-red-500">*</span></Label>
-              <Select value={form.tipo} onValueChange={(value) => updateField("tipo", value)}>
+              <Select key={`tipo-${editingEvent?.id ?? "nuevo"}`} value={form.tipo ?? ""} onValueChange={(value) => updateField("tipo", value)}>
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Selecciona un tipo" />
                 </SelectTrigger>
                 <SelectContent>
+                  {tipoFueraDeLista && (
+                    <SelectItem key={`actual-${form.tipo}`} value={form.tipo}>
+                      {form.tipo} (actual)
+                    </SelectItem>
+                  )}
                   {EVENT_TIPOS.map((t) => (
                     <SelectItem key={t} value={t}>{t}</SelectItem>
                   ))}

@@ -353,9 +353,11 @@ export default function CulturalServicesPage() {
         </>
       ) : (
         <CulturalServiceForm
+          key={editingService?.id_servicio_cultural ?? "new"}
           initialData={editingService}
           areas={areas}
           profiles={profiles}
+          publicos={publicos}
           nextId={nextServiceId}
           existingIds={services.map((s) => s.id_servicio_cultural)}
           onSave={handleSave}

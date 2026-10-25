@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import type { CulturalService, ArtisticArea, ProfileTypeSc } from "@/lib/cultural-services"
+import type { CatalogItem } from "@/lib/catalogs"
 
 type FormState = {
   id_servicio_cultural: string
@@ -21,7 +22,7 @@ type FormState = {
   contacto: string
   biografia: string
   tipo_servicio: string
-  publico_objetivo: string
+  id_publico_dirigido: string
   reconocimientos: string
   correo_publicar: string
   telefono_publicar: string
@@ -38,7 +39,7 @@ type FormState = {
 
 const emptyForm: FormState = {
   id_servicio_cultural: "", id_area_artistica: "", id_tipo_perfil_sc: "", nombre_artistico: "", telefono: "", correo: "",
-  contacto: "", biografia: "", tipo_servicio: "", publico_objetivo: "", reconocimientos: "",
+  contacto: "", biografia: "", tipo_servicio: "", id_publico_dirigido: "", reconocimientos: "",
   correo_publicar: "", telefono_publicar: "", sitio_web: "", instagram: "", facebook: "",
   youtube: "", tiktok: "", otra_red: "", fotoFile: null, fotoUrlExistente: "", previewUrl: null
 }
@@ -47,6 +48,7 @@ interface CulturalServiceFormProps {
   initialData: CulturalService | null
   areas: ArtisticArea[]
   profiles: ProfileTypeSc[]
+  publicos: CatalogItem[]
   nextId?: number
   existingIds?: (number | string)[]
   onSave: (formData: FormData) => Promise<void>
@@ -59,6 +61,7 @@ export function CulturalServiceForm({
   initialData,
   areas,
   profiles,
+  publicos,
   nextId,
   existingIds,
   onSave,
@@ -83,17 +86,24 @@ export function CulturalServiceForm({
 
   useEffect(() => {
     if (initialData) {
+      const areaId =
+        initialData.id_area_artistica ?? initialData.area_artistica?.id_area_artistica ?? null
+      const perfilId =
+        initialData.id_tipo_perfil_sc ?? initialData.id_tipo_servicio ?? initialData.tipo_servicio?.id_tipo_servicio ?? null
+      const publicoId =
+        initialData.id_publico_dirigido ?? initialData.publico_dirigido?.id_publico_dirigido ?? null
+      const biografia = initialData.biografia ?? ""
       setForm({
-        id_servicio_cultural: String(initialData.id_servicio_cultural),
-        id_area_artistica: String(initialData.id_area_artistica),
-        id_tipo_perfil_sc: String(initialData.id_tipo_perfil_sc),
-        nombre_artistico: initialData.nombre_artistico,
-        telefono: String(initialData.telefono),
-        correo: initialData.correo,
-        contacto: initialData.contacto,
-        biografia: initialData.biografia,
+        id_servicio_cultural: String(initialData.id_servicio_cultural ?? ""),
+        id_area_artistica: areaId !== null && areaId !== undefined ? String(areaId) : "",
+        id_tipo_perfil_sc: perfilId !== null && perfilId !== undefined ? String(perfilId) : "",
+        nombre_artistico: initialData.nombre_artistico ?? initialData.nombre ?? "",
+        telefono: initialData.telefono !== null && initialData.telefono !== undefined ? String(initialData.telefono) : "",
+        correo: initialData.correo ?? "",
+        contacto: initialData.contacto ?? "",
+        biografia,
         tipo_servicio: initialData.tipo_servicio_nombre || "",
-        publico_objetivo: initialData.publico_objetivo,
+        id_publico_dirigido: publicoId !== null && publicoId !== undefined ? String(publicoId) : "",
         reconocimientos: initialData.reconocimientos || "",
         correo_publicar: initialData.correo_publicar || "",
         telefono_publicar: initialData.telefono_publicar ? String(initialData.telefono_publicar) : "",
@@ -107,7 +117,7 @@ export function CulturalServiceForm({
         fotoUrlExistente: initialData.url_foto || "",
         previewUrl: null,
       })
-      setCharCount(initialData.biografia.length)
+      setCharCount(biografia.length)
     } else {
       setForm({ ...emptyForm, id_servicio_cultural: nextId !== undefined ? String(nextId) : "" })
       setCharCount(0)
@@ -171,7 +181,7 @@ export function CulturalServiceForm({
     if (!form.correo.trim()) newErrors.correo = true
     if (!form.biografia.trim()) newErrors.biografia = true
     if (!form.tipo_servicio.trim()) newErrors.tipo_servicio = true
-    if (!form.publico_objetivo.trim()) newErrors.publico_objetivo = true
+    if (!form.id_publico_dirigido) newErrors.id_publico_dirigido = true
 
     setErrors(newErrors)
 
@@ -311,7 +321,7 @@ export function CulturalServiceForm({
             <div className="space-y-2">
               <Label htmlFor="id_area_artistica" className="text-gray-700">Área Artística <span className="text-red-500">*</span></Label>
               <div className="flex gap-1.5">
-                <Select value={form.id_area_artistica} onValueChange={(val) => updateField("id_area_artistica", val)}>
+                <Select value={form.id_area_artistica || undefined} onValueChange={(val) => updateField("id_area_artistica", val)}>
                   <SelectTrigger className={errors.id_area_artistica ? "border-red-500 w-full" : "w-full"}>
                     <SelectValue placeholder="Seleccione..." />
                   </SelectTrigger>
@@ -328,7 +338,7 @@ export function CulturalServiceForm({
             <div className="space-y-2">
               <Label htmlFor="id_tipo_perfil_sc" className="text-gray-700">Tipo de Perfil <span className="text-red-500">*</span></Label>
               <div className="flex gap-1.5">
-                <Select value={form.id_tipo_perfil_sc} onValueChange={(val) => updateField("id_tipo_perfil_sc", val)}>
+                <Select value={form.id_tipo_perfil_sc || undefined} onValueChange={(val) => updateField("id_tipo_perfil_sc", val)}>
                   <SelectTrigger className={errors.id_tipo_perfil_sc ? "border-red-500 w-full" : "w-full"}>
                     <SelectValue placeholder="Seleccione..." />
                   </SelectTrigger>
@@ -390,8 +400,15 @@ export function CulturalServiceForm({
               <Input id="tipo_servicio" value={form.tipo_servicio} onChange={(e) => updateField("tipo_servicio", e.target.value)} placeholder="Ej: Muralismo, Talleres, Conciertos" className={errors.tipo_servicio ? "border-red-500" : ""} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="publico_objetivo" className="text-gray-700">Público Objetivo <span className="text-red-500">*</span></Label>
-              <Input id="publico_objetivo" value={form.publico_objetivo} onChange={(e) => updateField("publico_objetivo", e.target.value)} placeholder="Ej: Familiar, Adultos, Infantil" className={errors.publico_objetivo ? "border-red-500" : ""} />
+              <Label htmlFor="id_publico_dirigido" className="text-gray-700">Público Objetivo <span className="text-red-500">*</span></Label>
+              <Select value={form.id_publico_dirigido || undefined} onValueChange={(val) => updateField("id_publico_dirigido", val)}>
+                <SelectTrigger className={errors.id_publico_dirigido ? "border-red-500 w-full" : "w-full"}>
+                  <SelectValue placeholder="Seleccione..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {publicos.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.nombre}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2 md:col-span-2">
               <Label htmlFor="reconocimientos" className="text-gray-700">Reconocimientos (Opcional)</Label>

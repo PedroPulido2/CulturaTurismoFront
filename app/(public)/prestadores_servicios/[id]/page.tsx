@@ -576,7 +576,6 @@ export default function PrestadorDetailPage() {
                     </Button>
                   </div>
                   <div className="mt-6 space-y-4 border-t border-gray-100 pt-4">
-                    {prestador.documento && <InfoItem icon={<UserRound className="h-4 w-4 text-[#6b1d1d]" />} label="Cédula" value={String(prestador.documento)} />}
                     {prestador.numero_tarjeta && <InfoItem icon={<ShieldCheck className="h-4 w-4 text-[#d4a84b]" />} label="Tarjeta profesional" value={String(prestador.numero_tarjeta)} />}
                     {prestador.rnt && <InfoItem icon={<ShieldCheck className="h-4 w-4 text-emerald-600" />} label="RNT" value={prestador.rnt} />}
                   </div>
