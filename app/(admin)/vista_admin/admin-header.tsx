@@ -73,6 +73,7 @@ export function AdminHeader({
             </div>
             <ChevronDown className="size-4 text-gray-400 group-hover:text-gray-600 transition-colors" />
           </Button>
+          
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56 p-1.5 rounded-xl shadow-lg border border-gray-100 bg-white">
           <DropdownMenuLabel className="text-xs font-bold text-gray-400 px-2.5 py-1.5 uppercase tracking-wider">Mi Cuenta</DropdownMenuLabel>
