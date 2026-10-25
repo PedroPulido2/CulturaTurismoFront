@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { gdriveUrl } from "@/lib/events"
+import { coverImage } from "@/lib/cover-image"
 import { apiUrl } from "@/lib/api"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 import { Search, X, SlidersHorizontal } from "lucide-react"
@@ -17,6 +17,7 @@ import { ROUTES } from "@/lib/routes"
 interface BackendFoto {
   id_foto: number;
   url_foto: string;
+  is_portada?: boolean | number | string;
   id_atractivo_turistico: number;
 }
 
@@ -26,6 +27,7 @@ interface BackendAtractivo {
   tipo: string;
   descripcion: string | null;
   horario: string | null;
+  url_foto?: string;
   direccion?: {
     direccion: string;
   };
@@ -63,14 +65,9 @@ export default function AttractionsSection() {
           });
 
           const mappedData: Attraction[] = (visibleItems || []).map((item: BackendAtractivo) => {
-
-            const rawUrl = item.fotos && item.fotos.length > 0
-              ? (item.fotos.find((f: any) => f.is_portada) || item.fotos[0]).url_foto
-              : "";
-
-            const imageUrl = rawUrl
-              ? gdriveUrl(rawUrl)
-              : "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800";
+            // Portada: url_foto (top-level) > foto is_portada > fotos[0].
+            const imageUrl = coverImage(item as unknown as Record<string, unknown>)
+              || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800";
 
             return {
               id: item.id_atractivo_turistico,

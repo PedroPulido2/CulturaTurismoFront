@@ -62,6 +62,7 @@ import {
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { cn } from "@/lib/utils"
+import { gdriveUrl } from "@/lib/events"
 
 /* Módulos sobre los que se pueden asignar permisos */
 const MODULES = [
@@ -169,15 +170,10 @@ export default function UsuariosPage() {
 
   const handleSavePermissions = async () => {
     if (!permUser || !draftPermissions || isSuper(permUser)) return
-    const isConfirmed = await confirm({
-      title: "Actualizar permisos",
-      message: `¿Deseas guardar los cambios en los permisos de ${permUser.nombre} ${permUser.apellido}?`,
-      confirmText: "Guardar cambios",
-      cancelText: "Cancelar",
-      variant: "warning",
-    })
-    if (!isConfirmed) return
 
+    // NOTA: no usar confirm() aquí — el modal de confirmación (z-9999) se abre
+    // encima del Dialog de Radix (focus-trap) y sus botones quedan bloqueados,
+    // dejando al usuario atrapado. Los switches ya son intención explícita.
     setIsSavingPerms(true)
     try {
       await updateUserPermissions(
@@ -378,7 +374,7 @@ export default function UsuariosPage() {
                 {/* Avatar */}
                 <Avatar className="h-28 w-28 rounded-2xl border border-gray-200 shadow-sm">
                   {user.url_foto ? (
-                    <AvatarImage src={user.url_foto} alt={`${user.nombre} ${user.apellido}`} className="object-cover" />
+                    <AvatarImage src={gdriveUrl(user.url_foto)} alt={`Foto de ${user.nombre} ${user.apellido} (url_foto)`} className="object-cover" referrerPolicy="no-referrer" />
                   ) : null}
                   <AvatarFallback className="rounded-2xl bg-[#6b1d1d]/10 text-3xl font-bold text-[#6b1d1d]">
                     {getInitials(user.nombre, user.apellido)}
@@ -459,12 +455,21 @@ export default function UsuariosPage() {
       <Dialog open={permUser !== null} onOpenChange={(open) => { if (!open) { setPermUser(null); setDraftPermissions(null) } }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ShieldCheck className="size-5 text-[#6b1d1d]" />
-              Permisos de {permUser ? `${permUser.nombre} ${permUser.apellido}` : ""}
+            <DialogTitle className="flex items-center gap-3">
+              {permUser?.url_foto ? (
+                <Avatar className="h-10 w-10 rounded-xl border border-gray-200">
+                  <AvatarImage src={gdriveUrl(permUser.url_foto)} alt={`Foto de ${permUser.nombre} ${permUser.apellido}`} className="object-cover" referrerPolicy="no-referrer" />
+                  <AvatarFallback className="rounded-xl bg-[#6b1d1d]/10 font-bold text-[#6b1d1d]">
+                    {getInitials(permUser.nombre, permUser.apellido)}
+                  </AvatarFallback>
+                </Avatar>
+              ) : (
+                <ShieldCheck className="size-5 text-[#6b1d1d]" />
+              )}
+              <span>Permisos de {permUser ? `${permUser.nombre} ${permUser.apellido}` : ""}</span>
             </DialogTitle>
             <DialogDescription>
-              Activa o desactiva el acceso a cada área del proyecto.
+              {permUser?.correo} — Activa o desactiva el acceso a cada área del proyecto.
             </DialogDescription>
           </DialogHeader>
 
@@ -505,13 +510,21 @@ export default function UsuariosPage() {
                       </div>
                       <Switch
                         checked={isActive}
+                        disabled={isSavingPerms}
                         onCheckedChange={(checked) => handlePermissionChange(mod.key, checked)}
                         className="data-[state=checked]:bg-[#6b1d1d]"
                       />
                     </div>
                   )
                 })}
-                <div className="flex justify-end pt-2">
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button
+                    variant="outline"
+                    disabled={isSavingPerms}
+                    onClick={() => { setPermUser(null); setDraftPermissions(null) }}
+                  >
+                    Cancelar
+                  </Button>
                   <Button
                     onClick={handleSavePermissions}
                     disabled={isSavingPerms}

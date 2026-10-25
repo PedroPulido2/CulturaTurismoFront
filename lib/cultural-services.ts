@@ -53,6 +53,7 @@ export type CulturalService = {
   contacto: string
   biografia: string
   reconocimientos: string
+  is_visible: boolean
   tipo_servicio?: TipoServicio
   publico_dirigido?: PublicoDirigido
   area_artistica?: ArtisticArea
@@ -128,6 +129,7 @@ function mapService(raw: Record<string, unknown>): CulturalService {
     typeof raw.tipo_servicio === "string"
       ? raw.tipo_servicio
       : (tipoServicioObj?.nombre ?? "")
+  const rawVisible = raw.is_visible ?? raw.isvisible ?? raw.isVisible
 
   return {
     id,
@@ -148,6 +150,7 @@ function mapService(raw: Record<string, unknown>): CulturalService {
     contacto: String(raw.contacto ?? ""),
     biografia: String(raw.biografia ?? ""),
     reconocimientos: String(raw.reconocimientos ?? ""),
+    is_visible: rawVisible === undefined ? true : rawVisible === true || rawVisible === 1 || rawVisible === "1",
     tipo_servicio: tipoServicioObj,
     publico_dirigido:
       raw.publico_dirigido && typeof raw.publico_dirigido === "object"
@@ -158,7 +161,8 @@ function mapService(raw: Record<string, unknown>): CulturalService {
         ? ({ ...(raw.area_artistica as object), id: Number((raw.area_artistica as Record<string, unknown>).id_area_artistica) } as ArtisticArea)
         : undefined,
     fotos,
-    url_foto: portada?.url_foto || "",
+    // Prioridad: url_foto top-level de la API sobre fotos[].portada
+    url_foto: String(raw.url_foto || portada?.url_foto || ""),
     // Aliases legacy del panel
     nombre_artistico: nombre,
     id_tipo_perfil_sc: idTipoServicio ?? 0,
@@ -179,19 +183,29 @@ function mapService(raw: Record<string, unknown>): CulturalService {
 /* ------------------------------- Lecturas ------------------------------- */
 
 /**
- * Lista admin: intenta GET /admin/cultural-services (visibles + ocultos).
- * Si el backend aún no expone esa ruta, usa la vitrina pública como respaldo.
+ * Lista admin: GET /admin/cultural-services (visibles + ocultos, con token).
+ * Acepta ?is_visible=true|false y ?page&per_page. Sin token: 401.
+ * Si el backend aún no expone esa ruta (404/405), usa la vitrina pública como respaldo.
  */
-export async function getCulturalServices(): Promise<CulturalService[]> {
+export async function getCulturalServices(opts?: { isVisible?: boolean; page?: number; perPage?: number }): Promise<CulturalService[]> {
+  const params = new URLSearchParams()
+  if (opts?.isVisible !== undefined) params.set("is_visible", String(opts.isVisible))
+  if (opts?.page !== undefined) params.set("page", String(opts.page))
+  if (opts?.perPage !== undefined) params.set("per_page", String(opts.perPage))
+  const qs = params.toString() ? `?${params.toString()}` : ""
   try {
-    const adminResponse = await fetch(apiUrl("/admin/cultural-services"), {
+    const adminResponse = await fetch(apiUrl(`/admin/cultural-services${qs}`), {
       headers: { Accept: "application/json", ...getAuthHeaders() },
     })
     if (adminResponse.ok) {
       const adminData = await readJson(adminResponse)
       return extractList(adminData).map((r) => mapService(r as Record<string, unknown>))
     }
-  } catch {
+    if (adminResponse.status === 401) {
+      throw new Error("Sesión expirada o sin permiso del módulo Servicios Culturales (401).")
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("401")) throw err
     // Sin red hacia /admin: se usa la vitrina pública
   }
 
@@ -207,7 +221,7 @@ export async function getCulturalServices(): Promise<CulturalService[]> {
 
 export async function getCulturalServiceById(id: number | string): Promise<CulturalService | null> {
   const response = await fetch(apiUrl(`/cultural-services/${encodeURIComponent(String(id))}`), {
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...getAuthHeaders() },
   })
   const data = await readJson(response)
   if (!response.ok) {
@@ -254,9 +268,10 @@ export async function getProfileTypesSc(): Promise<ProfileTypeSc[]> {
 
 /**
  * Traduce las claves legacy del formulario al esquema real del backend.
- * url_foto (File) -> fotos[] ; el resto se mapea 1:1 cuando existe.
+ * Fotos al crear: fotos[] ; al editar: nuevas_fotos[] + fotos_a_eliminar[] +
+ * id_foto_portada. Redes: redes_sociales[{id_redes_sociales, url}].
  */
-function translateServiceForm(formData: FormData): FormData {
+function translateServiceForm(formData: FormData, isUpdate = false): FormData {
   const out = new FormData()
   const get = (key: string) => {
     const value = formData.get(key)
@@ -289,7 +304,48 @@ function translateServiceForm(formData: FormData): FormData {
 
   const foto = formData.get("url_foto")
   if (foto instanceof File && foto.size > 0) {
-    out.append("fotos[]", foto, foto.name)
+    out.append(isUpdate ? "nuevas_fotos[]" : "fotos[]", foto, foto.name)
+  }
+
+  // Múltiples fotos nuevas (campo imageFiles del form admin)
+  const multi = formData.getAll("imageFiles").concat(formData.getAll("nuevas_fotos[]"))
+  for (const f of multi) {
+    if (f instanceof File && f.size > 0) {
+      out.append(isUpdate ? "nuevas_fotos[]" : "fotos[]", f, f.name)
+    }
+  }
+  for (const f of formData.getAll("fotos[]")) {
+    if (f instanceof File && f.size > 0 && f !== foto) {
+      out.append(isUpdate ? "nuevas_fotos[]" : "fotos[]", f, (f as File).name)
+    }
+  }
+
+  // Fotos a eliminar + portada
+  for (const id of formData.getAll("fotosAEliminar").concat(formData.getAll("fotos_a_eliminar[]"))) {
+    if (id !== null && id !== undefined && String(id) !== "") out.append("fotos_a_eliminar[]", String(id))
+  }
+  const portada = get("id_foto_portada")
+  if (portada !== undefined && String(portada) !== "") out.append("id_foto_portada", String(portada))
+
+  // Redes sociales [{id_redes_sociales, url}]
+  formData.forEach((value, key) => {
+    if (key.startsWith("redes_sociales[")) out.append(key, value as string)
+  })
+  try {
+    const redesRaw = formData.get("redes_sociales_json")
+    if (typeof redesRaw === "string" && redesRaw.trim()) {
+      const redes = JSON.parse(redesRaw)
+      if (Array.isArray(redes)) {
+        redes.forEach((rs: { id_redes_sociales?: number | string; url?: string }, i: number) => {
+          if (rs?.url) {
+            out.append(`redes_sociales[${i}][id_redes_sociales]`, String(rs.id_redes_sociales ?? ""))
+            out.append(`redes_sociales[${i}][url]`, String(rs.url))
+          }
+        })
+      }
+    }
+  } catch {
+    // redes opcionales
   }
 
   return out
@@ -313,13 +369,14 @@ export async function createCulturalService(formData: FormData) {
   })
   const data = await readJson(response)
   if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo crear el servicio cultural."))
+    const msg = getMessage(data, "No se pudo crear el servicio cultural.")
+    throw new Error(response.status === 400 ? `400 ${msg}` : msg)
   }
   return data
 }
 
 export async function updateCulturalService(id: number | string, formData: FormData) {
-  const payload = translateServiceForm(formData)
+  const payload = translateServiceForm(formData, true)
   payload.append("_method", "PUT")
 
   const response = await fetch(apiUrl(`/cultural-services/${encodeURIComponent(String(id))}`), {
@@ -342,6 +399,23 @@ export async function deleteCulturalService(id: number | string) {
   const data = await readJson(response)
   if (!response.ok) {
     throw new Error(getMessage(data, "No se pudo eliminar el servicio cultural."))
+  }
+  return data
+}
+
+/**
+ * Switch Estado del panel: PATCH /cultural-services/{id}/visibility
+ * Body {is_visible: bool}. Responde {success, data:{id_servicio_cultural, is_visible}}.
+ */
+export async function toggleCulturalServiceVisibility(id: number | string, isVisible: boolean) {
+  const response = await fetch(apiUrl(`/cultural-services/${encodeURIComponent(String(id))}/visibility`), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Accept: "application/json", ...getAuthHeaders() },
+    body: JSON.stringify({ is_visible: isVisible }),
+  })
+  const data = await readJson(response)
+  if (!response.ok || (data && typeof data === "object" && (data as Record<string, unknown>).success === false)) {
+    throw new Error(getMessage(data, "No se pudo cambiar la visibilidad del servicio cultural."))
   }
   return data
 }

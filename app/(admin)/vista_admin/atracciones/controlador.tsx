@@ -6,14 +6,95 @@ import { AttractionForm } from "../atracciones/attraction-form"
 import { useAlert } from "@/components/global-alert"
 import { apiUrl, getAuthHeaders } from "@/lib/api"
 import { mapearRedesSociales } from "@/lib/redes-sociales"
+import { nextPrefixedId } from "@/lib/ids"
+
+function mapAttractionItem(item: any): Attraction {
+    // Prioridad: url_foto top-level de la API sobre fotos[].portada (mapeo actual)
+    const topUrl: string = item.url_foto || "";
+    let finalImageUrl = topUrl;
+
+    if (!finalImageUrl && item.fotos && item.fotos.length > 0) {
+        const portadaFoto = item.fotos.find((f: any) => f.is_portada) || item.fotos[0]
+        const rawUrl = portadaFoto.url_foto;
+
+        if (rawUrl && rawUrl.includes("drive.google.com")) {
+            const matches = rawUrl.match(/(?:id=|\/d\/)([a-zA-Z0-9_-]+)/);
+            if (matches && matches[1]) {
+                finalImageUrl = `https://drive.google.com/uc?export=view&id=${matches[1]}`;
+            } else {
+                finalImageUrl = rawUrl;
+            }
+        } else {
+            finalImageUrl = rawUrl || "";
+        }
+    }
+
+    const fotosOriginales = (item.fotos && item.fotos.length > 0)
+        ? item.fotos
+        : (topUrl ? [{ id_foto: -1, url_foto: topUrl, is_portada: true }] : []);
+
+    const rawRedes = item.redesSociales || item.redes_sociales || item.Atractivo_RedesSociales || item.redes || [];
+    const redesMap = mapearRedesSociales(rawRedes);
+    return {
+        id: String(item.id_atractivo_turistico),
+        name: item.nombre,
+        description: item.descripcion || "",
+        category: item.tipo || "Patrimonio",
+        imageUrl: finalImageUrl,
+        address: item.direccion ? (typeof item.direccion === "object" ? item.direccion.direccion : item.direccion) : "Sogamoso, Boyacá",
+        schedule: item.horario || "",
+        price: item.precio || "",
+        phone: item.telefono || "",
+        whatsapp: redesMap.whatsapp || item.whatsapp || "",
+        instagram: redesMap.instagram || item.instagram || "",
+        facebook: redesMap.facebook || item.facebook || "",
+        website: redesMap.website || item.web || "",
+        coordinates: "",
+        mapsLink: "",
+        fotosOriginales,
+        redes_sociales: rawRedes,
+        is_visible: item.is_visible === undefined || item.is_visible === null
+            ? true
+            : item.is_visible === true || item.is_visible === 1 || item.is_visible === "1",
+        latitud: item.direccion?.latitud ?? null,
+        longitud: item.direccion?.longitud ?? null,
+    };
+}
+
+export async function getAttractionDetail(id: string): Promise<Attraction | null> {
+    const response = await fetch(apiUrl(`tourism/${encodeURIComponent(id)}`), {
+        headers: { Accept: "application/json", ...getAuthHeaders() },
+    });
+    if (!response.ok) throw new Error("No se pudo obtener el detalle del atractivo.");
+    const data = await response.json().catch(() => null);
+    const raw = (data as any)?.data ?? (data as any)?.tourism ?? (data as any)?.atractivo ?? data;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    return mapAttractionItem(raw);
+}
 
 export default function AdminTourismPage() {
     const [view, setView] = useState<"table" | "form">("table")
     const [currentAttraction, setCurrentAttraction] = useState<Attraction | null>(null)
     const [attractions, setAttractions] = useState<Attraction[]>([])
     const [isLoading, setIsLoading] = useState(true)
+    const [fetchingId, setFetchingId] = useState<string | null>(null)
 
     const { showAlert } = useAlert()
+
+    const handleEdit = async (attraction: Attraction) => {
+        try {
+            setFetchingId(attraction.id)
+            // Consulta detallada GET /tourism/{id} (modelo completo) para el formulario
+            const detail = await getAttractionDetail(attraction.id)
+            setCurrentAttraction(detail ?? attraction)
+            setView("form")
+        } catch (error) {
+            console.error("Error al cargar detalle:", error)
+            showAlert("error", "Error al cargar", "No se pudo obtener el detalle del atractivo.")
+        } finally {
+            setFetchingId(null)
+        }
+    }
 
     // 1. Modificar Visibilidad (PATCH /api/tourism/{id}/visibility)
     const handleToggleActive = async (id: string, is_visible: boolean) => {
@@ -54,64 +135,29 @@ export default function AdminTourismPage() {
         }
     };
 
-    // 2. CARGAR TODOS LOS ATRACTIVOS (GET /api/tourism)
+    // 2. CARGAR TODOS LOS ATRACTIVOS (GET /api/admin/tourism: visibles + ocultos, con token)
     const fetchAttractions = async () => {
         setIsLoading(true)
         try {
-            const response = await fetch(apiUrl("tourism"))
-            if (!response.ok) throw new Error("Error en el servidor")
-            const result = await response.json()
+            const response = await fetch(apiUrl("admin/tourism?per_page=50"), {
+                headers: { Accept: "application/json", ...getAuthHeaders() },
+            })
+            if (response.status === 401) {
+                throw new Error("Sesión expirada o sin permiso del módulo Atractivos Turísticos (401).")
+            }
+            // Fallback solo si el backend anterior no expone /admin/* (404/405)
+            let result: { success?: boolean; data?: unknown[] } | null = null
+            if (response.status === 404 || response.status === 405) {
+                const fallback = await fetch(apiUrl("tourism"))
+                if (!fallback.ok) throw new Error("Error en el servidor")
+                result = await fallback.json()
+            } else {
+                if (!response.ok) throw new Error("Error en el servidor")
+                result = await response.json()
+            }
 
-            if (result.success && result.data) {
-                const mapped: Attraction[] = result.data.map((item: any) => {
-                    let finalImageUrl = "";
-
-                    if (item.fotos && item.fotos.length > 0) {
-                        const portadaFoto = item.fotos.find((f: any) => f.is_portada) || item.fotos[0]
-                        const rawUrl = portadaFoto.url_foto;
-
-                        if (rawUrl && rawUrl.includes("drive.google.com")) {
-                            const matches = rawUrl.match(/(?:id=|\/d\/)([a-zA-Z0-9_-]+)/);
-                            if (matches && matches[1]) {
-                                finalImageUrl = `https://drive.google.com/uc?export=view&id=${matches[1]}`;
-                            } else {
-                                finalImageUrl = rawUrl;
-                            }
-                        } else {
-                            finalImageUrl = rawUrl || "";
-                        }
-                    }
-
-                    // Detectar el arreglo de redes sociales independientemente del nombre del atributo en el backend
-                    const rawRedes = item.redesSociales || item.redes_sociales || item.Atractivo_RedesSociales || item.redes || [];
-
-                    // Mapeo de redes sociales usando utilidad centralizada
-                    const redesMap = mapearRedesSociales(rawRedes);
-                    return {
-                        id: String(item.id_atractivo_turistico),
-                        name: item.nombre,
-                        description: item.descripcion || "",
-                        category: item.tipo || "Patrimonio",
-                        imageUrl: finalImageUrl,
-                        address: item.direccion ? (typeof item.direccion === "object" ? item.direccion.direccion : item.direccion) : "Sogamoso, Boyacá",
-                        schedule: item.horario || "",
-                        price: item.precio || "",
-                        phone: item.telefono || "",
-                        whatsapp: redesMap.whatsapp || item.whatsapp || "",
-                        instagram: redesMap.instagram || item.instagram || "",
-                        facebook: redesMap.facebook || item.facebook || "",
-                        website: redesMap.website || item.web || "",
-                        coordinates: "",
-                        mapsLink: "",
-                        fotosOriginales: item.fotos || [],
-                        redes_sociales: rawRedes,
-                        is_visible: item.is_visible === undefined ? true : Boolean(item.is_visible),
-                        latitud: item.direccion?.latitud ?? null,
-                        longitud: item.direccion?.longitud ?? null,
-                        
-                    };
-                })
-                
+            if (result?.success && result?.data) {
+                const mapped: Attraction[] = result.data.map((item: any) => mapAttractionItem(item))
                 setAttractions(mapped)
             }
         } catch (error) {
@@ -138,25 +184,16 @@ export default function AdminTourismPage() {
         try {
             const formData = new FormData()
 
-            // 1. Clave Primaria VARCHAR(15): Generar ID único si es creación
+            // 1. Clave Primaria VARCHAR(15): ID visible del form (ATR-XXX auto + editable)
+            let newId = ""
             if (currentAttraction) {
-                formData.append("id_atractivo_turistico", currentAttraction.id)
+                newId = currentAttraction.id
+                formData.append("id_atractivo_turistico", newId)
             } else {
-                // 1. Obtener todos los números de los IDs existentes que sigan el patrón ATR-XXX
-                const idNumbers = attractions
-                    .map((item) => {
-                        const match = item.id.match(/^ATR-(\d+)$/i)
-                        return match ? parseInt(match[1], 10) : 0
-                    })
-                    .filter((num) => !isNaN(num))
-
-                // 2. Encontrar el número máximo actual (si no hay ninguno, inicia en 0)
-                const maxNumber = idNumbers.length > 0 ? Math.max(...idNumbers) : 0
-
-                // 3. Generar el siguiente número formateado a 3 dígitos (ej. 1 -> "001")
-                const nextNumber = String(maxNumber + 1).padStart(3, "0")
-                const newId = `ATR-${nextNumber}`
-
+                const fromForm = String((data as any).id || "").trim()
+                newId = /^ATR-\d{1,11}$/i.test(fromForm)
+                    ? `ATR-${fromForm.replace(/^ATR-/i, "").padStart(3, "0")}`
+                    : nextPrefixedId(attractions.map((a) => a.id), "ATR", 3).full
                 formData.append("id_atractivo_turistico", newId)
             }
 
@@ -239,8 +276,33 @@ export default function AdminTourismPage() {
                     );
 
                     if (tieneErrorDeSubida) {
-                        throw new Error("Una o más imágenes superan el límite permitido. El tamaño máximo por foto es de 2 MB.");
+                        throw new Error("Una o más imágenes superan el límite permitido. El tamaño máximo por foto es de 5 MB.");
                     }
+                }
+
+                // Respaldo 400 por ID duplicado (lista paginada o carrera): reintenta con el siguiente
+                const errText = JSON.stringify(errorData || {}).toLowerCase()
+                const esDupId = response.status === 400 && /id_atractivo|duplic|unique|ya existe/.test(errText)
+                if (esDupId && !currentAttraction) {
+                    const retry = nextPrefixedId([...attractions.map((a) => a.id), newId], "ATR", 3).full
+                    formData.set("id_atractivo_turistico", retry)
+                    const retryRes = await fetch(apiUrl("tourism/register"), {
+                        method: "POST",
+                        headers: getAuthHeaders(),
+                        body: formData,
+                    })
+                    if (retryRes.ok) {
+                        const retryJson = await retryRes.json()
+                        if (retryJson.success) {
+                            await fetchAttractions()
+                            setView("table")
+                            showAlert("success", "Atractivo registrado", `El ID estaba duplicado. Se registró con ${retry}.`)
+                            setCurrentAttraction(null)
+                            return
+                        }
+                    }
+                    const retryErr = await retryRes.json().catch(() => null)
+                    throw new Error((retryErr as any)?.message || `El ID ${newId} ya existe. Usa el siguiente consecutivo.`)
                 }
 
                 throw new Error(errorData?.message || "Error al guardar en el servidor")
@@ -300,10 +362,8 @@ export default function AdminTourismPage() {
                 <AttractionsTable
                     attractions={attractions}
                     isLoading={isLoading}
-                    onEdit={(attraction) => {
-                        setCurrentAttraction(attraction)
-                        setView("form")
-                    }}
+                    fetchingId={fetchingId}
+                    onEdit={handleEdit}
                     onDelete={handleDelete}
                     onToggleActive={handleToggleActive}
                     onAddClick={() => {
@@ -314,6 +374,8 @@ export default function AdminTourismPage() {
             ) : (
                 <AttractionForm
                     attraction={currentAttraction}
+                    nextIdNum={nextPrefixedId(attractions.map((a) => a.id), "ATR", 3).num}
+                    existingIds={attractions.map((a) => a.id)}
                     onBack={() => {
                         setView("table")
                         setCurrentAttraction(null)

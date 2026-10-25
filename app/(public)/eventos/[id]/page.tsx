@@ -192,16 +192,22 @@ export default function EventDetailPage() {
   }, [event])
 
   // Galería formateada para ImageGallery
+  // Portada: url_foto (event.imageUrl/urlFotoOriginal) + fotos[].
   const galleryImages = useMemo(() => {
     if (!event) return []
-    if (event.fotos && event.fotos.length > 0) {
-      return event.fotos.map((f, i) => ({
-        id: i,
-        url: gdriveUrl(f.url),
+    const portada = gdriveUrl(event.imageUrl || event.urlFotoOriginal || "")
+    const fromFotos = (event.fotos || [])
+      .map((f, i) => ({
+        id: (f as { id?: string }).id ?? i,
+        url: gdriveUrl((f as { url?: string }).url || ""),
         alt: `${event.nombre} - Foto ${i + 1}`,
       }))
+      .filter((f) => Boolean(f.url))
+    if (portada && !fromFotos.some((f) => f.url === portada)) {
+      fromFotos.unshift({ id: "portada", url: portada, alt: `${event.nombre} - Portada` })
     }
-    // Si no tiene fotos, usamos fallbacks variados
+    if (fromFotos.length > 0) return fromFotos
+    // Si no tiene fotos ni portada, usamos fallbacks variados
     return FALLBACK_IMAGES.slice(0, 4).map((url, i) => ({
       id: i,
       url,

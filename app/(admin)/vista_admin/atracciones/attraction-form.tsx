@@ -17,6 +17,8 @@ import { mapearRedesSociales, redesMapeadasToBackend, RED_SOCIAL_IDS } from "@/l
 // Ajustamos la interfaz para recibir fotos previas, redes sociales y el array de eliminación
 interface AttractionFormProps {
   attraction?: any | null
+  nextIdNum?: string
+  existingIds?: string[]
   onBack: () => void
   onSave: (data: Partial<Attraction> & {
     imageFiles?: File[],
@@ -41,11 +43,17 @@ const categories = [
   "Sitio Turistico Natural",
 ]
 
-export function AttractionForm({ attraction, onBack, onSave }: AttractionFormProps) {
+export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onSave }: AttractionFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errors, setErrors] = useState<Record<string, boolean>>({})
   const [dragActive, setDragActive] = useState(false)
   const [charCount, setCharCount] = useState(attraction?.description?.length || 0)
+  const [idNum, setIdNum] = useState(nextIdNum || "")
+  const isEditing = !!attraction
+  const idDuplicate =
+    !isEditing && idNum.trim() !== "" && (existingIds || []).some(
+      (e) => String(e).trim().toLowerCase() === `atr-${idNum.trim().padStart(3, "0")}`.toLowerCase()
+    )
 
   //Alertas
   const { showAlert } = useAlert()
@@ -101,6 +109,11 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
     coordinates: attraction?.coordinates || "",
     mapsLink: attraction?.mapsLink || "",
   });
+
+  // Siguiente consecutivo al crear (ATR-XXX auto + editable)
+  useEffect(() => {
+    if (!attraction && nextIdNum) setIdNum(nextIdNum)
+  }, [nextIdNum, attraction])
 
   // Actualizar formData cuando cambia el attraction (por ejemplo, al editar)
   useEffect(() => {
@@ -217,7 +230,8 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
       prev.filter((img) => img.id_foto !== idFoto)
     )
 
-    setFotosAEliminar((prev) => [...prev, idFoto])
+    // Foto sintética de url_foto top-level (id -1): solo se quita de la vista, no se envía al backend
+    if (idFoto >= 0) setFotosAEliminar((prev) => [...prev, idFoto])
     // Si se elimina la portada, el backend asignará automáticamente otra portada
     if (portadaId === idFoto) setPortadaId(null)
   }
@@ -246,6 +260,17 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validateForm()) return
+    if (!attraction) {
+      const cleanNum = idNum.trim().padStart(3, "0")
+      if (!/^\d{1,11}$/.test(idNum.trim())) {
+        showAlert("warning", "ID inválido", "El consecutivo debe ser numérico (máx. 15 caracteres con el prefijo ATR-).")
+        return
+      }
+      if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `atr-${cleanNum}`.toLowerCase())) {
+        showAlert("warning", "ID duplicado", `El ID ATR-${cleanNum} ya existe. Usa el siguiente sugerido.`)
+        return
+      }
+    }
 
     // Advertencia al momento de actualizar la información (solo cuando existe attraction)
     if (attraction) {
@@ -269,6 +294,8 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
 
       await onSave({
         ...formData,
+        // ID visible: en crear usa el consecutivo del campo (ATR-XXX auto + editable)
+        ...(attraction ? {} : { id: `ATR-${idNum.trim().padStart(3, "0")}` }),
         redes_sociales: redesSocialesPayload,
         imageFiles,
         fotosAEliminar,
@@ -319,6 +346,37 @@ export function AttractionForm({ attraction, onBack, onSave }: AttractionFormPro
       </div>
 
       <form onSubmit={handleSubmit} className="p-6 space-y-8">
+        {/* Section 0: Identificador */}
+        <section className="rounded-xl border border-gray-200 bg-slate-50 p-4">
+          <h3 className="text-sm font-semibold text-gray-900 mb-3">Identificador del atractivo</h3>
+          {isEditing ? (
+            <div className="inline-flex items-center gap-2 rounded-lg bg-white border border-gray-200 px-3 py-2 text-sm font-mono font-semibold text-gray-800">
+              {attraction?.id}
+            </div>
+          ) : (
+            <div>
+              <Label htmlFor="id_atractivo" className="text-gray-700">
+                ID Atractivo <span className="text-red-500">*</span>
+              </Label>
+              <div className="mt-1 flex max-w-xs items-center gap-2">
+                <span className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-mono font-semibold text-gray-700">ATR-</span>
+                <Input
+                  id="id_atractivo"
+                  inputMode="numeric"
+                  value={idNum}
+                  onChange={(e) => setIdNum(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                  placeholder={nextIdNum || "001"}
+                  className="font-mono"
+                />
+              </div>
+              <p className="mt-1 text-xs text-gray-500">
+                Consecutivo automático sugerido: <span className="font-mono font-semibold">ATR-{nextIdNum}</span>. Puedes editarlo.
+              </p>
+              {idDuplicate && <p className="mt-1 text-xs font-medium text-red-600">Ese ID ya existe. Usa otro consecutivo.</p>}
+            </div>
+          )}
+        </section>
+
         {/* Section 1: Basic Info */}
         <section>
           <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">

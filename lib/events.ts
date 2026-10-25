@@ -64,11 +64,14 @@ export type EventRecord = {
   googlePlaceId: string;
   imageUrl: string;
   fotos: Array<{ id: string; url: string }>;
+  /** URL real de la API (url_foto con prioridad sobre fotos[0]). "" si no hay foto. Sin fallback. */
+  urlFotoOriginal: string;
   /** Visibilidad en vitrina (solo la trae el endpoint admin o el shape con el campo) */
   isVisible: boolean;
 };
 
 export type EventPayload = {
+  id_evento?: string;
   nombre: string;
   descripcion: string;
   tipo: string;
@@ -87,7 +90,13 @@ export type EventPayload = {
   urlFoto?: File | string | null;
   fotos?: File[];
   fotosAEliminar?: string[];
+  idFotoPortada?: string | number | null;
+  redesSociales?: Array<{ id_redes_sociales?: number | string; url: string }>;
 };
+
+export function isFallbackImage(url: string): boolean {
+  return FALLBACK_IMAGES.includes(url);
+}
 
 export function gdriveUrl(url: string): string {
   if (!url) return "";
@@ -239,11 +248,12 @@ export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
     }))
     .filter((foto) => foto.url);
 
-  const rawUrl = normalizeUrl(event.url_foto) || fotos[0]?.url;
-  const rawId = event.id_evento || event.id;
-  const parsedId = typeof rawId === "number" ? rawId : parseInt(String(rawId || "").replace(/\D/g, "") || String(index), 10);
-  const fallbackImg = FALLBACK_IMAGES[Math.abs(Number.isNaN(parsedId) ? index : parsedId) % FALLBACK_IMAGES.length];
-  const imageUrl = rawUrl || fallbackImg;
+  // Prioridad: url_foto top-level de la API sobre fotos[0].url_foto
+  // Admin: "" = sin foto -> placeholder (como Atractivos). La vitrina pública hace fallback local.
+  const topUrl = normalizeUrl(event.url_foto);
+  const galleryUrl = fotos[0]?.url || "";
+  const rawUrl = topUrl || galleryUrl || "";
+  const imageUrl = rawUrl || "";
   const fechaInicio = String(event.fecha_inicio || "");
   const fechaFin = String(event.fecha_fin || "");
 
@@ -268,6 +278,7 @@ export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
     googlePlaceId: String(event.google_place_id || ""),
     imageUrl,
     fotos,
+    urlFotoOriginal: rawUrl,
     isVisible: rawVisible === undefined ? true : rawVisible === true || rawVisible === 1 || rawVisible === "1",
   };
 }
@@ -286,8 +297,9 @@ export async function getEvents() {
 }
 
 export async function getEventById(id: string) {
+  const { getAuthHeaders } = await import("./api");
   const response = await fetch(apiUrl(`/event/${encodeURIComponent(id)}`), {
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...getAuthHeaders() },
   });
   const data = await readJsonResponse(response);
 
@@ -300,15 +312,22 @@ export async function getEventById(id: string) {
 }
 
 /**
- * Lista admin: intenta GET /admin/event (con token + permiso del módulo
- * Eventos, trae visibles y ocultos). Si el backend aún no expone esa ruta
- * (404), usa la vitrina pública como respaldo.
+ * Lista admin: GET /admin/event (con token + permiso del módulo Eventos,
+ * trae visibles y ocultos + contacto e is_visible). Acepta
+ * ?is_visible=true|false y ?page&per_page. Sin token: 401.
+ * Fallback a vitrina pública solo si el backend no expone /admin/* (404/405).
  */
-export async function getAdminEvents() {
+export async function getAdminEvents(opts?: { isVisible?: boolean; page?: number; perPage?: number }) {
   const { getAuthHeaders } = await import("./api");
 
+  const params = new URLSearchParams();
+  if (opts?.isVisible !== undefined) params.set("is_visible", String(opts.isVisible));
+  if (opts?.page !== undefined) params.set("page", String(opts.page));
+  if (opts?.perPage !== undefined) params.set("per_page", String(opts.perPage));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+
   try {
-    const adminResponse = await fetch(apiUrl("/admin/event"), {
+    const adminResponse = await fetch(apiUrl(`/admin/event${qs}`), {
       headers: { Accept: "application/json", ...getAuthHeaders() },
     });
 
@@ -316,7 +335,16 @@ export async function getAdminEvents() {
       const adminData = await readJsonResponse(adminResponse);
       return extractEventList(adminData).map(mapBackendEvent);
     }
-  } catch {
+    if (adminResponse.status === 401) {
+      throw new Error("Sesión expirada o sin permiso del módulo Eventos (401).");
+    }
+    if (adminResponse.status !== 404 && adminResponse.status !== 405) {
+      const errData = await readJsonResponse(adminResponse);
+      throw new Error(getResponseMessage(errData, "No se pudieron cargar los eventos."));
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("401")) throw err;
+    if (err instanceof Error && err.message.includes("No se pudieron cargar")) throw err;
     // Sin red hacia /admin/event: se usa la vitrina pública
   }
 
@@ -324,53 +352,30 @@ export async function getAdminEvents() {
 }
 
 /**
- * Cambia la visibilidad: PATCH /event/{id}/visibility (backend nuevo).
- * Si la ruta no existe (backend anterior), usa PUT /event/{id} {is_visible}.
+ * Switch Estado del panel: PATCH /event/{id}/visibility
+ * Body {is_visible: bool}. Responde {success, data:{id_evento, is_visible}}.
  */
 export async function toggleEventVisibility(id: string, isVisible: boolean) {
   const { getAuthHeaders } = await import("./api");
   const headers = { Accept: "application/json", ...getAuthHeaders() };
 
-  // 1. Backend nuevo: endpoint dedicado (responde {success, data:{id_evento, is_visible}})
-  try {
-    const patchResponse = await fetch(apiUrl(`/event/${encodeURIComponent(id)}/visibility`), {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify({ is_visible: isVisible }),
-    });
-
-    if (patchResponse.status !== 404 && patchResponse.status !== 405) {
-      const patchData = await readJsonResponse(patchResponse);
-      if (!patchResponse.ok) {
-        throw new Error(getResponseMessage(patchData, "No se pudo cambiar la visibilidad del evento."));
-      }
-      return patchData;
-    }
-    // 404/405: el backend anterior no expone la ruta -> usar el fallback PUT
-  } catch (err) {
-    // Error de red en el PATCH: se intenta el fallback PUT antes de fallar
-    if (err instanceof Error && err.message !== "Failed to fetch" && !(err instanceof TypeError)) {
-      throw err;
-    }
-  }
-
-  // 2. Fallback (ambos backends): PUT parcial con is_visible
-
-  const fallbackResponse = await fetch(apiUrl(`/event/${encodeURIComponent(id)}`), {
-    method: "PUT",
+  const patchResponse = await fetch(apiUrl(`/event/${encodeURIComponent(id)}/visibility`), {
+    method: "PATCH",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({ is_visible: isVisible }),
   });
-  const fallbackData = await readJsonResponse(fallbackResponse);
-
-  if (!fallbackResponse.ok) {
-    throw new Error(getResponseMessage(fallbackData, "No se pudo cambiar la visibilidad del evento."));
+  const patchData = await readJsonResponse(patchResponse);
+  if (!patchResponse.ok || (patchData && typeof patchData === "object" && (patchData as Record<string, unknown>).success === false)) {
+    throw new Error(getResponseMessage(patchData, "No se pudo cambiar la visibilidad del evento."));
   }
-
-  return fallbackData;
+  return patchData;
 }
 
 function appendEventPayload(formData: FormData, payload: EventPayload, isUpdate: boolean) {
+  // id_evento string único requerido al crear (doc sección 4, ya no existe codigo)
+  if (payload.id_evento) {
+    formData.append("id_evento", payload.id_evento);
+  }
   formData.append("nombre", payload.nombre);
   formData.append("descripcion", payload.descripcion);
   formData.append("tipo", payload.tipo);
@@ -398,34 +403,56 @@ function appendEventPayload(formData: FormData, payload: EventPayload, isUpdate:
   payload.fotosAEliminar?.forEach((fotoId) => {
     formData.append("fotos_a_eliminar[]", fotoId);
   });
+
+  if (payload.idFotoPortada !== undefined && payload.idFotoPortada !== null && String(payload.idFotoPortada) !== "") {
+    formData.append("id_foto_portada", String(payload.idFotoPortada));
+  }
+
+  payload.redesSociales?.forEach((rs, index) => {
+    if (rs?.url) {
+      formData.append(`redes_sociales[${index}][id_redes_sociales]`, String(rs.id_redes_sociales ?? ""));
+      formData.append(`redes_sociales[${index}][url]`, rs.url);
+    }
+  });
 }
 
 export async function createEvent(payload: EventPayload) {
+  const { getAuthHeaders } = await import("./api");
+  // Spec: id_evento VARCHAR(15) manual requerido (EVT-XXX consecutivo). Sin fallback de
+  // timestamp: medía 17 caracteres y el backend lo rechaza por max:15.
+  if (!payload.id_evento?.trim()) {
+    throw new Error("El ID del evento (EVT-XXX) es obligatorio.");
+  }
   const formData = new FormData();
   appendEventPayload(formData, payload, false);
 
   const response = await fetch(apiUrl("/event/register"), {
     method: "POST",
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...getAuthHeaders() },
     body: formData,
   });
   const data = await readJsonResponse(response);
 
   if (!response.ok) {
-    throw new Error(getResponseMessage(data, "No se pudo crear el evento."));
+    const msg = getResponseMessage(data, "No se pudo crear el evento.");
+    const err = new Error(response.status === 400 ? `400 ${msg}` : msg) as Error & { status?: number; data?: unknown };
+    err.status = response.status;
+    (err as any).data = data;
+    throw err;
   }
 
   return data;
 }
 
 export async function updateEvent(id: string, payload: EventPayload) {
+  const { getAuthHeaders } = await import("./api");
   const formData = new FormData();
   formData.append("_method", "PUT");
   appendEventPayload(formData, payload, true);
 
   const response = await fetch(apiUrl(`/event/${encodeURIComponent(id)}`), {
     method: "POST",
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...getAuthHeaders() },
     body: formData,
   });
   const data = await readJsonResponse(response);
@@ -438,9 +465,10 @@ export async function updateEvent(id: string, payload: EventPayload) {
 }
 
 export async function deleteEvent(id: string) {
+  const { getAuthHeaders } = await import("./api");
   const response = await fetch(apiUrl(`/event/${encodeURIComponent(id)}`), {
     method: "DELETE",
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...getAuthHeaders() },
   });
   const data = await readJsonResponse(response);
 

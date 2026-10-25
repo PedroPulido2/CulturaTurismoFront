@@ -24,7 +24,7 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react"
-import { type AuthProfile, getProfileName, getProfileRole, isSuperAdmin, saveSession, getStoredToken } from "@/lib/auth"
+import { type AuthProfile, getProfileName, getProfileRole, isSuperAdmin, saveSession, getStoredToken, updateProfilePhoto, changePassword } from "@/lib/auth"
 import { gdriveUrl } from "@/lib/events"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
@@ -35,8 +35,6 @@ interface PerfilDialogProps {
   profile: AuthProfile | null
   onProfileUpdate: (updated: AuthProfile) => void
 }
-
-import { apiUrl } from "@/lib/api"
 
 function getInitials(name: string) {
   return name
@@ -60,8 +58,9 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
 
   // Password change state
   const [pwOpen, setPwOpen] = useState(false)
-  const [pwForm, setPwForm] = useState({ nueva: "", confirmar: "" })
+  const [pwForm, setPwForm] = useState({ actual: "", nueva: "", confirmar: "" })
   const [isSavingPw, setIsSavingPw] = useState(false)
+  const [showActual, setShowActual] = useState(false)
   const [showNueva, setShowNueva] = useState(false)
   const [showConfirmar, setShowConfirmar] = useState(false)
 
@@ -85,49 +84,23 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
     const localUrl = URL.createObjectURL(file)
     setPreviewUrl(localUrl)
 
-    const id = String(profile?.id_perfil ?? profile?.id ?? "")
-    if (!id) return
+    // Spec: id de perfil es id_usuario (numérico)
+    const id = String(profile?.id_usuario ?? profile?.id ?? "")
+    if (!id) {
+      showAlert("error", "Sin sesión", "No se pudo identificar tu usuario.")
+      setPreviewUrl("")
+      return
+    }
 
     setIsUploading(true)
 
     try {
-      const token = typeof window !== "undefined"
-        ? (localStorage.getItem("sogamoso_auth_token") ?? localStorage.getItem("token"))
-        : null
-
-      const formData = new FormData()
-      formData.append("_method", "PUT")
-      formData.append("id_perfil", id)
-      formData.append("correo", correo)
-      formData.append("nombre", String(profile?.nombre ?? ""))
-      formData.append("apellido", String(profile?.apellido ?? ""))
-      formData.append("url_foto", file)
-
-      const headers: Record<string, string> = { Accept: "application/json" }
-      if (token) headers["Authorization"] = `Bearer ${token}`
-
-      const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(id)}`), {
-        method: "POST",
-        headers,
-        body: formData,
-      })
-
-      const data = response.headers.get("content-type")?.includes("application/json")
-        ? await response.json()
-        : null
-
-      if (!response.ok) {
-        const msg = data?.message ?? data?.error ?? "No se pudo actualizar la foto."
-        throw new Error(msg)
-      }
-
-      // Actualiza el perfil en localStorage con la nueva URL si viene en la respuesta
-      const newFotoUrl: string =
-        data?.data?.url_foto ?? data?.url_foto ?? ""
+      // POST /profiles/{id} con url_foto (multipart)
+      const { data, url_foto } = await updateProfilePhoto(id, file)
 
       const updatedProfile: AuthProfile = {
         ...profile,
-        url_foto: newFotoUrl || (profile?.url_foto as string),
+        url_foto: url_foto || (profile?.url_foto as string),
       }
 
       saveSession(getStoredToken(), updatedProfile, data)
@@ -145,8 +118,16 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
 
+    if (!pwForm.actual) {
+      showAlert("warning", "Falta contraseña actual", "Ingresa tu contraseña actual para continuar.")
+      return
+    }
     if (pwForm.nueva.length < 8) {
       showAlert("warning", "Contraseña demasiado corta", "La nueva contraseña debe tener al menos 8 caracteres.")
+      return
+    }
+    if (pwForm.nueva === pwForm.actual) {
+      showAlert("warning", "Sin cambios", "La nueva contraseña debe ser diferente a la actual.")
       return
     }
     if (pwForm.nueva !== pwForm.confirmar) {
@@ -164,42 +145,16 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
 
     if (!isConfirmed) return
 
-    const id = String(profile?.id_perfil ?? profile?.id ?? "")
-    if (!id) return
-
     setIsSavingPw(true)
     try {
-      const token = typeof window !== "undefined"
-        ? (localStorage.getItem("sogamoso_auth_token") ?? localStorage.getItem("token"))
-        : null
-
-      const formData = new FormData()
-      formData.append("_method", "PUT")
-      formData.append("id_perfil", id)
-      formData.append("correo", correo)
-      formData.append("nombre", String(profile?.nombre ?? ""))
-      formData.append("apellido", String(profile?.apellido ?? ""))
-      formData.append("password", pwForm.nueva)
-
-      const headers: Record<string, string> = { Accept: "application/json" }
-      if (token) headers["Authorization"] = `Bearer ${token}`
-
-      const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(id)}`), {
-        method: "POST",
-        headers,
-        body: formData,
+      // Spec: PUT /api/password/cambiar con auth.jwt (cuenta ACTIVO)
+      await changePassword({
+        current_password: pwForm.actual,
+        password: pwForm.nueva,
+        password_confirmation: pwForm.confirmar,
       })
 
-      const data = response.headers.get("content-type")?.includes("application/json")
-        ? await response.json()
-        : null
-
-      if (!response.ok) {
-        const msg = data?.message ?? data?.error ?? "No se pudo actualizar la contraseña."
-        throw new Error(msg)
-      }
-
-      setPwForm({ nueva: "", confirmar: "" })
+      setPwForm({ actual: "", nueva: "", confirmar: "" })
       setPwOpen(false)
       showAlert("success", "Contraseña actualizada", "Tu contraseña ha sido modificada con éxito.")
     } catch (err) {
@@ -315,7 +270,7 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
               type="button"
               onClick={() => {
                 setPwOpen((v) => !v)
-                setPwForm({ nueva: "", confirmar: "" })
+                setPwForm({ actual: "", nueva: "", confirmar: "" })
               }}
               className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-muted/40 transition-colors"
             >
@@ -330,6 +285,28 @@ export function PerfilDialog({ open, onOpenChange, profile, onProfileUpdate }: P
 
             {pwOpen && (
               <form onSubmit={handleChangePassword} className="border-t border-border p-4 space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="pw-actual" className="text-xs">Contraseña actual</Label>
+                  <div className="relative">
+                    <Input
+                      id="pw-actual"
+                      type={showActual ? "text" : "password"}
+                      placeholder="Tu contraseña actual"
+                      value={pwForm.actual}
+                      onChange={(e) => setPwForm((p) => ({ ...p, actual: e.target.value }))}
+                      className="pr-9 text-sm"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowActual((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      tabIndex={-1}
+                    >
+                      {showActual ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </button>
+                  </div>
+                </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="pw-nueva" className="text-xs">Nueva contraseña</Label>
                   <div className="relative">

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { Search, Plus, Pencil, Trash2, CalendarCheck, ImageIcon, MapPin, CalendarDays } from "lucide-react"
+import { Search, Plus, Pencil, Trash2, CalendarCheck, ImageIcon, MapPin, CalendarDays, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -24,6 +24,7 @@ const getDriveImage = (url: string) => {
 interface EventsTableProps {
   events: EventRecord[]
   isLoading: boolean
+  fetchingEventId?: string | null
   onEdit: (event: EventRecord) => void
   onDelete: (event: EventRecord) => void
   onToggleVisibility: (id: string, isVisible: boolean) => void
@@ -58,7 +59,7 @@ function formatDate(dateString: string) {
   }).format(date)
 }
 
-export function EventsTable({ events, isLoading, onEdit, onDelete, onToggleVisibility, onPostEvent, onAdd }: EventsTableProps) {
+export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDelete, onToggleVisibility, onPostEvent, onAdd }: EventsTableProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const { confirm } = useConfirmation()
@@ -206,25 +207,30 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onToggleVisib
             ) : (
               filteredEvents.map((event) => {
                 const isFinalizado = event.estado?.toLowerCase() === "finalizado";
-                // Tomar imageUrl si existe, sino intentar tomar la primera del array fotos
-                const mainImage = event.imageUrl || (event.fotos?.length > 0 ? event.fotos[0].url : "");
+                // Igual que Atractivos: url_foto con prioridad, "" si no hay foto -> placeholder
+                const mainImage =
+                  event.urlFotoOriginal ||
+                  event.imageUrl ||
+                  (event.fotos?.length > 0 ? event.fotos[0].url : "");
 
                 return (
                   <TableRow key={event.id} className="group hover:bg-gray-50 transition-colors">
                     <TableCell>
-                      <div className="h-12 w-12 rounded-lg overflow-hidden bg-gray-100 border border-gray-200">
+                      <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 flex items-center justify-center">
                         {mainImage ? (
                           <img
                             src={getDriveImage(mainImage)}
                             alt={event.nombre}
-                            className="h-full w-full object-cover"
                             loading="lazy"
+                            className="w-full h-full object-cover"
                             referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              // Fallback en caso de que tarde en responder (igual que Atractivos)
+                              (e.target as HTMLImageElement).src = "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800";
+                            }}
                           />
                         ) : (
-                          <div className="h-full w-full flex items-center justify-center">
-                            <ImageIcon className="h-5 w-5 text-gray-400" />
-                          </div>
+                          <ImageIcon className="h-5 w-5 text-gray-400" />
                         )}
                       </div>
                     </TableCell>
@@ -275,10 +281,11 @@ export function EventsTable({ events, isLoading, onEdit, onDelete, onToggleVisib
                           variant="ghost"
                           size="icon"
                           onClick={() => onEdit(event)}
-                          className="size-8 text-gray-600 hover:text-[#6b1d1d] hover:bg-[#6b1d1d]/10"
+                          disabled={fetchingEventId === event.id}
+                          className="size-8 text-gray-600 hover:text-[#6b1d1d] hover:bg-[#6b1d1d]/10 disabled:opacity-60"
                           title={`Editar ${event.nombre}`}
                         >
-                          <Pencil className="size-4" />
+                          {fetchingEventId === event.id ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
                         </Button>
                         <Button
                           variant="ghost"

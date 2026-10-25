@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react"
 import Link from "next/link"
+import { galleryImages } from "@/lib/cover-image"
 import { gdriveUrl } from "@/lib/events"
 import { apiUrl } from "@/lib/api"
 import { useParams, useSearchParams } from "next/navigation"
@@ -102,14 +103,10 @@ export default function PrestadorDetailPage() {
         }
         if (!data) { setPrestador(null); setCargando(false); return }
 
-        const fotosFormateadas = (data.fotos || []).map((foto: any, index: number) => ({
-          id: foto.id_foto || index,
-          url: gdriveUrl(foto.url_foto || ""),
-          alt: `Fotografia de ${data.nombre}`,
-          is_portada: foto.is_portada,
-        }))
+        // Galería: fotos[] + url_foto (portada) inyectada si no viene en fotos[].
+        let fotosFormateadas = galleryImages(data, `Fotografia de ${data.nombre}`)
         if (fotosFormateadas.length === 0) {
-          fotosFormateadas.push({ id: 1, url: "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1200", alt: "Imagen por defecto", is_portada: true })
+          fotosFormateadas = [{ id: 1, url: "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1200", alt: "Imagen por defecto", is_portada: true }]
         }
 
         const listaRedes = data.redes_sociales || data.redesSociales || []
@@ -200,7 +197,8 @@ export default function PrestadorDetailPage() {
                     id: String(item.id || item.id_restaurante || item.id_hotel || item.id_agencia || ""),
                     name: item.name || item.nombre || "",
                     category: cat,
-                    imageUrl: gdriveUrl(fotoPortada?.url_foto || item.imageUrl || ""),
+                    // Portada: url_foto (top-level) > foto is_portada > fotos[0].
+                    imageUrl: gdriveUrl(item.url_foto || fotoPortada?.url_foto || item.imageUrl || ""),
                     direccion: typeof item.direccion === "object" ? item.direccion?.direccion : (item.direccion || ""),
                   }
                 })

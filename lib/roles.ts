@@ -262,13 +262,24 @@ async function getAllModulos(): Promise<{ id_modulo: number; nombre: string }[]>
     headers: getAuthHeaders(),
   });
   const data = await readJson(response);
-  if (!response.ok) return [];
+  if (!response.ok) {
+    if (response.status === 401) throw new Error("Sesión expirada o sin permiso para leer módulos (401).");
+    throw new Error(getMessage(data, "No se pudieron cargar los módulos."));
+  }
 
-  const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-  return list.map((m: Record<string, unknown>) => ({
-    id_modulo: Number(m.id_modulo ?? m.id),
-    nombre: String(m.nombre ?? ""),
-  }));
+  const rawList = Array.isArray((data as any)?.data)
+    ? (data as any).data
+    : Array.isArray((data as any)?.modulos)
+      ? (data as any).modulos
+      : Array.isArray(data)
+        ? data
+        : [];
+  return (rawList as Record<string, unknown>[])
+    .map((m) => ({
+      id_modulo: Number(m.id_modulo ?? m.id),
+      nombre: String(m.nombre ?? ""),
+    }))
+    .filter((m) => !isNaN(m.id_modulo) && m.nombre);
 }
 
 /**
@@ -296,9 +307,13 @@ export async function updateUserPermissions(
   permissions: AdminPermissions,
 ): Promise<void> {
   const allModulos = await getAllModulos();
+  // Seguridad: si no hay catálogo, no revocar nada (evita quitar todos por error de mapeo)
+  if (allModulos.length === 0) {
+    throw new Error("No se pudieron cargar los módulos del sistema.");
+  }
   const targetIds = permissionsToModuloIds(permissions, allModulos);
 
-  // Asignar los módulos que deben quedar activos
+  // Spec: POST /profiles/{id_usuario}/modulos con {modulo_ids:[...]} (solo superadmin, otorgante del token)
   if (targetIds.length > 0) {
     const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(user.id)}/modulos`), {
       method: "POST",
@@ -315,10 +330,15 @@ export async function updateUserPermissions(
   // Revocar los módulos que no deben estar (los que tenía y ya no se seleccionaron)
   const toRevoke = user.modulo_ids.filter((id) => !targetIds.includes(id));
   for (const idModulo of toRevoke) {
-    await fetch(
+    const delRes = await fetch(
       apiUrl(`/profiles/${encodeURIComponent(user.id)}/modulos/${idModulo}`),
       { method: "DELETE", headers: getAuthHeaders() },
     );
+    // 404 = ya no estaba asignado, se ignora; otro error sí bloquea
+    if (!delRes.ok && delRes.status !== 404) {
+      const delData = await readJson(delRes);
+      throw new Error(getMessage(delData, `No se pudo revocar el módulo ${idModulo}.`));
+    }
   }
 }
 

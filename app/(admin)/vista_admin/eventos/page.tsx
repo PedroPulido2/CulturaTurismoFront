@@ -4,7 +4,8 @@ import { useState, useEffect } from "react"
 import { EventsTable } from "./events-table"
 import { EventForm } from "./event-form"
 import { PostEventForm } from "./post-event-form"
-import { type EventRecord, type EventPayload, getAdminEvents, toggleEventVisibility } from "@/lib/events"
+import { type EventRecord, type EventPayload, getAdminEvents, getEventById, toggleEventVisibility, createEvent, updateEvent, deleteEvent } from "@/lib/events"
+import { nextPrefixedId } from "@/lib/ids"
 import { useAlert } from "@/components/global-alert"
 
 export default function AdminEventsPage() {
@@ -12,12 +13,28 @@ export default function AdminEventsPage() {
   const [events, setEvents] = useState<EventRecord[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [fetchingEventId, setFetchingEventId] = useState<string | null>(null)
   const [error, setError] = useState("")
 
   const { showAlert } = useAlert()
 
   // Estados de edición
   const [currentEvent, setCurrentEvent] = useState<EventRecord | null>(null)
+
+  const handleEditEvent = async (event: EventRecord) => {
+    try {
+      setFetchingEventId(event.id)
+      // Consulta detallada GET /event/{id} (modelo completo) para cargar el formulario
+      const detail = await getEventById(event.id)
+      setCurrentEvent(detail ?? event)
+      setView("form")
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "No se pudo obtener el detalle del evento."
+      showAlert("error", "Error al cargar", msg)
+    } finally {
+      setFetchingEventId(null)
+    }
+  }
 
   const loadEvents = async () => {
     try {
@@ -58,18 +75,45 @@ export default function AdminEventsPage() {
     try {
       // Optimistic UI update
       setEvents(prev => prev.filter(e => e.id !== event.id))
-      // await deleteEventService(event.id)
+      await deleteEvent(event.id)
       showAlert("success", "Evento eliminado", `El evento "${event.nombre}" fue eliminado exitosamente.`)
     } catch (error) {
       loadEvents() // Revert on failure
-      showAlert("error", "Error al eliminar", "No se pudo eliminar el evento. Inténtalo de nuevo.")
+      const msg = error instanceof Error ? error.message : "No se pudo eliminar el evento. Inténtalo de nuevo."
+      showAlert("error", "Error al eliminar", msg)
     }
   }
+
+  const nextEventId = nextPrefixedId(events.map((e) => e.id), "EVT", 3)
 
   const handleSaveEvent = async (payload: EventPayload) => {
     setIsSaving(true)
     try {
-      // await saveEventService(payload, currentEvent)
+      if (currentEvent) {
+        await updateEvent(currentEvent.id, payload)
+      } else {
+        // id_evento VARCHAR(15) manual requerido (EVT-XXX consecutivo del form)
+        if (!payload.id_evento?.trim()) {
+          showAlert("warning", "ID requerido", "El ID del evento (EVT-XXX) es obligatorio.")
+          return
+        }
+        try {
+          await createEvent(payload)
+        } catch (err) {
+          // Respaldo 400 por duplicado: reintenta con el siguiente consecutivo
+          const msg = err instanceof Error ? err.message : ""
+          if (/400/.test(msg) && /id_|duplic|unique|ya existe/i.test(msg)) {
+            const retryId = nextPrefixedId([...events.map((e) => e.id), payload.id_evento], "EVT", 3).full
+            await createEvent({ ...payload, id_evento: retryId })
+            showAlert("success", "Evento creado", `El ID estaba duplicado. Se registró con ${retryId}.`)
+            await loadEvents()
+            setView("table")
+            setCurrentEvent(null)
+            return
+          }
+          throw err
+        }
+      }
       await loadEvents()
       setView("table")
       showAlert(
@@ -82,7 +126,8 @@ export default function AdminEventsPage() {
       setCurrentEvent(null)
     } catch (error) {
       console.error(error)
-      showAlert("error", "Error al guardar", "Ocurrió un error al guardar el evento.")
+      const msg = error instanceof Error ? error.message : "Ocurrió un error al guardar el evento."
+      showAlert("error", "Error al guardar", msg)
     } finally {
       setIsSaving(false)
     }
@@ -107,6 +152,8 @@ export default function AdminEventsPage() {
       <div className="container mx-auto p-6">
         <EventForm
           editingEvent={currentEvent}
+          nextIdNum={nextEventId.num}
+          existingIds={events.map((e) => e.id)}
           onSave={handleSaveEvent}
           isSaving={isSaving}
           onBack={() => {
@@ -143,14 +190,12 @@ export default function AdminEventsPage() {
       <EventsTable
         events={events}
         isLoading={isLoading}
+        fetchingEventId={fetchingEventId}
         onAdd={() => {
           setCurrentEvent(null)
           setView("form")
         }}
-        onEdit={(event) => {
-          setCurrentEvent(event)
-          setView("form")
-        }}
+        onEdit={handleEditEvent}
         onDelete={handleDeleteEvent}
         onToggleVisibility={handleToggleVisibility}
         onPostEvent={(event) => {

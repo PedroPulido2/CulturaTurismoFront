@@ -17,12 +17,14 @@ import type {Hotel, Restaurante, Agencia} from "./types"
 
 interface PrestadorFormProps {
     prestador?: any | null // Puede ser Prestador (Hotel/Rest/Agencia) o Guia
+    nextIds?: { Hotel: string; Restaurante: string; Agencia: string; Guia: string }
+    existingIds?: { Hotel: (string | number)[]; Restaurante: (string | number)[]; Agencia: (string | number)[]; Guia: (string | number)[] }
     onBack: () => void
     onSavePrestador: (data: any) => Promise<void>
     onSaveGuia?: (data: any) => Promise<void> // Añadimos el guardado de guía por si acaso
 }
 
-export function PrestadorForm({ prestador, onBack, onSavePrestador, onSaveGuia }: PrestadorFormProps) {
+export function PrestadorForm({ prestador, nextIds, existingIds, onBack, onSavePrestador, onSaveGuia }: PrestadorFormProps) {
     const [categoriaSeleccionada, setCategoriaSeleccionada] = useState<string>("")
 
     // Sincronizar si entra un registro para edición
@@ -56,16 +58,16 @@ export function PrestadorForm({ prestador, onBack, onSavePrestador, onSaveGuia }
 
     // 2. SI ES CREACIÓN Y YA SELECCIONÓ UNA CATEGORÍA
     if (categoriaSeleccionada === "Hotel") {
-        return <HotelForm onBack={() => setCategoriaSeleccionada("")} onSave={onSavePrestador} />
+        return <HotelForm nextIdNum={nextIds?.Hotel} existingIds={existingIds?.Hotel} onBack={() => setCategoriaSeleccionada("")} onSave={onSavePrestador} />
     }
     if (categoriaSeleccionada === "Restaurante") {
-        return <RestauranteForm onBack={() => setCategoriaSeleccionada("")} onSave={onSavePrestador} />
+        return <RestauranteForm nextIdNum={nextIds?.Restaurante} existingIds={existingIds?.Restaurante} onBack={() => setCategoriaSeleccionada("")} onSave={onSavePrestador} />
     }
     if (categoriaSeleccionada === "Agencia") {
-        return <AgenciaForm onBack={() => setCategoriaSeleccionada("")} onSave={onSavePrestador} />
+        return <AgenciaForm nextIdNum={nextIds?.Agencia} existingIds={existingIds?.Agencia} onBack={() => setCategoriaSeleccionada("")} onSave={onSavePrestador} />
     }
     if (categoriaSeleccionada === "Guia") {
-        return <GuiaForm onBack={() => setCategoriaSeleccionada("")} onSave={onSaveGuia ? onSaveGuia : onSavePrestador} />
+        return <GuiaForm nextIdNum={nextIds?.Guia} existingIds={existingIds?.Guia} onBack={() => setCategoriaSeleccionada("")} onSave={onSaveGuia ? onSaveGuia : onSavePrestador} />
     }
 
     // 3. PANTALLA INICIAL DE CREACIÓN: Selector de Categoría

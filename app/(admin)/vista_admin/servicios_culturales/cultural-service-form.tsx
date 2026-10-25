@@ -12,6 +12,7 @@ import { useConfirmation } from "@/components/confirmacion-alert"
 import type { CulturalService, ArtisticArea, ProfileTypeSc } from "@/lib/cultural-services"
 
 type FormState = {
+  id_servicio_cultural: string
   id_area_artistica: string
   id_tipo_perfil_sc: string
   nombre_artistico: string
@@ -36,7 +37,7 @@ type FormState = {
 }
 
 const emptyForm: FormState = {
-  id_area_artistica: "", id_tipo_perfil_sc: "", nombre_artistico: "", telefono: "", correo: "",
+  id_servicio_cultural: "", id_area_artistica: "", id_tipo_perfil_sc: "", nombre_artistico: "", telefono: "", correo: "",
   contacto: "", biografia: "", tipo_servicio: "", publico_objetivo: "", reconocimientos: "",
   correo_publicar: "", telefono_publicar: "", sitio_web: "", instagram: "", facebook: "",
   youtube: "", tiktok: "", otra_red: "", fotoFile: null, fotoUrlExistente: "", previewUrl: null
@@ -46,6 +47,8 @@ interface CulturalServiceFormProps {
   initialData: CulturalService | null
   areas: ArtisticArea[]
   profiles: ProfileTypeSc[]
+  nextId?: number
+  existingIds?: (number | string)[]
   onSave: (formData: FormData) => Promise<void>
   onBack: () => void
   onManageAreas: () => void
@@ -56,6 +59,8 @@ export function CulturalServiceForm({
   initialData,
   areas,
   profiles,
+  nextId,
+  existingIds,
   onSave,
   onBack,
   onManageAreas,
@@ -70,9 +75,16 @@ export function CulturalServiceForm({
   const { showAlert } = useAlert()
   const { confirm } = useConfirmation()
 
+  const isEditing = !!initialData
+  const idDuplicate =
+    !isEditing && form.id_servicio_cultural.trim() !== "" && (existingIds || []).some(
+      (e) => String(e).trim() === form.id_servicio_cultural.trim()
+    )
+
   useEffect(() => {
     if (initialData) {
       setForm({
+        id_servicio_cultural: String(initialData.id_servicio_cultural),
         id_area_artistica: String(initialData.id_area_artistica),
         id_tipo_perfil_sc: String(initialData.id_tipo_perfil_sc),
         nombre_artistico: initialData.nombre_artistico,
@@ -97,10 +109,10 @@ export function CulturalServiceForm({
       })
       setCharCount(initialData.biografia.length)
     } else {
-      setForm(emptyForm)
+      setForm({ ...emptyForm, id_servicio_cultural: nextId !== undefined ? String(nextId) : "" })
       setCharCount(0)
     }
-  }, [initialData])
+  }, [initialData, nextId])
 
   const updateField = (field: keyof FormState, value: any) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -174,6 +186,17 @@ export function CulturalServiceForm({
     e.preventDefault()
     if (!validateForm()) return
 
+    if (!initialData) {
+      if (!/^\d+$/.test(form.id_servicio_cultural.trim())) {
+        showAlert("warning", "ID inválido", "El ID del servicio cultural debe ser un número entero.")
+        return
+      }
+      if ((existingIds || []).some((x) => String(x).trim() === form.id_servicio_cultural.trim())) {
+        showAlert("warning", "ID duplicado", `El ID ${form.id_servicio_cultural.trim()} ya existe. Usa el siguiente sugerido.`)
+        return
+      }
+    }
+
     if (initialData) {
       const seguro = await confirm({
         title: "Actualizar Ficha Cultural",
@@ -236,7 +259,35 @@ export function CulturalServiceForm({
       </div>
 
       <form onSubmit={handleSubmit} className="p-6 space-y-8">
-        
+
+        {/* Section 0: Identificador */}
+        <section className="rounded-xl border border-gray-200 bg-slate-50 p-4">
+          <h3 className="text-sm font-semibold text-gray-900 mb-3">Identificador del servicio</h3>
+          {isEditing ? (
+            <div className="inline-flex items-center gap-2 rounded-lg bg-white border border-gray-200 px-3 py-2 text-sm font-mono font-semibold text-gray-800">
+              {initialData?.id_servicio_cultural}
+            </div>
+          ) : (
+            <div className="max-w-xs">
+              <Label htmlFor="id_servicio_cultural" className="text-gray-700">
+                ID Servicio <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="id_servicio_cultural"
+                inputMode="numeric"
+                value={form.id_servicio_cultural}
+                onChange={(e) => updateField("id_servicio_cultural", e.target.value.replace(/\D/g, ""))}
+                placeholder={nextId !== undefined ? String(nextId) : ""}
+                className="mt-1 font-mono"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Consecutivo automático sugerido: <span className="font-mono font-semibold">{nextId}</span>. Puedes editarlo.
+              </p>
+              {idDuplicate && <p className="mt-1 text-xs font-medium text-red-600">Ese ID ya existe. Usa otro consecutivo.</p>}
+            </div>
+          )}
+        </section>
+
         {/* Section 1: Basic Info */}
         <section>
           <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
@@ -381,11 +432,13 @@ export function CulturalServiceForm({
               {(form.previewUrl || form.fotoUrlExistente) ? (
                 <div className="relative group w-full h-full max-h-[250px] rounded-lg overflow-hidden shadow-sm">
                   {form.previewUrl && <div className="absolute top-2 left-2 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">NUEVA</div>}
+                  {!form.previewUrl && form.fotoUrlExistente && <div className="absolute top-2 left-2 bg-gray-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">GUARDADA</div>}
                   <img
                     src={form.previewUrl || getDriveImage(form.fotoUrlExistente)}
-                    alt="Preview"
+                    alt="Foto del artista (url_foto)"
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none" }}
                   />
                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                     <button type="button" onClick={removeImage} className="bg-red-500 text-white rounded-full p-2 hover:bg-red-600 transition-colors shadow-lg">
@@ -396,7 +449,8 @@ export function CulturalServiceForm({
               ) : (
                 <div className="text-center text-gray-400">
                   <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                  <p className="text-sm">No hay imagen seleccionada</p>
+                  <p className="text-sm font-medium">Sin imagen</p>
+                  <p className="text-xs mt-1">No hay foto cargada desde la API</p>
                 </div>
               )}
             </div>

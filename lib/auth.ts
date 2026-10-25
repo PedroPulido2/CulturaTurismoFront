@@ -255,6 +255,83 @@ export async function getProfileByEmail(correo: string, token?: string | null) {
   return extractProfile(data) || (data as AuthProfile);
 }
 
+export async function getProfileDetail(idUsuario: string | number) {
+  const authToken = getStoredToken();
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+
+  const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(String(idUsuario))}`), { headers });
+  const data = await readJsonResponse(response);
+
+  if (!response.ok) {
+    throw new Error(getResponseMessage(data, "No se pudo cargar el perfil."));
+  }
+
+  return extractProfile(data) || (data as AuthProfile);
+}
+
+export async function updateProfilePhoto(idUsuario: string | number, file: File) {
+  const authToken = getStoredToken();
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+
+  // Spec: POST /profiles/{id} con foto (multipart, Laravel: _method=PUT)
+  const formData = new FormData();
+  formData.append("_method", "PUT");
+  formData.append("url_foto", file, file.name);
+
+  const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(String(idUsuario))}`), {
+    method: "POST",
+    headers,
+    body: formData,
+  });
+  const data = await readJsonResponse(response);
+
+  if (!response.ok) {
+    throw new Error(getResponseMessage(data, "No se pudo actualizar la foto."));
+  }
+
+  const profile = extractProfile(data);
+  const newFotoUrl: string =
+    (data as any)?.data?.url_foto ?? (data as any)?.url_foto ?? profile?.url_foto ?? "";
+  return { data, profile, url_foto: String(newFotoUrl || "") };
+}
+
+export type ChangePasswordPayload = {
+  current_password: string;
+  password: string;
+  password_confirmation: string;
+};
+
+export async function changePassword(payload: ChangePasswordPayload) {
+  const authToken = getStoredToken();
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  };
+  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+
+  // Spec: PUT /api/password/cambiar con auth.jwt (cuenta ACTIVO)
+  const response = await fetch(apiUrl("/password/cambiar"), {
+    method: "PUT",
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const data = await readJsonResponse(response);
+
+  if (!response.ok) {
+    // Propaga mensaje backend (mín 8, diferente a actual, confirmación, BLOQUEADO, token)
+    if (data && typeof data === "object" && (data as any).errors && typeof (data as any).errors === "object") {
+      const first = Object.values((data as any).errors as Record<string, unknown>)[0];
+      const detail = Array.isArray(first) ? first[0] : first;
+      if (typeof detail === "string") throw new Error(detail);
+    }
+    throw new Error(getResponseMessage(data, "No se pudo cambiar la contraseña."));
+  }
+
+  return data;
+}
+
 export function saveSession(
   token: string | null,
   profile: AuthProfile | null,
@@ -443,34 +520,60 @@ export function canAccessAdmin(profile: AuthProfile | null) {
   return Array.isArray(profile?.modulos) && profile.modulos.length > 0;
 }
 
+function sectionsFromModulos(modulos: AuthModule[] | undefined | null): string[] {
+  const sections: string[] = [];
+
+  if (!Array.isArray(modulos)) return sections;
+
+  modulos.forEach((mod) => {
+    const nombreMod = String(mod.nombre || "").toLowerCase();
+    if (nombreMod.includes("atractivo") && !sections.includes("attractions")) sections.push("attractions");
+    if ((nombreMod.includes("hotel") || nombreMod.includes("restaurante") || nombreMod.includes("agencia") || nombreMod.includes("guia") || nombreMod.includes("prestador")) && !sections.includes("providers")) sections.push("providers");
+    if (nombreMod.includes("cultural") && !sections.includes("cultural-services")) sections.push("cultural-services");
+    if (nombreMod.includes("evento") && !sections.includes("events")) sections.push("events");
+  });
+
+  return sections;
+}
+
 export function getAllowedAdminSections(profile: AuthProfile | null) {
   if (!profile) {
     return [];
   }
 
-  // Solo el Super Administrador gestiona los usuarios y sus permisos.
-  // Los demás administradores solo acceden a los módulos operativos.
-  if (canManageUsers(profile)) {
-    const sections = ["attractions", "providers", "cultural-services", "events"];
-    if (isSuperAdmin(profile)) {
-      sections.unshift("usuarios");
+  // Super Administrador: acceso total + gestión de usuarios.
+  if (isSuperAdmin(profile)) {
+    return ["usuarios", "attractions", "providers", "cultural-services", "events"];
+  }
+
+  // Administrador (no super) con módulos asignados: solo lo permitido.
+  // Compatibilidad: sesión vieja sin campo `modulos` -> los 4 fijos para no bloquear.
+  // Con `modulos: []` -> sin secciones (aviso "sin permisos").
+  if (isAdmin(profile)) {
+    if (!Array.isArray(profile.modulos)) {
+      return ["attractions", "providers", "cultural-services", "events"];
     }
-    return sections;
+    return sectionsFromModulos(profile.modulos);
   }
 
-  const sections: string[] = [];
+  return sectionsFromModulos(profile.modulos);
+}
 
-  if (Array.isArray(profile.modulos)) {
-    profile.modulos.forEach((mod) => {
-      const nombreMod = String(mod.nombre || "").toLowerCase();
-      if (nombreMod.includes("atractivo") && !sections.includes("attractions")) sections.push("attractions");
-      if ((nombreMod.includes("hotel") || nombreMod.includes("restaurante") || nombreMod.includes("agencia") || nombreMod.includes("guia") || nombreMod.includes("prestador")) && !sections.includes("providers")) sections.push("providers");
-      if (nombreMod.includes("cultural") && !sections.includes("cultural-services")) sections.push("cultural-services");
-      if (nombreMod.includes("evento") && !sections.includes("events")) sections.push("events");
-    });
+export async function getProfileModulos(idUsuario: string | number): Promise<AuthModule[]> {
+  const authToken = getStoredToken();
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+
+  // Spec: GET /profiles/{id}/modulos (dueño o superadmin)
+  const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(String(idUsuario))}/modulos`), { headers });
+  const data = await readJsonResponse(response);
+
+  if (!response.ok) {
+    throw new Error(getResponseMessage(data, "No se pudieron cargar los módulos del usuario."));
   }
 
-  return sections;
+  const raw = (data as any)?.data ?? (data as any)?.modulos ?? data;
+  return Array.isArray(raw) ? (raw as AuthModule[]) : [];
 }
 
 export function getInitialAdminSection(profile: AuthProfile | null) {

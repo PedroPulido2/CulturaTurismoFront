@@ -32,6 +32,141 @@ function parseBoolean(val: any): boolean {
     return val === undefined ? true : Boolean(val);
 }
 
+function withSyntheticFotos(fotos: any[] | undefined, topUrl: string) {
+    return (fotos && fotos.length > 0)
+        ? fotos
+        : (topUrl ? [{ id_foto: -1, url_foto: topUrl, is_portada: true }] : []);
+}
+
+export function mapHotelItem(h: any): Prestador {
+    const topUrl: string = h.url_foto || "";
+    const fotoPortada = h.fotos?.find((f: any) => f.is_portada) || h.fotos?.[0];
+    return {
+        ...h,
+        id: `hotel-${h.id_hotel || h.id}`,
+        rawId: h.id_hotel || h.id,
+        nombre: h.nombre,
+        descripcion: h.observaciones || h.descripcion || "Hotel en Sogamoso",
+        categoria: "Hotel",
+        imageUrl: topUrl || fotoPortada?.url_foto || "",
+        direccion: h.direccion?.direccion || h.direccion || "Sogamoso",
+        telefono: h.celular?.toString() || "N/A",
+        email: h.correo || "",
+        nombre_contacto: h.nombre_contacto || "",
+        rnt: h.rnt || "",
+        fotosOriginales: withSyntheticFotos(h.fotos, topUrl),
+        is_visible: parseBoolean(h.is_visible ?? h.isvisible),
+        isvisible: parseBoolean(h.is_visible ?? h.isvisible),
+    } as Prestador;
+}
+
+export function mapRestaurantItem(r: any): Prestador {
+    const topUrl: string = r.url_foto || "";
+    const fotoPortada = r.fotos?.find((f: any) => f.is_portada) || r.fotos?.[0];
+    return {
+        ...r,
+        id: `restaurante-${r.id_restaurante || r.id}`,
+        rawId: r.id_restaurante || r.id,
+        nombre: r.nombre,
+        descripcion: r.tipo_cocina || r.descripcion || "Restaurante local",
+        categoria: "Restaurante",
+        imageUrl: topUrl || fotoPortada?.url_foto || "",
+        direccion: r.direccion?.direccion || r.direccion || "Sogamoso",
+        telefono: r.celular?.toString() || "N/A",
+        email: r.correo || "",
+        fotosOriginales: withSyntheticFotos(r.fotos, topUrl),
+        is_visible: parseBoolean(r.is_visible ?? r.isvisible),
+        isvisible: parseBoolean(r.is_visible ?? r.isvisible),
+    } as Prestador;
+}
+
+export function mapAgencyItem(a: any): Prestador {
+    const topUrl: string = a.url_foto || "";
+    const fotoPortada = a.fotos?.find((f: any) => f.is_portada) || a.fotos?.[0];
+    return {
+        ...a,
+        id: `agencia-${a.id_agencia || a.id}`,
+        rawId: a.id_agencia || a.id,
+        nombre: a.nombre,
+        descripcion: a.especialidad_turistica || a.descripcion || "Agencia de viajes",
+        categoria: "Agencia",
+        imageUrl: topUrl || fotoPortada?.url_foto || "",
+        direccion: "Sogamoso",
+        telefono: a.celular?.toString() || "N/A",
+        email: a.correo || "",
+        representante_legal: a.representante_legal || "",
+        nit: a.nit || "",
+        rnt: a.rnt || "",
+        fotosOriginales: withSyntheticFotos(a.fotos, topUrl),
+        is_visible: parseBoolean(a.is_visible ?? a.isvisible),
+        isvisible: parseBoolean(a.is_visible ?? a.isvisible),
+    } as Prestador;
+}
+
+export function mapGuiaItem(g: any): Guia {
+    return {
+        ...g,
+        id: (g.id_guia || g.id).toString(),
+        rawId: g.id_guia || g.id,
+        nombre: g.nombre || "",
+        apellido: "",
+        documento: g.n_cedula?.toString() || "",
+        tipo_documento: "CC",
+        telefono: g.celular?.toString() || "",
+        email: g.correo || "",
+        imageUrl: String(g.url_foto || g.fotos?.find((f: any) => f.is_portada)?.url_foto || g.fotos?.[0]?.url_foto || ""),
+        fotosOriginales: withSyntheticFotos(g.fotos, String(g.url_foto || "")),
+        isvisible: parseBoolean(g.is_visible ?? g.isvisible),
+        idiomas: typeof g.idiomas === 'string' ? g.idiomas.split(',').map((s: string) => s.trim()) : [],
+        especialidades: typeof g.especialidad === 'string' ? g.especialidad.split(',').map((s: string) => s.trim()) : [],
+        fecha_registro: g.created_at || new Date().toISOString(),
+        numero_tarjeta: g.rnt || "",
+    } as Guia;
+}
+
+function extractDetailRaw(data: any): any | null {
+    if (!data || typeof data !== "object") return null;
+    const candidates = [data.data, data.hotel, data.restaurant, data.restaurante, data.agency, data.agencia, data.guide, data.guia, data.tourism, data.atractivo];
+    const found = candidates.find((v) => v && typeof v === "object" && !Array.isArray(v));
+    if (found) return found;
+    // Si el body ya es el modelo (sin envoltura)
+    if ((data as any).nombre || (data as any).id_hotel || (data as any).id_restaurante || (data as any).id_agencia || (data as any).id_guia) return data;
+    return null;
+}
+
+async function fetchDetail(path: string) {
+    const response = await fetch(`${API_URL}/${path}`, {
+        headers: { Accept: "application/json", ...getAuthHeaders() },
+    });
+    if (!response.ok) throw new Error("No se pudo obtener el detalle.");
+    const json = await response.json().catch(() => null);
+    return extractDetailRaw(json);
+}
+
+export async function getHotelDetail(rawId: string | number) {
+    const raw = await fetchDetail(`hotel/${encodeURIComponent(String(rawId))}`);
+    return raw ? mapHotelItem(raw) : null;
+}
+export async function getRestaurantDetail(rawId: string | number) {
+    const raw = await fetchDetail(`restaurant/${encodeURIComponent(String(rawId))}`);
+    return raw ? mapRestaurantItem(raw) : null;
+}
+export async function getAgencyDetail(rawId: string | number) {
+    const raw = await fetchDetail(`agency/${encodeURIComponent(String(rawId))}`);
+    return raw ? mapAgencyItem(raw) : null;
+}
+export async function getGuiaDetail(rawId: string | number) {
+    const raw = await fetchDetail(`guide/${encodeURIComponent(String(rawId))}`);
+    return raw ? mapGuiaItem(raw) : null;
+}
+export async function getPrestadorDetail(categoria: string, rawId: string | number) {
+    const key = (categoria || "").toLowerCase();
+    if (key.includes("hotel")) return getHotelDetail(rawId);
+    if (key.includes("restaurante") || key.includes("restaurant")) return getRestaurantDetail(rawId);
+    if (key.includes("agencia") || key.includes("agency")) return getAgencyDetail(rawId);
+    throw new Error(`Categoría no válida para detalle: ${categoria}`);
+}
+
 /**
  * GET con autenticación para las listas admin (/admin/* exigen token +
  * permiso del módulo). Devuelve {success:false,data:[]} si falla.
@@ -67,105 +202,49 @@ async function authFetchJson(url: string) {
 // =========================================================================
 export async function fetchAllPrestadoresYGuias() {
     try {
-        // Guías: lista admin (trae visibles y ocultos). Si el backend aún no
-        // expone /admin/guide (404), se usa la vitrina pública como respaldo.
-        let jsonGuias = await authFetchJson(`${API_URL}/admin/guide`)
+        // Listas admin (visibles + ocultos, con token + permiso Prestadores Servicios).
+        // Si el backend anterior no expone /admin/* (404/405), se usa la vitrina pública como respaldo.
+        const [jsonGuiasAdmin, jsonHotelesAdmin, jsonRestosAdmin, jsonAgenciasAdmin] = await Promise.all([
+            authFetchJson(`${API_URL}/admin/guide`),
+            authFetchJson(`${API_URL}/admin/hotel?per_page=50`),
+            authFetchJson(`${API_URL}/admin/restaurant?per_page=50`),
+            authFetchJson(`${API_URL}/admin/agency?per_page=50`),
+        ])
+
+        let jsonGuias = jsonGuiasAdmin
         if (!jsonGuias.success && (jsonGuias.status === 404 || jsonGuias.status === 405)) {
             jsonGuias = await safeFetchJson(`${API_URL}/guide`)
         }
-
-        const [jsonHoteles, jsonRestos, jsonAgencias] = await Promise.all([
-            safeFetchJson(`${API_URL}/hotel`),
-            safeFetchJson(`${API_URL}/restaurant`),
-            safeFetchJson(`${API_URL}/agency`),
-        ])
+        let jsonHoteles = jsonHotelesAdmin
+        if (!jsonHoteles.success && (jsonHoteles.status === 404 || jsonHoteles.status === 405)) {
+            jsonHoteles = await safeFetchJson(`${API_URL}/hotel`)
+        }
+        let jsonRestos = jsonRestosAdmin
+        if (!jsonRestos.success && (jsonRestos.status === 404 || jsonRestos.status === 405)) {
+            jsonRestos = await safeFetchJson(`${API_URL}/restaurant`)
+        }
+        let jsonAgencias = jsonAgenciasAdmin
+        if (!jsonAgencias.success && (jsonAgencias.status === 404 || jsonAgencias.status === 405)) {
+            jsonAgencias = await safeFetchJson(`${API_URL}/agency`)
+        }
 
         const unifiedPrestadores: Prestador[] = []
 
         if (jsonHoteles.success && jsonHoteles.data) {
-            unifiedPrestadores.push(...jsonHoteles.data.map((h: any) => {
-                const fotoPortada = h.fotos?.find((f: any) => f.is_portada) || h.fotos?.[0]
-                return {
-                    ...h,
-                    id: `hotel-${h.id_hotel || h.id}`,
-                    rawId: h.id_hotel || h.id,
-                    nombre: h.nombre,
-                    descripcion: h.observaciones || h.descripcion || "Hotel en Sogamoso",
-                    categoria: "Hotel",
-                    imageUrl: fotoPortada?.url_foto || "",
-                    direccion: h.direccion?.direccion || h.direccion || "Sogamoso",
-                    telefono: h.celular || "N/A",
-                    email: h.correo || "",
-                    fotosOriginales: h.fotos || [],
-                    isvisible: parseBoolean(h.isvisible),
-                }
-            }))
+            unifiedPrestadores.push(...jsonHoteles.data.map((h: any) => mapHotelItem(h)))
         }
 
         if (jsonRestos.success && jsonRestos.data) {
-            unifiedPrestadores.push(...jsonRestos.data.map((r: any) => {
-                const fotoPortada = r.fotos?.find((f: any) => f.is_portada) || r.fotos?.[0]
-                return {
-                    ...r,
-                    id: `restaurante-${r.id_restaurante || r.id}`,
-                    rawId: r.id_restaurante || r.id,
-                    nombre: r.nombre,
-                    descripcion: r.tipo_cocina || r.descripcion || "Restaurante local",
-                    categoria: "Restaurante",
-                    imageUrl: fotoPortada?.url_foto || "",
-                    direccion: r.direccion?.direccion || r.direccion || "Sogamoso",
-                    telefono: r.celular || "N/A",
-                    email: r.correo || "",
-                    fotosOriginales: r.fotos || [],
-                    isvisible: parseBoolean(r.isvisible),
-                }
-            }))
+            unifiedPrestadores.push(...jsonRestos.data.map((r: any) => mapRestaurantItem(r)))
         }
 
         if (jsonAgencias.success && jsonAgencias.data) {
-            unifiedPrestadores.push(...jsonAgencias.data.map((a: any) => {
-                const fotoPortada = a.fotos?.find((f: any) => f.is_portada) || a.fotos?.[0]
-                return {
-                    ...a,
-                    id: `agencia-${a.id_agencia || a.id}`,
-                    rawId: a.id_agencia || a.id,
-                    nombre: a.nombre,
-                    descripcion: a.especialidad_turistica || a.descripcion || "Agencia de viajes",
-                    categoria: "Agencia",
-                    imageUrl: fotoPortada?.url_foto || "",
-                    direccion: "Sogamoso",
-                    telefono: a.celular || "N/A",
-                    email: a.correo || "",
-                    fotosOriginales: a.fotos || [],
-                    isvisible: parseBoolean(a.isvisible),
-                }
-            }))
+            unifiedPrestadores.push(...jsonAgencias.data.map((a: any) => mapAgencyItem(a)))
         }
 
         let normalizedGuias: Guia[] = []
         if (jsonGuias.success && jsonGuias.data) {
-            normalizedGuias = jsonGuias.data.map((g: any) => ({
-                ...g,
-                id: (g.id_guia || g.id).toString(),
-                rawId: g.id_guia || g.id,
-                nombre: g.nombre || "",
-                apellido: "",
-                documento: g.n_cedula?.toString() || "",
-                tipo_documento: "CC",
-                telefono: g.celular?.toString() || "",
-                email: g.correo || "",
-                isvisible: parseBoolean(g.is_visible ?? g.isvisible),
-
-                idiomas: typeof g.idiomas === 'string'
-                    ? g.idiomas.split(',').map((s: string) => s.trim())
-                    : [],
-                especialidades: typeof g.especialidad === 'string'
-                    ? g.especialidad.split(',').map((s: string) => s.trim())
-                    : [],
-
-                fecha_registro: g.created_at || new Date().toISOString(),
-                numero_tarjeta: g.rnt || ""
-            }))
+            normalizedGuias = jsonGuias.data.map((g: any) => mapGuiaItem(g))
         }
 
         return { prestadores: unifiedPrestadores, guias: normalizedGuias }
@@ -197,7 +276,17 @@ export async function savePrestadorService(
         : `${API_URL}/${rutaBase}/register`
 
     const formData = new FormData()
-    const keysToIgnore = ['imageFiles', 'fotosAEliminar', 'id', 'rawId', 'categoria', 'fotosOriginales', 'id_foto_portada']
+    const keysToIgnore = ['imageFiles', 'fotosAEliminar', 'fotos_a_eliminar', 'id', 'rawId', 'pkId', 'categoria', 'fotosOriginales', 'id_foto_portada', 'redes_sociales', 'redesSociales', 'isvisible', 'is_visible', 'imageUrl']
+
+    // PK manual requerida al crear (VARCHAR(15)): id_hotel / id_restaurante / id_agencia.
+    // En editar no se envía (el ID va en la URL y cambiarlo da 422).
+    const pkFieldMap: Record<string, string> = { Hotel: "id_hotel", Restaurante: "id_restaurante", Agencia: "id_agencia" }
+    if (!isEditing) {
+        const pkField = pkFieldMap[data.categoria]
+        const pkValue = String(data.pkId || "").trim()
+        if (!pkValue) throw new Error("El ID del registro (HOT-/RES-/AGE-XXX) es obligatorio.")
+        formData.append(pkField, pkValue)
+    }
 
     Object.keys(data).forEach((key) => {
         if (!keysToIgnore.includes(key)) {
@@ -206,6 +295,8 @@ export async function savePrestadorService(
                 value = value ? '1' : '0'
             } else if (value === null || value === undefined) {
                 value = ''
+            } else if (typeof value === 'object') {
+                return
             }
             formData.append(key, value.toString())
         }
@@ -215,23 +306,55 @@ export async function savePrestadorService(
         formData.append("_method", "PUT")
     }
 
-    if (data.fotosAEliminar && data.fotosAEliminar.length > 0) {
-        const idsValidos = data.fotosAEliminar.filter((id: any) => id !== undefined && id !== null && id !== "");
-        idsValidos.forEach((idFoto: any, index: number) => {
-            formData.append(`fotos_a_eliminar[${index}]`, idFoto.toString());
+    // Fotos a eliminar: formato fotos_a_eliminar[] (doc sección 4)
+    const fotosAEliminar = data.fotosAEliminar || data.fotos_a_eliminar || []
+    if (Array.isArray(fotosAEliminar) && fotosAEliminar.length > 0) {
+        const idsValidos = fotosAEliminar.filter((id: any) => id !== undefined && id !== null && id !== "");
+        idsValidos.forEach((idFoto: any) => {
+            formData.append("fotos_a_eliminar[]", idFoto.toString());
         });
     }
 
+    // Fotos: fotos[] al crear (máx 5MB c/u), nuevas_fotos[] al editar
     if (data.imageFiles && data.imageFiles.length > 0) {
-        const fieldName = isEditing ? "nuevas_fotos" : "fotos"
-        data.imageFiles.forEach((file: File, index: number) => {
-            formData.append(`${fieldName}[${index}]`, file)
+        const fieldName = isEditing ? "nuevas_fotos[]" : "fotos[]"
+        data.imageFiles.forEach((file: File) => {
+            formData.append(fieldName, file)
         })
     }
 
     // Imagen de portada (usando PortadaService del backend)
-    if (data.id_foto_portada !== undefined && data.id_foto_portada !== null) {
+    if (data.id_foto_portada !== undefined && data.id_foto_portada !== null && String(data.id_foto_portada) !== "") {
         formData.append("id_foto_portada", String(data.id_foto_portada))
+    }
+
+    // Redes sociales: redes_sociales[{id_redes_sociales, url}]
+    const redes = data.redes_sociales || data.redesSociales
+    if (Array.isArray(redes)) {
+        redes.forEach((rs: any, index: number) => {
+            const url = typeof rs === "string" ? rs : (rs?.url || rs?.pivot?.url || "")
+            const idRed = typeof rs === "object" ? (rs?.id_redes_sociales ?? rs?.id ?? "") : ""
+            if (url) {
+                formData.append(`redes_sociales[${index}][id_redes_sociales]`, String(idRed))
+                formData.append(`redes_sociales[${index}][url]`, String(url))
+            }
+        })
+    } else if (data.facebook || data.instagram || data.web || data.whatsapp) {
+        // Compat: campos individuales del form legacy
+        const legacy: Array<{ id: string; url: unknown }> = [
+            { id: "facebook", url: data.facebook },
+            { id: "instagram", url: data.instagram },
+            { id: "web", url: data.web },
+            { id: "whatsapp", url: data.whatsapp },
+        ]
+        let idx = 0
+        for (const item of legacy) {
+            if (item.url) {
+                formData.append(`redes_sociales[${idx}][id_redes_sociales]`, "")
+                formData.append(`redes_sociales[${idx}][url]`, String(item.url))
+                idx += 1
+            }
+        }
     }
 
     const response = await fetch(url, {
@@ -246,20 +369,22 @@ export async function savePrestadorService(
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         console.error("Detalles del error de Laravel:", errorData);
-        throw new Error(errorData.message || "Error al guardar prestador en el servidor");
+        const msg = (errorData as any)?.message || "Error al guardar prestador en el servidor";
+        throw new Error(response.status === 400 ? `400 ${msg}` : msg);
     }
     return await response.json()
 }
 
 // =========================================================================
-// 3. GUARDAR / ACTUALIZAR GUÍA
+// 3. GUARDAR / ACTUALIZAR GUÍA (multipart: POST /guide/register, edición con _method=PUT)
 // =========================================================================
 export async function saveGuiaService(data: any, editingGuia: any | null) {
     const isEditing = !!editingGuia
     const url = isEditing
-        ? `${API_URL}/guide/${editingGuia.rawId}`
-        : `${API_URL}/guide`
+        ? `${API_URL}/guide/${editingGuia.rawId || editingGuia.id}`
+        : `${API_URL}/guide/register`
 
+    const formData = new FormData()
     const payload = { ...data }
 
     if (Array.isArray(payload.idiomas)) {
@@ -268,21 +393,62 @@ export async function saveGuiaService(data: any, editingGuia: any | null) {
     if (Array.isArray(payload.especialidad)) {
         payload.especialidad = payload.especialidad.join(', ')
     }
+    if (Array.isArray(payload.especialidades)) {
+        payload.especialidad = payload.especialidades.join(', ')
+        delete payload.especialidades
+    }
+
+    const keysToIgnore = ['id', 'rawId', 'pkId', 'imageFiles', 'fotosAEliminar', 'fotos_a_eliminar', 'fotosOriginales', 'id_foto_portada', 'redes_sociales', 'redesSociales', 'isvisible', 'imageUrl']
+
+    // PK manual requerida al crear (VARCHAR(15)): id_guia. En editar va en la URL.
+    if (!isEditing) {
+        const pkValue = String(data.pkId || payload.pkId || "").trim()
+        if (!pkValue) throw new Error("El ID del guía (GUI-XXX) es obligatorio.")
+        formData.append("id_guia", pkValue)
+    }
+
+    Object.keys(payload).forEach((key) => {
+        if (keysToIgnore.includes(key)) return
+        let value = payload[key]
+        if (typeof value === 'boolean') value = value ? '1' : '0'
+        else if (value === null || value === undefined) value = ''
+        else if (typeof value === 'object') return
+        formData.append(key, String(value))
+    })
+
+    if (isEditing) formData.append("_method", "PUT")
+
+    const fotosAEliminar = payload.fotosAEliminar || payload.fotos_a_eliminar || data.fotosAEliminar || []
+    if (Array.isArray(fotosAEliminar)) {
+        fotosAEliminar.filter((id: any) => id !== undefined && id !== null && id !== "").forEach((idFoto: any) => {
+            formData.append("fotos_a_eliminar[]", String(idFoto))
+        })
+    }
+    const imageFiles = data.imageFiles || payload.imageFiles || []
+    if (Array.isArray(imageFiles)) {
+        imageFiles.forEach((file: File) => {
+            if (file instanceof File && file.size > 0) formData.append(isEditing ? "nuevas_fotos[]" : "fotos[]", file)
+        })
+    }
+    const portadaId = data.id_foto_portada ?? payload.id_foto_portada
+    if (portadaId !== undefined && portadaId !== null && String(portadaId) !== "") {
+        formData.append("id_foto_portada", String(portadaId))
+    }
 
     const response = await fetch(url, {
-        method: isEditing ? "PUT" : "POST",
+        method: "POST",
         headers: {
-            "Content-Type": "application/json",
             "Accept": "application/json",
             ...getAuthHeaders()
         },
-        body: JSON.stringify(payload),
+        body: formData,
     })
 
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         console.error("Error de validación en Laravel (Guías):", errorData);
-        throw new Error(errorData.message || "Error al guardar el guía en el servidor");
+        const msg = (errorData as any)?.message || "Error al guardar el guía en el servidor";
+        throw new Error(response.status === 400 ? `400 ${msg}` : msg);
     }
 
     return await response.json()
@@ -371,11 +537,9 @@ export async function togglePrestadorVisibilityService(
             "Accept": "application/json",
             ...getAuthHeaders()
         },
-        // CORRECCIÓN: Enviamos 'is_visible' que es lo que el validador de Laravel exige, 
-        // y dejamos 'isvisible' por si acaso.
-        body: JSON.stringify({ 
+        // Doc sección 4: body {is_visible: bool}
+        body: JSON.stringify({
             is_visible: isvisible,
-            isvisible: isvisible 
         }),
     })
 
@@ -398,27 +562,22 @@ export async function togglePrestadorVisibilityService(
 }
 
 // =========================================================================
-// 5b. MODIFICAR VISIBILIDAD DE GUÍA (PUT parcial, ambos backends)
-// No existe PATCH /guide/{id}/visibility: se usa updateGuia con is_visible,
-// que ambos backends aceptan (requiere token + permiso Prestadores Servicios).
+// 5b. MODIFICAR VISIBILIDAD DE GUÍA (PATCH /guide/{id}/visibility, doc sección 4)
 // =========================================================================
 export async function toggleGuiaVisibilityService(
     rawId: number | string,
     isVisible: boolean
 ) {
-    const url = `${API_URL}/guide/${rawId}`
-
-    const formData = new FormData()
-    formData.append("_method", "PUT")
-    formData.append("is_visible", isVisible ? "1" : "0")
+    const url = `${API_URL}/guide/${rawId}/visibility`
 
     const response = await fetch(url, {
-        method: "POST",
+        method: "PATCH",
         headers: {
+            "Content-Type": "application/json",
             "Accept": "application/json",
             ...getAuthHeaders()
         },
-        body: formData,
+        body: JSON.stringify({ is_visible: isVisible }),
     })
 
     const result = await response.json().catch(() => ({}))
@@ -431,6 +590,10 @@ export async function toggleGuiaVisibilityService(
     return result
 }
 export async function fetchTiposCocina(): Promise<TipoCocina[]> {
+    const authed = await authFetchJson(`${API_URL}/tipos-cocina`)
+    if (authed.success && Array.isArray(authed.data)) {
+        return authed.data
+    }
     const json = await safeFetchJson(`${API_URL}/tipos-cocina`)
     if (json.success && Array.isArray(json.data)) {
         return json.data

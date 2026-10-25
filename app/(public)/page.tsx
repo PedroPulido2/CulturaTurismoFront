@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { MuiscaSunIcon } from "@/components/icon-sol"
-import { gdriveUrl } from "@/lib/events"
+import { coverImage } from "@/lib/cover-image"
 import { apiUrl } from "@/lib/api"
 
 const FALLBACK = "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=1200&q=85"
@@ -94,14 +94,16 @@ function getDescription(item: ApiRecord): string {
 }
 
 function getImage(item: ApiRecord): string {
-  const raw = item.fotos?.[0]?.url_foto
-    ?? item.fotos?.[0]?.url
-    ?? item.url_foto
-    ?? item.imagen
-    ?? item.imagen_url
-    ?? item.foto
-    ?? ""
-  return raw ? gdriveUrl(raw) : ""
+  // Portada: url_foto (top-level) > foto is_portada > fotos[0].
+  // Se usa || para que "" no bloquee el fallback.
+  const fromHelper = coverImage(item)
+  if (fromHelper) return fromHelper
+  const raw =
+    (typeof item.imagen === "string" && item.imagen.trim()) ||
+    (typeof item.imagen_url === "string" && item.imagen_url.trim()) ||
+    (typeof item.foto === "string" && item.foto.trim()) ||
+    ""
+  return typeof raw === "string" ? raw : ""
 }
 
 function getDate(item: ApiRecord): string {

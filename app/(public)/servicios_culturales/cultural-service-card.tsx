@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Phone, Mail, ArrowRight, Palette, User, Instagram, Facebook, Globe } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { coverImage } from "@/lib/cover-image"
 import { type CulturalService } from "@/lib/cultural-services"
 
 export interface CulturalServiceCardProps {
@@ -16,15 +17,9 @@ export function CulturalServiceCard({ service }: CulturalServiceCardProps) {
   const [isExpanded, setIsExpanded] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
 
-  const getDriveImage = (url: string) => {
-    if (!url) return ""
-    const match = url.match(/[-\w]{25,}/)
-    if (!match) return url
-    return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w2000`
-  }
-
-  const fotoPortada = service.fotos?.find((f) => f.is_portada) || service.fotos?.[0]
-  const imageUrl = fotoPortada ? getDriveImage(fotoPortada.url_foto) : "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=800"
+  // Portada: url_foto (top-level) > foto is_portada > fotos[0].
+  const imageUrl = coverImage(service as unknown as Record<string, unknown>)
+    || "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=800"
   const nombre = service.nombre || "Sin nombre"
   const cleanNombre = nombre.trim().replace(/\s+/g, " ")
   const truncateTitle = (text: string, maxChars: number) =>

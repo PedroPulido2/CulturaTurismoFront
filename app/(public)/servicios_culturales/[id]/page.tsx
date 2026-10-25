@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react"
 import Link from "next/link"
-import { gdriveUrl } from "@/lib/events"
+import { galleryImages } from "@/lib/cover-image"
 import { apiUrl } from "@/lib/api"
 import { useParams } from "next/navigation"
 import {
@@ -44,19 +44,15 @@ export default function ServicioCulturalDetailPage() {
         const result = await res.json()
         const data = result.data || result
 
-        const fotosFormateadas = (data.fotos || []).map((foto: any, index: number) => ({
-          id: foto.id_foto || index,
-          url: gdriveUrl(foto.url_foto || ""),
-          alt: `Fotografia de ${data.nombre}`,
-          is_portada: foto.is_portada,
-        }))
+        // Galería: fotos[] + url_foto (portada) inyectada si no viene en fotos[].
+        let fotosFormateadas = galleryImages(data, `Fotografia de ${data.nombre}`)
         if (fotosFormateadas.length === 0) {
-          fotosFormateadas.push({
+          fotosFormateadas = [{
             id: 1,
             url: "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=1200",
             alt: "Imagen por defecto",
             is_portada: true,
-          })
+          }]
         }
 
         setService({ ...data, fotos: fotosFormateadas })

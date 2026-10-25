@@ -1,6 +1,6 @@
 "use client"
 
-import { Menu, MapPin, Users, Palette, Calendar, Home, UserCog } from "lucide-react"
+import { Menu, MapPin, Users, Palette, CalendarDays, Home, UserCog } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -54,8 +54,13 @@ export function MobileSidebar({
     },
     {
       label: "Eventos",
-      icon: <Calendar className="size-5" />,
+      icon: <CalendarDays className="size-5" />,
       href: "events",
+    },
+    {
+      label: "Servicios Culturales",
+      icon: <Palette className="size-5" />,
+      href: "cultural-services",
     },
     {
       label: "Usuarios y Roles",

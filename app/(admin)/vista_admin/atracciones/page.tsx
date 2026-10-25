@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Search, Plus, Pencil, Trash2, MapPin, ImageIcon } from "lucide-react"
+import { Search, Plus, Pencil, Trash2, MapPin, ImageIcon, Loader2 } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
 import { useConfirmation } from "@/components/confirmacion-alert"
 
@@ -31,11 +31,13 @@ export interface Attraction {
   latitud?: number | null
   longitud?: number | null
   redes_sociales?: Array<{ id_redes_sociales: number; url: string }>
+  fotosOriginales?: any[]
 }
 
 interface AttractionsTableProps {
   attractions: Attraction[]
   isLoading: boolean
+  fetchingId?: string | null
   onEdit: (attraction: Attraction) => void
   onToggleActive: (id: string, is_visible: boolean) => void
   onDelete: (id: string) => void
@@ -64,6 +66,7 @@ const categoryColors: Record<string, string> = {
 export function AttractionsTable({
   attractions,
   isLoading,
+  fetchingId,
   onToggleActive,
   onEdit,
   onDelete,
@@ -311,10 +314,11 @@ export function AttractionsTable({
                         variant="ghost"
                         size="sm"
                         onClick={() => onEdit(attraction)}
-                        className="text-gray-600 hover:text-[#6b1d1d] hover:bg-[#6b1d1d]/10"
+                        disabled={fetchingId === attraction.id}
+                        className="text-gray-600 hover:text-[#6b1d1d] hover:bg-[#6b1d1d]/10 disabled:opacity-60"
                         aria-label={`Editar ${attraction.name}`}
                       >
-                        <Pencil className="h-4 w-4" />
+                        {fetchingId === attraction.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
                       </Button>
                       <Button
                         variant="ghost"

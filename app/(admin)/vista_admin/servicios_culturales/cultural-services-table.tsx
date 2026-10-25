@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Switch } from "@/components/ui/switch"
 import type { CulturalService, ArtisticArea, ProfileTypeSc } from "@/lib/cultural-services"
 import { gdriveUrl } from "@/lib/events"
 
@@ -18,8 +19,10 @@ interface CulturalServicesTableProps {
   profiles: ProfileTypeSc[]
   isLoading: boolean
   fetchingServiceId: number | null
+  togglingServiceId?: number | null
   onEdit: (service: CulturalService) => void
   onDelete: (service: CulturalService) => void
+  onToggleVisibility?: (service: CulturalService, isVisible: boolean) => void
   onAdd: () => void
 }
 
@@ -29,8 +32,10 @@ export function CulturalServicesTable({
   profiles,
   isLoading,
   fetchingServiceId,
+  togglingServiceId,
   onEdit,
   onDelete,
+  onToggleVisibility,
   onAdd
 }: CulturalServicesTableProps) {
   const [searchQuery, setSearchQuery] = useState("")
@@ -75,11 +80,23 @@ export function CulturalServicesTable({
       </div>
 
       {/* Tarjetas de Métricas */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5 mx-5 mt-5">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-5 mx-5 mt-5">
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
           <p className="text-sm font-medium text-gray-500 mb-1">Total Registros</p>
           <p className="text-2xl font-bold text-gray-900">
             {isLoading ? "..." : services.length}
+          </p>
+        </div>
+        <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
+          <p className="text-sm font-medium text-gray-500 mb-1">Activos</p>
+          <p className="text-2xl font-bold text-emerald-600">
+            {isLoading ? "..." : services.filter((s) => s.is_visible).length}
+          </p>
+        </div>
+        <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
+          <p className="text-sm font-medium text-gray-500 mb-1">Inactivos</p>
+          <p className="text-2xl font-bold text-gray-400">
+            {isLoading ? "..." : services.filter((s) => !s.is_visible).length}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
@@ -139,6 +156,7 @@ export function CulturalServicesTable({
               <TableHead className="hidden md:table-cell w-[120px]">Área</TableHead>
               <TableHead className="hidden lg:table-cell w-[150px]">Perfil</TableHead>
               <TableHead className="hidden lg:table-cell w-[150px]">Contacto</TableHead>
+              <TableHead className="text-center w-[110px]">Estado</TableHead>
               <TableHead className="text-right w-[120px] pr-8">Acciones</TableHead>
             </TableRow>
           </TableHeader>
@@ -156,12 +174,17 @@ export function CulturalServicesTable({
                       <Skeleton className="h-3 w-[80px]" />
                     </div>
                   </TableCell>
+                  <TableCell>
+                    <div className="flex flex-col items-center gap-2">
+                      <Skeleton className="h-6 w-11 rounded-full" />
+                    </div>
+                  </TableCell>
                   <TableCell><Skeleton className="h-8 w-16 ml-auto rounded-md mr-5" /></TableCell>
                 </TableRow>
               ))
             ) : filteredServices.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="h-32 text-center">
+                <TableCell colSpan={7} className="h-32 text-center">
                   <div className="flex flex-col items-center justify-center text-gray-500">
                     <ImageIcon className="h-10 w-10 mb-2 text-gray-300" />
                     <p className="font-medium">No se encontraron registros culturales</p>
@@ -220,6 +243,24 @@ export function CulturalServicesTable({
                       </span>
                       <span className="text-xs flex items-center gap-1 mt-0.5">
                         <Phone className="h-3 w-3 text-gray-400" /> {service.telefono}
+                      </span>
+                      {service.correo && (
+                        <span className="text-xs text-gray-500 truncate" title={service.correo}>
+                          {service.correo}
+                        </span>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-col items-center justify-center gap-1">
+                      <Switch
+                        checked={service.is_visible}
+                        onCheckedChange={(checked) => onToggleVisibility?.(service, checked)}
+                        disabled={togglingServiceId === service.id}
+                        aria-label={`${service.is_visible ? "Ocultar" : "Mostrar"} ${service.nombre_artistico}`}
+                      />
+                      <span className={`text-[10px] font-medium uppercase tracking-wider ${service.is_visible ? "text-emerald-600" : "text-gray-400"}`}>
+                        {service.is_visible ? "Activo" : "Inactivo"}
                       </span>
                     </div>
                   </TableCell>

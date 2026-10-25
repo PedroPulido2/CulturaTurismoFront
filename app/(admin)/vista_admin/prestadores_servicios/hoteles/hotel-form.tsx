@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Loader2, ArrowLeft, Save, Building2, MapPin } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
+import { IdField } from "@/app/(admin)/vista_admin/components/id-field"
 import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import type { Hotel } from "../types"
 import { motion } from "framer-motion"
@@ -13,6 +14,8 @@ import { useConfirmation } from "@/components/confirmacion-alert"
 
 interface HotelFormProps {
     hotel?: Hotel & { fotosOriginales?: any[] } | null
+    nextIdNum?: string
+    existingIds?: (string | number)[]
     onBack: () => void
     onSave: (data: Partial<Hotel> & {
         imageFiles?: File[]
@@ -20,10 +23,11 @@ interface HotelFormProps {
         id_foto_portada?: number | null
         latitud?: number | null
         longitud?: number | null
+        pkId?: string
     }) => Promise<void>
 }
 
-export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
+export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: HotelFormProps) {
     const { showAlert } = useAlert()
     const { confirm } = useConfirmation()
 
@@ -34,6 +38,11 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
     const [existingImages, setExistingImages] = useState<any[]>([])
     const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
     const [portadaId, setPortadaId] = useState<number | null>(null)
+    const [idNum, setIdNum] = useState(nextIdNum || "")
+
+    useEffect(() => {
+        if (!hotel && nextIdNum) setIdNum(nextIdNum)
+    }, [nextIdNum, hotel])
 
     const existingLat = (hotel as any)?.latitud ?? (hotel as any)?.lat ?? null
     const existingLng = (hotel as any)?.longitud ?? (hotel as any)?.lng ?? null
@@ -129,6 +138,17 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
+        if (!hotel) {
+            if (!/^\d{1,11}$/.test(idNum.trim())) {
+                showAlert("warning", "ID inválido", "El consecutivo del hotel debe ser numérico (HOT-XXX, máx. 15 caracteres).")
+                return
+            }
+            const clean = idNum.trim().padStart(3, "0")
+            if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `hot-${clean}`.toLowerCase())) {
+                showAlert("warning", "ID duplicado", `El ID HOT-${clean} ya existe. Usa el siguiente sugerido.`)
+                return
+            }
+        }
 
         if (hotel) {
             const isConfirmed = await confirm({
@@ -147,6 +167,7 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
             await onSave({
                 ...data,
                 categoria: "Hotel" as const,
+                ...(hotel ? {} : { pkId: `HOT-${idNum.trim().padStart(3, "0")}` }),
                 latitud: coords?.lat ?? null,
                 longitud: coords?.lng ?? null,
                 imageFiles: newImages.map((img) => img.file),
@@ -199,6 +220,8 @@ export function HotelForm({ hotel, onBack, onSave }: HotelFormProps) {
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 space-y-8">
+
+                <IdField label="ID Hotel" prefix="HOT" editId={(hotel as any)?.rawId || null} nextIdNum={nextIdNum} existingIds={existingIds} value={idNum} onChange={setIdNum} inputId="id_hotel" />
 
                 {/* 1. INFORMACIÓN GENERAL */}
                 <motion.section

@@ -28,6 +28,7 @@ export interface Attraction {
 export interface BackendFoto {
   id_foto: number;
   url_foto: string;
+  is_portada?: boolean | number | string;
   id_atractivo_turistico: number;
 }
 
@@ -47,6 +48,7 @@ export interface BackendAtractivo {
   telefono?: string;
   precio?: string;
   horario?: string;
+  url_foto?: string;
   direccion?: BackendDireccion;
   fotos: BackendFoto[];
 }

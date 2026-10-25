@@ -11,6 +11,7 @@ import {
   createCulturalService,
   updateCulturalService,
   deleteCulturalService,
+  toggleCulturalServiceVisibility,
   getArtisticAreas,
   createArtisticArea,
   deleteArtisticArea,
@@ -35,6 +36,7 @@ export default function CulturalServicesPage() {
 
   const [isLoading, setIsLoading] = useState(true)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [togglingServiceId, setTogglingServiceId] = useState<number | null>(null)
   const [isManagingSec, setIsManagingSec] = useState(false)
   const [fetchingServiceId, setFetchingServiceId] = useState<number | null>(null)
 
@@ -85,13 +87,29 @@ export default function CulturalServicesPage() {
     }
   }
 
+  const nextServiceId = services.reduce((max, s) => Math.max(max, s.id_servicio_cultural || 0), 0) + 1
+
   const handleSave = async (formData: FormData) => {
     try {
       if (editingService) {
         await updateCulturalService(editingService.id, formData)
         showAlert("success", "Actualizado", "Ficha cultural actualizada con éxito.")
       } else {
-        await createCulturalService(formData)
+        try {
+          await createCulturalService(formData)
+        } catch (err: any) {
+          // Respaldo 400 por ID duplicado: reintenta con el siguiente consecutivo
+          if (/400/.test(err?.message || "") && /id_|duplic|unique|ya existe/i.test(err?.message || "")) {
+            const retryId = services.reduce((max, s) => Math.max(max, s.id_servicio_cultural || 0), 0) + 1
+            formData.set("id_servicio_cultural", String(retryId))
+            await createCulturalService(formData)
+            showAlert("success", "Registrado", `El ID estaba duplicado. Se registró con ${retryId}.`)
+            setView("table")
+            await loadAllData(false)
+            return
+          }
+          throw err
+        }
         showAlert("success", "Registrado", "Nuevo servicio cultural guardado con éxito.")
       }
       setView("table")
@@ -101,8 +119,25 @@ export default function CulturalServicesPage() {
     }
   }
 
-  const handleDeleteService = async (service: CulturalService) => {
-    const isConfirmed = await confirm({
+  const handleToggleVisibility = async (service: CulturalService, isVisible: boolean) => {
+    setServices((prev) => prev.map((s) => (s.id === service.id ? { ...s, is_visible: isVisible } : s)))
+    setTogglingServiceId(service.id)
+    try {
+      await toggleCulturalServiceVisibility(service.id, isVisible)
+      showAlert(
+        "success",
+        "Visibilidad actualizada",
+        isVisible ? "El servicio ahora es visible en la vitrina." : "El servicio ahora está oculto en la vitrina."
+      )
+    } catch (err: unknown) {
+      setServices((prev) => prev.map((s) => (s.id === service.id ? { ...s, is_visible: !isVisible } : s)))
+      showAlert("error", "Error de visibilidad", err instanceof Error ? err.message : "No se pudo cambiar la visibilidad.")
+    } finally {
+      setTogglingServiceId(null)
+    }
+  }
+
+  const handleDeleteService = async (service: CulturalService) => {    const isConfirmed = await confirm({
       title: "Eliminar servicio cultural",
       message: `¿Estás seguro de que deseas eliminar permanentemente el registro cultural "${service.nombre_artistico || "este registro"}"? Esta acción no se puede deshacer.`,
       confirmText: "Eliminar",
@@ -186,8 +221,10 @@ export default function CulturalServicesPage() {
           profiles={profiles}
           isLoading={isLoading}
           fetchingServiceId={fetchingServiceId}
+          togglingServiceId={togglingServiceId}
           onEdit={openEditDialog}
           onDelete={handleDeleteService}
+          onToggleVisibility={handleToggleVisibility}
           onAdd={openCreateDialog}
         />
       ) : (
@@ -195,6 +232,8 @@ export default function CulturalServicesPage() {
           initialData={editingService}
           areas={areas}
           profiles={profiles}
+          nextId={nextServiceId}
+          existingIds={services.map((s) => s.id_servicio_cultural)}
           onSave={handleSave}
           onBack={() => setView("table")}
           onManageAreas={() => setManageAreasOpen(true)}

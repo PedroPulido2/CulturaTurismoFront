@@ -35,11 +35,15 @@ const emptyForm: EventFormState = {
 }
 
 function toFormState(event: EventRecord): EventFormState {
+  // Prioridad: url_foto de la API (urlFotoOriginal) — "" si no hay foto -> placeholder "Sin imagen"
+  const existente =
+    (event as Partial<EventRecord> & { urlFotoOriginal?: string }).urlFotoOriginal ||
+    (event.imageUrl && !event.imageUrl.includes("unsplash.com") ? event.imageUrl : "");
   return {
     ...event,
     estado: event.estado.toLowerCase(),
     urlFoto: null,
-    urlFotoExistente: "",
+    urlFotoExistente: existente,
     fotos: [],
     fotosAEliminar: [],
   }
@@ -47,15 +51,23 @@ function toFormState(event: EventRecord): EventFormState {
 
 interface EventFormProps {
   editingEvent: EventRecord | null
+  nextIdNum?: string
+  existingIds?: string[]
   onSave: (payload: EventPayload) => Promise<void>
   isSaving: boolean
   onBack: () => void
 }
 
-export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormProps) {
+export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSaving, onBack }: EventFormProps) {
   const [form, setForm] = useState<EventFormState>(emptyForm)
   const [dragActive, setDragActive] = useState(false)
   const [previewMainUrl, setPreviewMainUrl] = useState<string | null>(null)
+  const [idNum, setIdNum] = useState(nextIdNum || "")
+  const isEditing = !!editingEvent
+  const idDuplicate =
+    !isEditing && idNum.trim() !== "" && (existingIds || []).some(
+      (e) => String(e).trim().toLowerCase() === `evt-${idNum.trim().padStart(3, "0")}`.toLowerCase()
+    )
 
   // Estado para coordenadas del mapa
   const [coords, setCoords] = useState<Coordinates | null>(null)
@@ -70,6 +82,12 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
   const [dragGalleryActive, setDragGalleryActive] = useState(false)
 
   useEffect(() => {
+    if (!editingEvent && nextIdNum) setIdNum(nextIdNum)
+  }, [nextIdNum, editingEvent])
+
+  useEffect(() => {
+    if (previewMainUrl) URL.revokeObjectURL(previewMainUrl)
+    setPreviewMainUrl(null)
     if (editingEvent) {
       setForm(toFormState(editingEvent))
       setExistingImages(editingEvent.fotos || [])
@@ -85,6 +103,7 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
       setCoords(null)
     }
     setNewImages([])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingEvent])
 
   const updateField = (key: keyof EventFormState, value: any) => {
@@ -201,6 +220,18 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
       return
     }
 
+    if (!editingEvent) {
+      if (!/^\d{1,11}$/.test(idNum.trim())) {
+        showAlert("warning", "ID inválido", "El consecutivo del evento debe ser numérico (máx. 15 caracteres con EVT-).")
+        return
+      }
+      const cleanNum = idNum.trim().padStart(3, "0")
+      if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `evt-${cleanNum}`.toLowerCase())) {
+        showAlert("warning", "ID duplicado", `El ID EVT-${cleanNum} ya existe. Usa el siguiente sugerido.`)
+        return
+      }
+    }
+
     // Confirmación al editar
     if (editingEvent) {
       const isConfirmed = await confirm({
@@ -218,6 +249,8 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
 
     const payload: EventPayload = {
       ...form,
+      // ID visible: EVT-XXX consecutivo (auto + editable) en crear
+      ...(editingEvent ? {} : { id_evento: `EVT-${idNum.trim().padStart(3, "0")}` }),
       urlFoto: form.urlFoto ?? (form.urlFotoExistente || null),
       fotos: imageFiles, // Mandamos la nueva galería extraída
       fotosAEliminar: form.fotosAEliminar,
@@ -250,6 +283,37 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
       </div>
 
       <form onSubmit={handleSubmit} className="p-6 space-y-8">
+
+        {/* Section 0: Identificador */}
+        <section className="rounded-xl border border-gray-200 bg-slate-50 p-4">
+          <h3 className="text-sm font-semibold text-gray-900 mb-3">Identificador del evento</h3>
+          {isEditing ? (
+            <div className="inline-flex items-center gap-2 rounded-lg bg-white border border-gray-200 px-3 py-2 text-sm font-mono font-semibold text-gray-800">
+              {editingEvent?.id}
+            </div>
+          ) : (
+            <div>
+              <Label htmlFor="id_evento" className="text-gray-700">
+                ID Evento <span className="text-red-500">*</span>
+              </Label>
+              <div className="mt-1 flex max-w-xs items-center gap-2">
+                <span className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-mono font-semibold text-gray-700">EVT-</span>
+                <Input
+                  id="id_evento"
+                  inputMode="numeric"
+                  value={idNum}
+                  onChange={(e) => setIdNum(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                  placeholder={nextIdNum || "001"}
+                  className="font-mono"
+                />
+              </div>
+              <p className="mt-1 text-xs text-gray-500">
+                Consecutivo automático sugerido: <span className="font-mono font-semibold">EVT-{nextIdNum}</span>. Puedes editarlo.
+              </p>
+              {idDuplicate && <p className="mt-1 text-xs font-medium text-red-600">Ese ID ya existe. Usa otro consecutivo.</p>}
+            </div>
+          )}
+        </section>
 
         {/* Section 1: Información Básica */}
         <section>
@@ -387,14 +451,16 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
               </div>
 
               <div className="border border-gray-200 rounded-lg p-4 bg-slate-50 flex items-center justify-center min-h-[200px] flex-col">
-                {(previewMainUrl || form.urlFotoExistente || (editingEvent?.imageUrl && !form.urlFoto)) ? (
+                {(previewMainUrl || form.urlFotoExistente) ? (
                   <div className="relative group w-full h-full max-h-[250px] rounded-lg overflow-hidden shadow-sm">
                     {previewMainUrl && <div className="absolute top-2 left-2 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">NUEVA</div>}
+                    {!previewMainUrl && form.urlFotoExistente && <div className="absolute top-2 left-2 bg-gray-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">GUARDADA</div>}
                     <img
-                      src={previewMainUrl || gdriveUrl(form.urlFotoExistente || editingEvent?.imageUrl || "")}
-                      alt="Preview"
+                      src={previewMainUrl || gdriveUrl(form.urlFotoExistente || "")}
+                      alt="Foto principal del evento (url_foto)"
                       className="w-full h-full object-cover"
                       referrerPolicy="no-referrer"
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none" }}
                     />
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                       <button type="button" onClick={removeMainImage} className="bg-red-500 text-white rounded-full p-2 hover:bg-red-600 transition-colors shadow-lg">
@@ -405,7 +471,8 @@ export function EventForm({ editingEvent, onSave, isSaving, onBack }: EventFormP
                 ) : (
                   <div className="text-center text-gray-400">
                     <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                    <p className="text-sm">No hay afiche seleccionado</p>
+                    <p className="text-sm font-medium">Sin imagen</p>
+                    <p className="text-xs mt-1">No hay afiche cargado desde la API</p>
                   </div>
                 )}
               </div>

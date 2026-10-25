@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -8,14 +8,17 @@ import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { Loader2, ArrowLeft, Save, Compass, Plus } from "lucide-react"
 import type { Guia } from "../types"
+import { IdField } from "@/app/(admin)/vista_admin/components/id-field"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 
 interface GuiaFormProps {
     guia?: Guia | null
+    nextIdNum?: string
+    existingIds?: (string | number)[]
     onBack: () => void
-    onSave: (data: Partial<Guia>) => Promise<void>
+    onSave: (data: Partial<Guia> & { pkId?: string }) => Promise<void>
 }
 
 const idiomasDisponibles = ["Español", "Inglés", "Francés", "Alemán", "Italiano", "Portugués", "Japones", "Mandarin", "Hindi","Lengua de Señas Colombiana"]
@@ -31,12 +34,17 @@ const especialidadesDisponibles = [
     "Observación de aves",
 ]
 
-export function GuiaForm({ guia, onBack, onSave }: GuiaFormProps) {
+export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaFormProps) {
     const { showAlert } = useAlert()
     const { confirm } = useConfirmation()
 
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [errors, setErrors] = useState<Record<string, boolean>>({})
+    const [idNum, setIdNum] = useState(nextIdNum || "")
+
+    useEffect(() => {
+        if (!guia && nextIdNum) setIdNum(nextIdNum)
+    }, [nextIdNum, guia])
 
     // Mapeo adaptado a los atributos exactos de la BD
     const [data, setData] = useState({
@@ -98,6 +106,17 @@ export function GuiaForm({ guia, onBack, onSave }: GuiaFormProps) {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
+        if (!guia) {
+            if (!/^\d{1,11}$/.test(idNum.trim())) {
+                showAlert("warning", "ID inválido", "El consecutivo del guía debe ser numérico (GUI-XXX, máx. 15 caracteres).")
+                return
+            }
+            const clean = idNum.trim().padStart(3, "0")
+            if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `gui-${clean}`.toLowerCase())) {
+                showAlert("warning", "ID duplicado", `El ID GUI-${clean} ya existe. Usa el siguiente sugerido.`)
+                return
+            }
+        }
 
         if (guia) {
             const isConfirmed = await confirm({
@@ -116,6 +135,7 @@ export function GuiaForm({ guia, onBack, onSave }: GuiaFormProps) {
             await onSave({
                 ...data,
                 categoria: "Guia" as const,
+                ...(guia ? {} : { pkId: `GUI-${idNum.trim().padStart(3, "0")}` }),
             } as any)
         } finally {
             setIsSubmitting(false)
@@ -163,6 +183,8 @@ export function GuiaForm({ guia, onBack, onSave }: GuiaFormProps) {
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 space-y-8">
+
+                <IdField label="ID Guía" prefix="GUI" editId={(guia as any)?.rawId || (guia as any)?.id || null} nextIdNum={nextIdNum} existingIds={existingIds} value={idNum} onChange={setIdNum} inputId="id_guia" />
 
                 {/* 1. INFORMACIÓN PERSONAL Y LEGAL */}
                 <motion.section

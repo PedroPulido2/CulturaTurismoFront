@@ -96,9 +96,12 @@ export function GaleriaForm({
         })
 
         if (isConfirmed) {
-            if (fotoId !== undefined) {
+            if (fotoId !== undefined && fotoId >= 0) {
                 setFotosAEliminar((prev) => [...prev, fotoId])
                 // Si era la portada, el backend asignará automáticamente otra
+                if (portadaId === fotoId) setPortadaId(null)
+            } else if (fotoId !== undefined) {
+                // Foto sintética de url_foto top-level (id -1): solo se quita de la vista
                 if (portadaId === fotoId) setPortadaId(null)
             }
 

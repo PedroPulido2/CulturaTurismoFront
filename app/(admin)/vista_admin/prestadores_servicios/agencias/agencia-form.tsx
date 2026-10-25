@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, ArrowLeft, Save, Briefcase } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
+import { IdField } from "@/app/(admin)/vista_admin/components/id-field"
 import type { Agencia } from "../types"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
@@ -15,6 +16,8 @@ import { useConfirmation } from "@/components/confirmacion-alert"
 
 interface AgenciaFormProps {
     agencia?: Agencia & { fotosOriginales?: any[] } | null
+    nextIdNum?: string
+    existingIds?: (string | number)[]
     onBack: () => void
     onSave: (data: Partial<Agencia> & {
         imageFiles?: File[]
@@ -22,10 +25,11 @@ interface AgenciaFormProps {
         id_foto_portada?: number | null
         latitud?: number | null
         longitud?: number | null
+        pkId?: string
     }) => Promise<void>
 }
 
-export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
+export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }: AgenciaFormProps) {
     const { showAlert } = useAlert()
     const { confirm } = useConfirmation()
 
@@ -36,6 +40,11 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
     const [existingImages, setExistingImages] = useState<any[]>([])
     const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
     const [portadaId, setPortadaId] = useState<number | null>(null)
+    const [idNum, setIdNum] = useState(nextIdNum || "")
+
+    useEffect(() => {
+        if (!agencia && nextIdNum) setIdNum(nextIdNum)
+    }, [nextIdNum, agencia])
 
     useEffect(() => {
         if (agencia?.fotosOriginales) {
@@ -99,6 +108,17 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
+        if (!agencia) {
+            if (!/^\d{1,11}$/.test(idNum.trim())) {
+                showAlert("warning", "ID inválido", "El consecutivo de la agencia debe ser numérico (AGE-XXX, máx. 15 caracteres).")
+                return
+            }
+            const clean = idNum.trim().padStart(3, "0")
+            if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `age-${clean}`.toLowerCase())) {
+                showAlert("warning", "ID duplicado", `El ID AGE-${clean} ya existe. Usa el siguiente sugerido.`)
+                return
+            }
+        }
 
         if (agencia) {
             const isConfirmed = await confirm({
@@ -117,6 +137,7 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
             await onSave({
                 ...data,
                 categoria: "Agencia" as const,
+                ...(agencia ? {} : { pkId: `AGE-${idNum.trim().padStart(3, "0")}` }),
                 imageFiles: newImages.map((img) => img.file),
                 fotosAEliminar,
                 ...resolvePortada(),
@@ -167,6 +188,8 @@ export function AgenciaForm({ agencia, onBack, onSave }: AgenciaFormProps) {
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 space-y-8">
+
+                <IdField label="ID Agencia" prefix="AGE" editId={(agencia as any)?.rawId || null} nextIdNum={nextIdNum} existingIds={existingIds} value={idNum} onChange={setIdNum} inputId="id_agencia" />
 
                 {/* 1. INFORMACIÓN LEGAL Y COMERCIAL */}
                 <motion.section

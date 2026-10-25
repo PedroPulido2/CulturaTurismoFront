@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react"
 import Link from "next/link"
-import { gdriveUrl } from "@/lib/events"
+import { galleryImages, coverImage } from "@/lib/cover-image"
 import { apiUrl } from "@/lib/api"
 import { useParams } from "next/navigation"
 import {
@@ -91,20 +91,16 @@ export default function AtractivoDetailPage() {
         const result = await resOne.json()
         const data = result.data || result
 
-        const fotosFormateadas = (data.fotos || []).map((foto: any, index: number) => ({
-          id: foto.id_foto || index,
-          url: gdriveUrl(foto.url_foto || ""),
-          alt: `Fotografia de ${data.nombre}`,
-          is_portada: foto.is_portada,
-        }))
+        // Galería: fotos[] + url_foto (portada) inyectada si no viene en fotos[].
+        let fotosFormateadas = galleryImages(data, `Fotografia de ${data.nombre}`)
 
         if (fotosFormateadas.length === 0) {
-          fotosFormateadas.push({
+          fotosFormateadas = [{
             id: 1,
             url: "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=1200",
             alt: "Imagen por defecto",
             is_portada: true,
-          })
+          }]
         }
 
         const listaRedes = data.redes_sociales || data.redesSociales || []
@@ -128,14 +124,14 @@ export default function AtractivoDetailPage() {
           const jsonAll = await resAll.json()
           if (jsonAll.success && jsonAll.data) {
             const mapped: Attraction[] = jsonAll.data.map((item: any) => {
-              const rawUrl = item.fotos && item.fotos.length > 0
-                ? (item.fotos.find((f: any) => f.is_portada) || item.fotos[0]).url_foto
-                : ""
+              // Portada: url_foto (top-level) > foto is_portada > fotos[0].
+              const image = coverImage(item)
+                || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800"
               return {
                 id: item.id_atractivo_turistico,
                 title: item.nombre,
                 description: item.descripcion || "",
-                image: rawUrl ? gdriveUrl(rawUrl) : "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800",
+                image,
                 category: item.tipo || "Patrimonio",
                 distance: item.direccion?.direccion || "Sogamoso, Boyaca",
                 duration: item.horario || "Horario flexible",

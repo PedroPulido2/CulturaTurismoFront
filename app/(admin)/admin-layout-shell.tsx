@@ -7,7 +7,7 @@ import { AdminHeader } from "./vista_admin/admin-header"
 import { MobileSidebar } from "./vista_admin/mobile-sidebar"
 import { ROUTES } from "@/lib/routes"
 import { PerfilDialog } from "./vista_admin/perfil-dialog"
-import { AuthProfile, canAccessAdmin, clearSession, getAllowedAdminSections, getProfileName, getProfileRole, getStoredProfile, getStoredToken, isSuperAdmin } from "@/lib/auth"
+import { AuthProfile, canAccessAdmin, clearSession, getAllowedAdminSections, getProfileModulos, getProfileName, getProfileRole, getStoredProfile, getStoredToken, isSuperAdmin } from "@/lib/auth"
 import { gdriveUrl } from "@/lib/events"
 import ServiciosCulturalesPage from "./vista_admin/servicios_culturales/page"
 import UsuariosPage from "./vista_admin/usuarios/page"
@@ -50,6 +50,28 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
         const initialSections = getAllowedAdminSections(storedProfile)
         setActiveItem(initialSections.length > 0 ? "bienvenida" : "sin-permisos")
         setIsCheckingSession(false)
+
+        // Refresca los módulos asignados (GET /profiles/{id}/modulos) por si el
+        // superadmin cambió permisos después del login. No bloquea si falla.
+        const rawId = (storedProfile as any)?.id_usuario ?? (storedProfile as any)?.id
+        if (rawId !== undefined && rawId !== null && rawId !== "") {
+            getProfileModulos(rawId)
+                .then((modulos) => {
+                    setProfile((prev) => {
+                        if (!prev) return prev
+                        const updated = { ...prev, modulos }
+                        try {
+                            localStorage.setItem("sogamoso_auth_user", JSON.stringify(updated))
+                        } catch {
+                            // almacenamiento no disponible, se mantiene solo en memoria
+                        }
+                        return updated
+                    })
+                })
+                .catch(() => {
+                    // Se conserva la sesión local
+                })
+        }
     }, [router])
 
     const allowedSections = getAllowedAdminSections(profile)
@@ -63,6 +85,15 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
 
         setActiveItem(item)
     }
+
+    // Si los permisos cambian (refresh) y la sección activa deja de estar
+    // permitida, se vuelve a bienvenida para no mostrar un módulo denegado.
+    useEffect(() => {
+        if (isCheckingSession) return
+        if (activeItem !== "bienvenida" && activeItem !== "sin-permisos" && !allowedSections.includes(activeItem)) {
+            setActiveItem(allowedSections.length > 0 ? "bienvenida" : "sin-permisos")
+        }
+    }, [allowedSections.join("|"), isCheckingSession]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleLogout = async () => {
         const isConfirmed = await confirm({
@@ -91,15 +122,15 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
                     />
                 );
             case "attractions":
-                return <AdminTourismPage />;
+                return allowedSections.includes("attractions") ? <AdminTourismPage /> : <AccessDenied />;
             case "providers":
-                return <AdminPrestadoresPage />;
+                return allowedSections.includes("providers") ? <AdminPrestadoresPage /> : <AccessDenied />;
             case "usuarios":
                 return canOpenUserManagement ? <UsuariosPage /> : <AccessDenied />
             case "events":
-                return <EventosAdmin />
+                return allowedSections.includes("events") ? <EventosAdmin /> : <AccessDenied />
             case "cultural-services":
-                return <ServiciosCulturalesPage />
+                return allowedSections.includes("cultural-services") ? <ServiciosCulturalesPage /> : <AccessDenied />
             case "sin-permisos":
                 return <SinPermisos />
             default:

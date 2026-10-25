@@ -1,5 +1,6 @@
 // data.tsx
 import { Attraction, BackendAtractivo, AttractionCategory } from "./types";
+import { coverImage } from "@/lib/cover-image";
 
 export const categories: AttractionCategory[] = ["Todos" , "Arqueología" , "Museo" , "Patrimonio" , "Parque Tematico" , "Sitio Turistico Cultural" , "Sitio Turistico Natural"];
 
@@ -8,10 +9,8 @@ export const categories: AttractionCategory[] = ["Todos" , "Arqueología" , "Mus
  */
 export const mapBackendToFrontend = (backendData: BackendAtractivo[]): Attraction[] => {
   return backendData.map((item, index) => {
-    // Obtenemos la primera foto de Google Drive, si no hay, usamos un placeholder
-    const imageUrl = item.fotos && item.fotos.length > 0 
-      ? item.fotos[0].url_foto 
-      : "/images/attraction-catedral.jpg";
+    // Portada: url_foto (top-level) > foto is_portada > fotos[0].
+    const imageUrl = coverImage(item as unknown as Record<string, unknown>) || "/images/attraction-catedral.jpg";
 
     return {
       id: item.id_atractivo_turistico,

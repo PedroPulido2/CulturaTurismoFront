@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Search, Plus, Pencil, Trash2, MapPin, ImageIcon, Star, Phone, Loader2 } from "lucide-react"
 import { Guia } from "../prestadores_servicios/types"
 import { PrestadorForm } from "./prestadores-form"
-import { fetchAllPrestadoresYGuias, savePrestadorService, saveGuiaService, deletePrestadorService, deleteGuiaService, togglePrestadorVisibilityService, toggleGuiaVisibilityService } from "./controlador-general"
+import { fetchAllPrestadoresYGuias, getPrestadorDetail, getGuiaDetail, savePrestadorService, saveGuiaService, deletePrestadorService, deleteGuiaService, togglePrestadorVisibilityService, toggleGuiaVisibilityService } from "./controlador-general"
 import { Switch } from "@/components/ui/switch"
 import type { Prestador } from "../prestadores_servicios/types"
 import { useAlert } from "@/components/global-alert"
@@ -34,7 +34,41 @@ export default function AdminPrestadoresPage() {
     const [currentPrestador, setCurrentPrestador] = useState<Prestador | null>(null)
     const [currentGuia, setCurrentGuia] = useState<Guia | null>(null)
     const [formType, setFormType] = useState<"prestador" | "guia">("prestador")
+    const [fetchingPrestadorId, setFetchingPrestadorId] = useState<string | null>(null)
+    const [fetchingGuiaId, setFetchingGuiaId] = useState<string | null>(null)
     const { showAlert } = useAlert()
+
+    const handleEditPrestador = async (p: Prestador) => {
+        try {
+            setFetchingPrestadorId(p.id)
+            // Consulta detallada GET /hotel|restaurant|agency/{rawId} (modelo completo)
+            const detail = await getPrestadorDetail(p.categoria, (p as any).rawId || p.id)
+            setCurrentPrestador((detail as Prestador) ?? p)
+            setFormType("prestador")
+            setView("form")
+        } catch (error) {
+            console.error("Error al cargar detalle:", error)
+            showAlert("error", "Error al cargar", "No se pudo obtener el detalle del prestador.")
+        } finally {
+            setFetchingPrestadorId(null)
+        }
+    }
+
+    const handleEditGuia = async (g: Guia) => {
+        try {
+            setFetchingGuiaId(g.id)
+            // Consulta detallada GET /guide/{rawId} (modelo completo)
+            const detail = await getGuiaDetail((g as any).rawId || g.id)
+            setCurrentGuia((detail as Guia) ?? g)
+            setFormType("guia")
+            setView("form")
+        } catch (error) {
+            console.error("Error al cargar detalle:", error)
+            showAlert("error", "Error al cargar", "No se pudo obtener el detalle del guía.")
+        } finally {
+            setFetchingGuiaId(null)
+        }
+    }
 
     const loadData = async () => {
         setIsLoading(true)
@@ -110,10 +144,63 @@ export default function AdminPrestadoresPage() {
         }
     }
 
+    const { nextIds, existingIds } = useMemo(() => {
+        const numOf = (re: RegExp) => (ids: (string | number | undefined)[]) => {
+            const nums = ids
+                .map((id) => (typeof id === "string" ? (id.match(re)?.[1] ?? null) : null))
+                .filter((n): n is string => n !== null)
+                .map((n) => parseInt(n, 10))
+                .filter((n) => !isNaN(n))
+            return (nums.length > 0 ? Math.max(...nums) : 0) + 1
+        }
+        const rawIdsOf = (cat: string) =>
+            prestadores.filter((p) => p.categoria === cat).map((p) => String((p as any).rawId || p.id))
+        const nextNum = (re: RegExp, ids: (string | number | undefined)[]) =>
+            String(numOf(re)(ids)).padStart(3, "0")
+        const hotelIds = rawIdsOf("Hotel")
+        const restoIds = rawIdsOf("Restaurante")
+        const ageIds = rawIdsOf("Agencia")
+        const guiaIds = guias.map((g) => String((g as any).rawId || g.id))
+        return {
+            nextIds: {
+                Hotel: nextNum(/^HOT-(\d+)$/i, hotelIds),
+                Restaurante: nextNum(/^RES-(\d+)$/i, restoIds),
+                Agencia: nextNum(/^AGE-(\d+)$/i, ageIds),
+                Guia: nextNum(/^GUI-(\d+)$/i, guiaIds),
+            },
+            existingIds: { Hotel: hotelIds, Restaurante: restoIds, Agencia: ageIds, Guia: guiaIds },
+        }
+    }, [prestadores, guias])
+
+    const isDup400 = (error: any) => {
+        const msg = String(error?.message || "")
+        return /400/.test(msg) && /id_|duplic|unique|ya existe/i.test(msg)
+    }
+
+    const bumpPk = (pk: string) => {
+        const m = pk.match(/^(HOT|RES|AGE|GUI)-(\d+)$/i)
+        if (!m) return pk
+        return `${m[1].toUpperCase()}-${String(parseInt(m[2], 10) + 1).padStart(3, "0")}`
+    }
+
     // Manejadores de Guardado
     const handleSavePrestador = async (data: Partial<Prestador> & { imageFiles?: File[] }) => {
         try {
-            await savePrestadorService(data, currentPrestador)
+            try {
+                await savePrestadorService(data, currentPrestador)
+            } catch (error: any) {
+                // Respaldo 400 por ID duplicado: reintenta con el siguiente consecutivo
+                if (!currentPrestador && isDup400(error) && (data as any).pkId) {
+                    const retryPk = bumpPk(String((data as any).pkId))
+                    await savePrestadorService({ ...data, pkId: retryPk }, currentPrestador)
+                    showAlert("success", "Prestador registrado", `El ID estaba duplicado. Se registró con ${retryPk}.`)
+                    await loadData()
+                    setView("table")
+                    setCurrentPrestador(null)
+                    return
+                }
+                throw error
+            }
             await loadData()
             setView("table")
             showAlert(
@@ -132,7 +219,20 @@ export default function AdminPrestadoresPage() {
 
     const handleSaveGuia = async (data: Partial<Guia>) => {
         try {
-            await saveGuiaService(data, currentGuia)
+            try {
+                await saveGuiaService(data, currentGuia)
+            } catch (error: any) {
+                if (!currentGuia && isDup400(error) && (data as any).pkId) {
+                    const retryPk = bumpPk(String((data as any).pkId))
+                    await saveGuiaService({ ...data, pkId: retryPk }, currentGuia)
+                    showAlert("success", "Guía registrado", `El ID estaba duplicado. Se registró con ${retryPk}.`)
+                    await loadData()
+                    setView("table")
+                    setCurrentGuia(null)
+                    return
+                }
+                throw error
+            }
             await loadData()
             setView("table")
             showAlert(
@@ -155,6 +255,8 @@ export default function AdminPrestadoresPage() {
             <div className="container mx-auto p-6">
                 <PrestadorForm
                     prestador={currentPrestador || currentGuia}
+                    nextIds={nextIds}
+                    existingIds={existingIds}
                     onBack={() => {
                         setView("table")
                         setCurrentPrestador(null)
@@ -176,22 +278,16 @@ export default function AdminPrestadoresPage() {
                 onToggleActive={handleToggleActivePrestador}
                 onToggleGuia={handleToggleActiveGuia}
                 isLoading={isLoading}
+                fetchingPrestadorId={fetchingPrestadorId}
+                fetchingGuiaId={fetchingGuiaId}
                 onAdd={() => {
                     setCurrentPrestador(null)
                     setCurrentGuia(null)
                     setView("form")
                 }}
-                onEditPrestador={(p) => {
-                    setCurrentPrestador(p)
-                    setFormType("prestador")
-                    setView("form")
-                }}
+                onEditPrestador={handleEditPrestador}
                 onDeletePrestador={handleDeletePrestador}
-                onEditGuia={(g) => {
-                    setCurrentGuia(g)
-                    setFormType("guia")
-                    setView("form")
-                }}
+                onEditGuia={handleEditGuia}
                 onDeleteGuia={handleDeleteGuia}
             />
         </div>
@@ -206,6 +302,8 @@ interface PrestadoresTableProps {
     prestadores: Prestador[]
     guias: Guia[]
     isLoading: boolean
+    fetchingPrestadorId?: string | null
+    fetchingGuiaId?: string | null
     onEditPrestador: (prestador: Prestador) => void
     onDeletePrestador: (id: string) => void
     onToggleActive: (id: string, is_visible: boolean) => void
@@ -234,6 +332,8 @@ export function PrestadoresTable({
     prestadores,
     guias,
     isLoading,
+    fetchingPrestadorId,
+    fetchingGuiaId,
     onEditPrestador,
     onDeletePrestador,
     onToggleActive,
@@ -539,10 +639,11 @@ export function PrestadoresTable({
                                                         variant="ghost"
                                                         size="sm"
                                                         onClick={() => onEditGuia(guia)}
-                                                        className="text-gray-600 hover:text-[#6b1d1d] hover:bg-[#6b1d1d]/10"
+                                                        disabled={fetchingGuiaId === guia.id}
+                                                        className="text-gray-600 hover:text-[#6b1d1d] hover:bg-[#6b1d1d]/10 disabled:opacity-60"
                                                         aria-label={`Editar ${guia.nombre}`}
                                                     >
-                                                        <Pencil className="h-4 w-4" />
+                                                        {fetchingGuiaId === guia.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
                                                     </Button>
                                                     <Button
                                                         variant="ghost"
@@ -707,10 +808,11 @@ export function PrestadoresTable({
                                                     variant="ghost"
                                                     size="sm"
                                                     onClick={() => onEditPrestador(prestador)}
-                                                    className="text-gray-600 hover:text-[#6b1d1d] hover:bg-[#6b1d1d]/10"
+                                                    disabled={fetchingPrestadorId === prestador.id}
+                                                    className="text-gray-600 hover:text-[#6b1d1d] hover:bg-[#6b1d1d]/10 disabled:opacity-60"
                                                     aria-label={`Editar ${prestador.nombre}`}
                                                 >
-                                                    <Pencil className="h-4 w-4" />
+                                                    {fetchingPrestadorId === prestador.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
                                                 </Button>
                                                 <Button
                                                     variant="ghost"
