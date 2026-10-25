@@ -6,9 +6,11 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Loader2, ArrowLeft, Save, Briefcase } from "lucide-react"
+import { Loader2, ArrowLeft, Save, Briefcase, MapPin } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
 import { IdField } from "@/app/(admin)/vista_admin/components/id-field"
+import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
+import { extractCoords } from "@/lib/coordenadas"
 import type { Agencia } from "../types"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
@@ -46,6 +48,14 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
         if (!agencia && nextIdNum) setIdNum(nextIdNum)
     }, [nextIdNum, agencia])
 
+    const [coords, setCoords] = useState<Coordinates | null>(
+        () => extractCoords(agencia) as Coordinates | null
+    )
+
+    useEffect(() => {
+        setCoords(extractCoords(agencia) as Coordinates | null)
+    }, [agencia])
+
     useEffect(() => {
         if (agencia?.fotosOriginales) {
             setExistingImages(agencia.fotosOriginales)
@@ -59,6 +69,9 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
         nombre: agencia?.nombre || "",
         celular: agencia?.telefono || "",
         correo: agencia?.correo || "",
+        direccion: typeof agencia?.direccion === "object"
+            ? ((agencia as any)?.direccion?.direccion || "")
+            : (agencia?.direccion || ""),
         nit: agencia?.nit || "",
         rnt: agencia?.rnt || "",
         tipo: agencia?.tipo || "",
@@ -138,6 +151,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                 ...data,
                 categoria: "Agencia" as const,
                 ...(agencia ? {} : { pkId: `AGE-${idNum.trim().padStart(3, "0")}` }),
+                latitud: coords?.lat ?? null,
+                longitud: coords?.lng ?? null,
                 imageFiles: newImages.map((img) => img.file),
                 fotosAEliminar,
                 ...resolvePortada(),
@@ -274,6 +289,16 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                                     const value = Math.max(0, Number(e.target.value))
                                     setField("n_empleados_asociados", value)
                                 }}
+                                className="h-11 rounded-xl placeholder:text-gray-300"
+                            />
+                        </motion.div>
+
+                        <motion.div variants={item} className="md:col-span-2 lg:col-span-3">
+                            <Label>Dirección</Label>
+                            <Input
+                                placeholder="Cra 14 #12-30 Sogamoso"
+                                value={getString("direccion" as DataKeys)}
+                                onChange={(e) => setField("direccion" as DataKeys, e.target.value)}
                                 className="h-11 rounded-xl placeholder:text-gray-300"
                             />
                         </motion.div>
@@ -417,6 +442,22 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                         />
                     </motion.div>
                 </motion.section>
+
+                {/* 5. UBICACIÓN EN MAPA */}
+                <section className="bg-white p-6 rounded-2xl border shadow-sm">
+                    <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
+                        <MapPin className="h-5 w-5 text-[#6b1d1d]" />
+                        Ubicación en el mapa
+                    </h3>
+                    <p className="text-sm text-gray-500 mb-5">
+                        Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
+                    </p>
+                    <InteractiveMapPicker
+                        value={coords}
+                        onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
+                        addressHint={getString("direccion" as DataKeys) || getString("nombre")}
+                    />
+                </section>
 
                 {/* 6. GALERÍA */}
                 <GaleriaForm

@@ -9,6 +9,7 @@ import { AttractionForm } from "../atracciones/attraction-form"
 import { useAlert } from "@/components/global-alert"
 import { apiUrl, getAuthHeaders } from "@/lib/api"
 import { mapearRedesSociales } from "@/lib/redes-sociales"
+import { extractCoords } from "@/lib/coordenadas"
 import { nextPrefixedId } from "@/lib/ids"
 import { getTourismPage } from "@/lib/tourism"
 import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
@@ -63,8 +64,8 @@ function mapAttractionItem(item: any): Attraction {
         is_visible: item.is_visible === undefined || item.is_visible === null
             ? true
             : item.is_visible === true || item.is_visible === 1 || item.is_visible === "1",
-        latitud: item.direccion?.latitud ?? null,
-        longitud: item.direccion?.longitud ?? null,
+        latitud: extractCoords(item)?.lat ?? item.direccion?.latitud ?? item.latitud ?? null,
+        longitud: extractCoords(item)?.lng ?? item.direccion?.longitud ?? item.longitud ?? null,
     };
 }
 

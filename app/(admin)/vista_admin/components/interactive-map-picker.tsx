@@ -118,27 +118,42 @@ interface InteractiveMapPickerProps {
   addressHint?: string
 }
 
+function normalizeIncoming(value: Coordinates | null): Coordinates | null {
+  if (!value) return null
+  const lat = Number((value as any).lat)
+  const lng = Number((value as any).lng)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (lat === 0 && lng === 0) return null
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
+  return { lat, lng }
+}
+
 export function InteractiveMapPicker({ value, onChange, addressHint }: InteractiveMapPickerProps) {
   const [searchText, setSearchText] = useState("")
   const [isSearching, setIsSearching] = useState(false)
   const [searchError, setSearchError] = useState("")
-  const [currentCoords, setCurrentCoords] = useState<Coordinates>(
-    value ?? { lat: SOGAMOSO_LAT, lng: SOGAMOSO_LNG }
-  )
-  const [mapCenter, setMapCenter] = useState<[number, number]>([
-    currentCoords.lat,
-    currentCoords.lng,
-  ])
+  const initial = normalizeIncoming(value) ?? { lat: SOGAMOSO_LAT, lng: SOGAMOSO_LNG }
+  const [currentCoords, setCurrentCoords] = useState<Coordinates>(initial)
+  const [mapCenter, setMapCenter] = useState<[number, number]>([initial.lat, initial.lng])
   const [zoom, setZoom] = useState(DEFAULT_ZOOM)
-  const [isMapLoaded, setIsMapLoaded] = useState(false)
 
-  // Sync external value changes
+  // Sync external value changes (edición: llegan tarde desde el fetch).
+  // Se observa lat/lng por separado para no perder el sync si el padre
+  // reconstruye el objeto en cada render.
+  const incomingLat = value ? Number((value as any).lat) : null
+  const incomingLng = value ? Number((value as any).lng) : null
   useEffect(() => {
-    if (value) {
-      setCurrentCoords(value)
-      setMapCenter([value.lat, value.lng])
+    const norm = normalizeIncoming(value)
+    if (norm) {
+      setCurrentCoords(norm)
+      setMapCenter([norm.lat, norm.lng])
+      setZoom((z) => (z === DEFAULT_ZOOM ? 17 : z))
+    } else if (value === null) {
+      setCurrentCoords({ lat: SOGAMOSO_LAT, lng: SOGAMOSO_LNG })
+      setMapCenter([SOGAMOSO_LAT, SOGAMOSO_LNG])
     }
-  }, [value])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingLat, incomingLng])
 
   const applyCoords = (lat: number, lng: number) => {
     const coords = { lat: +lat.toFixed(6), lng: +lng.toFixed(6) }
@@ -209,7 +224,13 @@ export function InteractiveMapPicker({ value, onChange, addressHint }: Interacti
     onChange({ lat: 0, lng: 0 })
   }
 
-  const hasRealCoords = value && (value.lat !== 0 || value.lng !== 0)
+  // value puede traer strings ("5.71") desde el back: se coerce a Number.
+  const hasRealCoords = (() => {
+    if (!value) return false
+    const lat = Number((value as any).lat)
+    const lng = Number((value as any).lng)
+    return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)
+  })()
 
   return (
     <div className="space-y-4">

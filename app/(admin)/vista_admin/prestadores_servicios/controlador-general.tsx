@@ -1,6 +1,7 @@
 // prestadores-service.ts
 import type { Prestador, Guia, TipoCocina } from "./types"
 import { useAlert } from "@/components/global-alert"
+import { extractCoords, extractDireccionTexto } from "@/lib/coordenadas"
 import { apiUrl, API_BASE as API_URL, getAuthHeaders } from "@/lib/api"
 import { parseMeta, type PageMeta, type Paged } from "@/lib/pagination"
 import { buildListQuery } from "@/lib/list-query"
@@ -43,15 +44,20 @@ function withSyntheticFotos(fotos: any[] | undefined, topUrl: string) {
 export function mapHotelItem(h: any): Prestador {
     const topUrl: string = h.url_foto || "";
     const fotoPortada = h.fotos?.find((f: any) => f.is_portada) || h.fotos?.[0];
+    // Las coords vienen anidadas: direccion: { direccion, latitud, longitud }.
+    // Se exponen top-level para que los forms (hotel-form) las lean sin rebuscar.
+    const coords = extractCoords(h);
     return {
         ...h,
+        latitud: coords?.lat ?? h.latitud ?? h.lat ?? null,
+        longitud: coords?.lng ?? h.longitud ?? h.lng ?? null,
         id: `hotel-${h.id_hotel || h.id}`,
         rawId: h.id_hotel || h.id,
         nombre: h.nombre,
         descripcion: h.observaciones || h.descripcion || "Hotel en Sogamoso",
         categoria: "Hotel",
         imageUrl: topUrl || fotoPortada?.url_foto || "",
-        direccion: h.direccion?.direccion || h.direccion || "Sogamoso",
+        direccion: extractDireccionTexto(h),
         telefono: h.celular?.toString() || "N/A",
         email: h.correo || "",
         nombre_contacto: h.nombre_contacto || "",
@@ -65,15 +71,18 @@ export function mapHotelItem(h: any): Prestador {
 export function mapRestaurantItem(r: any): Prestador {
     const topUrl: string = r.url_foto || "";
     const fotoPortada = r.fotos?.find((f: any) => f.is_portada) || r.fotos?.[0];
+    const coords = extractCoords(r);
     return {
         ...r,
+        latitud: coords?.lat ?? r.latitud ?? r.lat ?? null,
+        longitud: coords?.lng ?? r.longitud ?? r.lng ?? null,
         id: `restaurante-${r.id_restaurante || r.id}`,
         rawId: r.id_restaurante || r.id,
         nombre: r.nombre,
         descripcion: r.tipo_cocina || r.descripcion || "Restaurante local",
         categoria: "Restaurante",
         imageUrl: topUrl || fotoPortada?.url_foto || "",
-        direccion: r.direccion?.direccion || r.direccion || "Sogamoso",
+        direccion: extractDireccionTexto(r),
         telefono: r.celular?.toString() || "N/A",
         email: r.correo || "",
         fotosOriginales: withSyntheticFotos(r.fotos, topUrl),
@@ -85,15 +94,18 @@ export function mapRestaurantItem(r: any): Prestador {
 export function mapAgencyItem(a: any): Prestador {
     const topUrl: string = a.url_foto || "";
     const fotoPortada = a.fotos?.find((f: any) => f.is_portada) || a.fotos?.[0];
+    const coords = extractCoords(a);
     return {
         ...a,
+        latitud: coords?.lat ?? a.latitud ?? a.lat ?? null,
+        longitud: coords?.lng ?? a.longitud ?? a.lng ?? null,
         id: `agencia-${a.id_agencia || a.id}`,
         rawId: a.id_agencia || a.id,
         nombre: a.nombre,
         descripcion: a.especialidad_turistica || a.descripcion || "Agencia de viajes",
         categoria: "Agencia",
         imageUrl: topUrl || fotoPortada?.url_foto || "",
-        direccion: "Sogamoso",
+        direccion: extractDireccionTexto(a),
         telefono: a.celular?.toString() || "N/A",
         email: a.correo || "",
         representante_legal: a.representante_legal || "",

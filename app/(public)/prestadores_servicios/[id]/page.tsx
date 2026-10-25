@@ -18,6 +18,7 @@ import { ImageGallery } from "../../image-gallery"
 import ShareModal from "@/components/share-section"
 import { ProviderCard, type Provider, type ProviderCategory } from "@/app/(public)/prestadores_servicios/provider-card"
 import { cn } from "@/lib/utils"
+import { extractCoords, extractDireccionTexto } from "@/lib/coordenadas"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 
 const categoriaConfig: Record<string, { label: string; color: string; icon: React.ElementType }> = {
@@ -40,22 +41,28 @@ export default function PrestadorDetailPage() {
   const [isLiked, setIsLiked] = useState(false)
   const [showInfoAlert, setShowInfoAlert] = useState(false)
 
-  const ubicacionBusqueda = prestador?.direccion?.trim()
-    ? `${prestador.nombre}, ${prestador.direccion}, Sogamoso, Boyaca`
+  const direccionTexto = typeof prestador?.direccion === "object"
+    ? (prestador?.direccion?.direccion || "Sogamoso, Boyaca")
+    : (prestador?.direccion || "Sogamoso, Boyaca")
+
+  const ubicacionBusqueda = direccionTexto?.trim()
+    ? `${prestador?.nombre}, ${direccionTexto}, Sogamoso, Boyaca`
     : `${prestador?.nombre || "Sogamoso"}, Boyaca`
 
-  // Coordenadas para Google Maps
+  // Coordenadas para Google Maps: priorizan el pin exacto (top-level o direccion.{latitud,longitud});
+  // sin coords se cae al fallback por texto (zona aproximada, sin pin exacto).
+  const coordsDetalle = useMemo(() => extractCoords(prestador), [prestador])
+  const hasCoords = coordsDetalle !== null
   const mapaEmbedUrl = useMemo(() => {
     if (!prestador) return ""
-    const lat = prestador?.latitud ?? prestador?.lat ?? null
-    const lng = prestador?.longitud ?? prestador?.lng ?? null
-    const hasCoords = lat !== null && lng !== null && (Number(lat) !== 0 || Number(lng) !== 0)
-    
-    if (hasCoords) {
-      return `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}&output=embed`
+    if (coordsDetalle) {
+      return `https://www.google.com/maps?q=${coordsDetalle.lat},${coordsDetalle.lng}&z=17&hl=es&output=embed`
     }
     return `https://www.google.com/maps?q=${encodeURIComponent(ubicacionBusqueda)}&output=embed`
-  }, [prestador, ubicacionBusqueda])
+  }, [prestador, coordsDetalle, ubicacionBusqueda])
+  const comoLlegarUrl = hasCoords && coordsDetalle
+    ? `https://www.google.com/maps/dir/?api=1&destination=${coordsDetalle.lat},${coordsDetalle.lng}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacionBusqueda)}`
 
   useEffect(() => {
     if (!id) return
@@ -114,12 +121,17 @@ export default function PrestadorDetailPage() {
         const redFacebook = listaRedes.find((r: any) => r.nombre?.toLowerCase().includes("facebook"))
         const redWeb = listaRedes.find((r: any) => r.nombre?.toLowerCase().includes("web") || r.nombre?.toLowerCase().includes("sitio"))
 
+        // Las coords pueden venir anidadas en direccion.{latitud,longitud}:
+        // se exponen top-level para que el mapa use el pin exacto.
+        const coordsApi = extractCoords(data)
         setPrestador({
           ...data,
+          latitud: coordsApi?.lat ?? data.latitud ?? data.lat ?? null,
+          longitud: coordsApi?.lng ?? data.longitud ?? data.lng ?? null,
           categoria: finalCategory,
           // Los guías no tienen fotos: la vista usa credencial institucional en vez de portada
           fotos: finalCategory === "guia" ? [] : fotosFormateadas,
-          direccion: typeof data.direccion === "object" && data.direccion ? data.direccion.direccion : data.direccion || "Sogamoso, Boyaca",
+          direccion: extractDireccionTexto(data, "Sogamoso, Boyaca"),
           instagram: redInstagram?.pivot?.url || redInstagram?.url || data.instagram,
           facebook: redFacebook?.pivot?.url || redFacebook?.url || data.facebook,
           website: redWeb?.pivot?.url || redWeb?.url || data.website,
@@ -823,7 +835,7 @@ export default function PrestadorDetailPage() {
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacionBusqueda)}`, "_blank")}
+                  onClick={() => window.open(comoLlegarUrl, "_blank")}
                   className="inline-flex items-center gap-2 rounded-xl bg-[#6b1d1d] hover:bg-[#8b2d2d] px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white shadow-lg transition-all duration-300 hover:scale-105"
                 >
                   <Navigation className="h-4 w-4" />Como Llegar
@@ -882,10 +894,20 @@ export default function PrestadorDetailPage() {
                 <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                   <MapPin className="h-4 w-4 text-[#e1bd45]" />
                   <span>Ubicacion</span>
+                  {hasCoords && coordsDetalle && (
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold normal-case tracking-normal text-emerald-700">
+                      Ubicación exacta · {coordsDetalle.lat}, {coordsDetalle.lng}
+                    </span>
+                  )}
+                  {!hasCoords && (
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold normal-case tracking-normal text-amber-700">
+                      Ubicación aproximada
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
-                  onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacionBusqueda)}`, "_blank")}
+                  onClick={() => window.open(comoLlegarUrl, "_blank")}
                   className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:bg-[#6b1d1d] hover:text-white"
                 >
                   <ExternalLink className="h-4 w-4" />Abrir en Google Maps

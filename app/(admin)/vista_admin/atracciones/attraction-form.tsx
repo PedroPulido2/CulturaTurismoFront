@@ -11,6 +11,7 @@ import { X, Upload, ArrowLeft, Loader2, ImageIcon, Star, MapPin } from "lucide-r
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { Attraction } from "./page"
 import { Coordinates, InteractiveMapPicker } from "../components/interactive-map-picker"
+import { extractCoords } from "@/lib/coordenadas"
 import { mapearRedesSociales, redesMapeadasToBackend, RED_SOCIAL_IDS } from "@/lib/redes-sociales"
 
 
@@ -75,12 +76,14 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
   const isPortada = (idFoto: number) => portadaId === idFoto
   const togglePortada = (idFoto: number) => setPortadaId(isPortada(idFoto) ? null : idFoto)
 
-  // 2. ESTADOS PARA LA UBICACIÓN
-  const existingLat = (attraction as any)?.latitud ?? (attraction as any)?.lat ?? null
-  const existingLng = (attraction as any)?.longitud ?? (attraction as any)?.lng ?? null
+  // 2. ESTADOS PARA LA UBICACIÓN (lee top-level y direccion.{latitud,longitud})
   const [coords, setCoords] = useState<Coordinates | null>(
-    existingLat && existingLng ? { lat: Number(existingLat), lng: Number(existingLng) } : null
+    () => extractCoords(attraction) as Coordinates | null
   )
+
+  useEffect(() => {
+    setCoords(extractCoords(attraction) as Coordinates | null)
+  }, [attraction])
 
   // En attraction-form.tsx:
 

@@ -13,6 +13,7 @@ import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { gdriveUrl, normalizeStatus, EVENT_TIPOS, type EventPayload, type EventRecord } from "@/lib/events"
 import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
+import { extractCoords } from "@/lib/coordenadas"
 
 export type EventFormState = Omit<EventPayload, "fotos" | "fotosAEliminar" | "idFotoPortada"> & {
   fotos: File[]
@@ -101,12 +102,8 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
       setExistingImages(fotos)
       const portada = fotos.find((f: any) => f.is_portada)
       setPortadaId(portada ? String(portada.id) : null)
-      // Cargar coordenadas existentes
-      if (editingEvent.latitud && editingEvent.longitud) {
-        setCoords({ lat: Number(editingEvent.latitud), lng: Number(editingEvent.longitud) })
-      } else {
-        setCoords(null)
-      }
+      // Cargar coordenadas existentes (top-level o direccion.{latitud,longitud})
+      setCoords(extractCoords(editingEvent) as Coordinates | null)
     } else {
       setForm(emptyForm)
       setExistingImages([])

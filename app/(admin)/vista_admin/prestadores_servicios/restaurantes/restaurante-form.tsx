@@ -10,6 +10,7 @@ import { Loader2, ArrowLeft, Save, Utensils, MapPin } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
 import { IdField } from "@/app/(admin)/vista_admin/components/id-field"
 import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
+import { extractCoords } from "@/lib/coordenadas"
 import type { Restaurante, TipoCocina } from "../types"
 import { fetchTiposCocina } from "../controlador-general"
 import { motion } from "framer-motion"
@@ -51,10 +52,8 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
         if (!restaurante && nextIdNum) setIdNum(nextIdNum)
     }, [nextIdNum, restaurante])
 
-    const existingLat = (restaurante as any)?.latitud ?? (restaurante as any)?.lat ?? null
-    const existingLng = (restaurante as any)?.longitud ?? (restaurante as any)?.lng ?? null
     const [coords, setCoords] = useState<Coordinates | null>(
-        existingLat && existingLng ? { lat: Number(existingLat), lng: Number(existingLng) } : null
+        () => extractCoords(restaurante) as Coordinates | null
     )
 
     useEffect(() => {
@@ -73,15 +72,9 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
         }
     }, [restaurante])
 
-    // Actualizar coordenadas cuando cambia el restaurante
+    // Actualizar coordenadas cuando cambia el restaurante (lee top-level y direccion.{latitud,longitud})
     useEffect(() => {
-        const existingLat = (restaurante as any)?.latitud ?? (restaurante as any)?.lat ?? null
-        const existingLng = (restaurante as any)?.longitud ?? (restaurante as any)?.lng ?? null
-        if (existingLat && existingLng) {
-            setCoords({ lat: Number(existingLat), lng: Number(existingLng) })
-        } else {
-            setCoords(null)
-        }
+        setCoords(extractCoords(restaurante) as Coordinates | null)
     }, [restaurante])
 
     const [data, setData] = useState({

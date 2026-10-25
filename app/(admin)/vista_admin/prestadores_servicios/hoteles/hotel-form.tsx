@@ -7,6 +7,7 @@ import { Loader2, ArrowLeft, Save, Building2, MapPin } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
 import { IdField } from "@/app/(admin)/vista_admin/components/id-field"
 import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
+import { extractCoords } from "@/lib/coordenadas"
 import type { Hotel } from "../types"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
@@ -44,10 +45,8 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
         if (!hotel && nextIdNum) setIdNum(nextIdNum)
     }, [nextIdNum, hotel])
 
-    const existingLat = (hotel as any)?.latitud ?? (hotel as any)?.lat ?? null
-    const existingLng = (hotel as any)?.longitud ?? (hotel as any)?.lng ?? null
     const [coords, setCoords] = useState<Coordinates | null>(
-        existingLat && existingLng ? { lat: Number(existingLat), lng: Number(existingLng) } : null
+        () => extractCoords(hotel) as Coordinates | null
     )
 
     useEffect(() => {
@@ -59,15 +58,9 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
         }
     }, [hotel])
 
-    // Actualizar coordenadas cuando cambia el hotel
+    // Actualizar coordenadas cuando cambia el hotel (lee top-level y direccion.{latitud,longitud})
     useEffect(() => {
-        const existingLat = (hotel as any)?.latitud ?? (hotel as any)?.lat ?? null
-        const existingLng = (hotel as any)?.longitud ?? (hotel as any)?.lng ?? null
-        if (existingLat && existingLng) {
-            setCoords({ lat: Number(existingLat), lng: Number(existingLng) })
-        } else {
-            setCoords(null)
-        }
+        setCoords(extractCoords(hotel) as Coordinates | null)
     }, [hotel])
 
     const [data, setData] = useState({

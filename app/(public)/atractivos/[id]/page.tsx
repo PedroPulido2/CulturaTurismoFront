@@ -32,6 +32,7 @@ import ShareModal from "@/components/share-section"
 import { AttractionCard } from "@/app/(public)/atractivos/attraction-card"
 import { cn } from "@/lib/utils"
 import { MuiscaSunIcon } from "@/components/icon-sol"
+import { extractCoords, extractDireccionTexto } from "@/lib/coordenadas"
 import type { Attraction } from "@/app/(public)/atractivos/types.tsx"
 
 export default function AtractivoDetailPage() {
@@ -52,28 +53,27 @@ export default function AtractivoDetailPage() {
   }, [atractivo, allAtractivos, id])
 
   // Ubicación para Google Maps - con latitud/longitud si están disponibles
+  // (top-level o direccion.{latitud,longitud}). Con coords: pin exacto; sin: texto.
+  const direccionTexto = extractDireccionTexto(atractivo, "Sogamoso, Boyacá")
   const ubicacionBusqueda = useMemo(() => {
     if (!atractivo) return "Sogamoso, Boyacá"
-    const direccion = typeof atractivo.direccion === 'object'
-      ? atractivo.direccion?.direccion
-      : atractivo.direccion
-    return direccion?.trim()
-      ? `${atractivo.nombre}, ${direccion}, Sogamoso, Boyacá`
+    return direccionTexto?.trim()
+      ? `${atractivo.nombre}, ${direccionTexto}, Sogamoso, Boyacá`
       : `${atractivo.nombre || "Sogamoso"}, Boyacá`
-  }, [atractivo])
+  }, [atractivo, direccionTexto])
 
-  // Coordenadas para Google Maps
+  const coordsDetalle = useMemo(() => extractCoords(atractivo), [atractivo])
+  const hasCoords = coordsDetalle !== null
   const mapaEmbedUrl = useMemo(() => {
     if (!atractivo) return ""
-    const lat = atractivo?.latitud ?? atractivo?.lat ?? null
-    const lng = atractivo?.longitud ?? atractivo?.lng ?? null
-    const hasCoords = lat !== null && lng !== null && (Number(lat) !== 0 || Number(lng) !== 0)
-
-    if (hasCoords) {
-      return `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}&output=embed`
+    if (coordsDetalle) {
+      return `https://www.google.com/maps?q=${coordsDetalle.lat},${coordsDetalle.lng}&z=17&hl=es&output=embed`
     }
     return `https://www.google.com/maps?q=${encodeURIComponent(ubicacionBusqueda)}&output=embed`
-  }, [atractivo, ubicacionBusqueda])
+  }, [atractivo, coordsDetalle, ubicacionBusqueda])
+  const comoLlegarUrl = hasCoords && coordsDetalle
+    ? `https://www.google.com/maps/dir/?api=1&destination=${coordsDetalle.lat},${coordsDetalle.lng}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacionBusqueda)}`
 
   useEffect(() => {
     if (!id) return
@@ -108,10 +108,13 @@ export default function AtractivoDetailPage() {
         const redFacebook = listaRedes.find((r: any) => r.nombre?.toLowerCase().includes("facebook"))
         const redWeb = listaRedes.find((r: any) => r.nombre?.toLowerCase().includes("web") || r.nombre?.toLowerCase().includes("sitio"))
 
+        const coordsApi = extractCoords(data)
         setAtractivo({
           ...data,
+          latitud: coordsApi?.lat ?? data.latitud ?? data.lat ?? null,
+          longitud: coordsApi?.lng ?? data.longitud ?? data.lng ?? null,
           fotos: fotosFormateadas,
-          direccion: typeof data.direccion === "object" && data.direccion ? data.direccion.direccion : data.direccion || "Sogamoso, Boyaca",
+          direccion: extractDireccionTexto(data, "Sogamoso, Boyaca"),
           tipo: data.tipo || "Patrimonio",
           precio: data.precio || "Entrada libre",
           horario: data.horario || "Consultar",
@@ -337,7 +340,7 @@ export default function AtractivoDetailPage() {
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacionBusqueda)}`, "_blank")}
+                  onClick={() => window.open(comoLlegarUrl, "_blank")}
                   className="inline-flex items-center gap-2 rounded-xl bg-[#6b1d1d] hover:bg-[#8b2d2d] px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white shadow-lg transition-all duration-300 hover:scale-105"
                 >
                   <Navigation className="h-4 w-4" />Como Llegar
@@ -402,10 +405,20 @@ export default function AtractivoDetailPage() {
                 <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                   <MapPin className="h-4 w-4 text-[#e1bd45]" />
                   <span>Ubicacion</span>
+                  {hasCoords && coordsDetalle && (
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold normal-case tracking-normal text-emerald-700">
+                      Ubicación exacta · {coordsDetalle.lat}, {coordsDetalle.lng}
+                    </span>
+                  )}
+                  {!hasCoords && (
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold normal-case tracking-normal text-amber-700">
+                      Ubicación aproximada
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
-                  onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacionBusqueda)}`, "_blank")}
+                  onClick={() => window.open(comoLlegarUrl, "_blank")}
                   className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:bg-[#6b1d1d] hover:text-white"
                 >
                   <ExternalLink className="h-4 w-4" />Abrir en Google Maps

@@ -7,6 +7,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
 /**
+ * @deprecated No se usa: los forms de prestadores/atracciones/eventos usan
+ * InteractiveMapPicker (Leaflet con clic). Se conserva solo como referencia;
+ * si se reutiliza, recordar que el iframe debe resincronizarse con `value`.
  * Coordenadas por defecto: centro de Sogamoso, Boyacá
  */
 const SOGAMOSO_LAT = 5.7178
@@ -36,10 +39,19 @@ export function LocationPickerMap({ value, onChange, addressHint }: LocationPick
   )
   const [zoom] = useState(DEFAULT_ZOOM)
 
-  // Sync external value changes
+  // Sync external value changes (edición: llegan tarde desde el fetch).
+  // Sin esto el iframe quedaba anclado en Sogamoso y el pin "desaparecía".
   useEffect(() => {
-    if (value) setCurrentCoords(value)
-  }, [value])
+    if (value && (Number((value as any).lat) !== 0 || Number((value as any).lng) !== 0)) {
+      const lat = Number((value as any).lat)
+      const lng = Number((value as any).lng)
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        setCurrentCoords({ lat, lng })
+        setIframeSrc(buildMapUrl(lat, lng, DEFAULT_ZOOM))
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value ? Number((value as any).lat) : null, value ? Number((value as any).lng) : null])
 
   /**
    * Construye la URL del iframe de OpenStreetMap con un marker en las coordenadas dadas.
