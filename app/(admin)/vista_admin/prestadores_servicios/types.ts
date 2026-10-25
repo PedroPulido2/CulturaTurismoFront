@@ -41,7 +41,7 @@ export interface Hotel extends PrestadorBase {
     acceso_discapacidad: boolean;
     parqueadero: boolean;
     restaurante: boolean; 
-    calificacion_salud: boolean;
+    calificacion_salud: number | string | null;
     visita_inspeccion_turismo: boolean;
     observaciones?: string;
 }

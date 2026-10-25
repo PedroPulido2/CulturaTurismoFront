@@ -1,11 +1,11 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Search, Hotel, Utensils, BriefcaseBusiness, UserRound, X, SlidersHorizontal, Sparkles, Building2 } from "lucide-react"
 
 import { ProviderCard, type Provider } from "@/app/(public)/prestadores_servicios/provider-card"
-import { fetchProvidersPage, PRESTADOR_ENDPOINTS, type PrestadorTab } from "@/lib/prestadores"
+import { fetchHotelesRecomendados, fetchProvidersPage, PRESTADOR_ENDPOINTS, type PrestadorTab } from "@/lib/prestadores"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 import { Paginator, PerPageSelector } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
@@ -197,24 +197,28 @@ function PrestadoresContent() {
   const filteredProviders = providers
 
 
-  /* Hoteles destacados dentro de la PÁGINA actual (server-side: no se recorre todo) */
-  const featuredProviders = useMemo(() => {
-    return providers
-      .filter((provider) => {
-        if (provider.category !== "hotel") return false
-        const score = (provider as unknown as { calificacion_salud?: unknown }).calificacion_salud ?? provider.calificacion_salud
-        if (score === null || score === undefined || score === "") return false
+  /* Recomendados GLOBALES: ranking del back (GET hotel/destacados), no de la página actual.
+     Independiente de currentPage/perPage/search del catálogo. */
+  const [featuredProviders, setFeaturedProviders] = useState<Provider[]>([])
+  const [featuredLoading, setFeaturedLoading] = useState(true)
 
-        return Number.isFinite(Number(score))
-      })
-      .sort((a, b) => {
-        const scoreA = Number((a as unknown as { calificacion_salud?: unknown }).calificacion_salud ?? a.calificacion_salud)
-        const scoreB = Number((b as unknown as { calificacion_salud?: unknown }).calificacion_salud ?? b.calificacion_salud)
-
-        return scoreB - scoreA
-      })
-      .slice(0, 8)
-  }, [providers])
+  useEffect(() => {
+    let cancelled = false
+    const fetchFeatured = async () => {
+      try {
+        const destacados = await fetchHotelesRecomendados(8)
+        if (!cancelled) setFeaturedProviders(destacados)
+      } catch (err) {
+        // No romper el catálogo si falla destacados; solo ocultar la sección.
+        console.error("Error al obtener hoteles recomendados:", err)
+        if (!cancelled) setFeaturedProviders([])
+      } finally {
+        if (!cancelled) setFeaturedLoading(false)
+      }
+    }
+    fetchFeatured()
+    return () => { cancelled = true }
+  }, [])
 
   /* Filtros en cliente SOBRE la página actual (no hay ?search= en el back) */
   const paginatedProviders = filteredProviders
@@ -495,8 +499,8 @@ function PrestadoresContent() {
               </div>
             ) : (
               <>
-                {/* RECOMENDADOS */}
-                {featuredProviders.length > 0 && showFeaturedSection && (
+                {/* RECOMENDADOS GLOBALES (GET hotel/destacados, top 8 por calificacion_salud) */}
+                {featuredLoading && showFeaturedSection && (
                   <div className="mb-9">
                     <div className="mb-4 flex items-end justify-between">
                       <div>
@@ -504,8 +508,29 @@ function PrestadoresContent() {
                           <Sparkles className="h-4 w-4 text-[#c9a227]" />
                           <span className="text-xs font-semibold uppercase tracking-wider text-[#6b1d1d]">Selección especial</span>
                         </div>
-                        <h3 className="text-lg font-bold text-gray-900">Hoteles  recomendados</h3>
-                        <p className="mt-0.5 text-sm text-gray-500">Hoteles destacados de sogamoso.</p>
+                        <h3 className="text-lg font-bold text-gray-900">Hoteles recomendados</h3>
+                        <p className="mt-0.5 text-sm text-gray-500">Hoteles destacados de Sogamoso.</p>
+                      </div>
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                      {[1, 2, 3, 4].map((n) => (
+                        <div key={n} className="overflow-hidden rounded-2xl bg-white shadow-sm">
+                          <div className="h-[300px] animate-pulse bg-gray-200 sm:h-80" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {!featuredLoading && featuredProviders.length > 0 && showFeaturedSection && (
+                  <div className="mb-9">
+                    <div className="mb-4 flex items-end justify-between">
+                      <div>
+                        <div className="mb-1 flex items-center gap-2">
+                          <Sparkles className="h-4 w-4 text-[#c9a227]" />
+                          <span className="text-xs font-semibold uppercase tracking-wider text-[#6b1d1d]">Selección especial</span>
+                        </div>
+                        <h3 className="text-lg font-bold text-gray-900">Hoteles recomendados</h3>
+                        <p className="mt-0.5 text-sm text-gray-500">Hoteles destacados de Sogamoso.</p>
                       </div>
                     </div>
 
@@ -524,7 +549,7 @@ function PrestadoresContent() {
                 )}
 
                 {/* DIVISOR ENTRE DESTACADOS Y CATÁLOGO */}
-                {featuredProviders.length > 0 && showFeaturedSection && paginatedProviders.length > 0 && (
+                {!featuredLoading && featuredProviders.length > 0 && showFeaturedSection && paginatedProviders.length > 0 && (
                   <div className="my-2 flex items-center gap-4" aria-hidden="true">
                     <div className="h-px flex-1 bg-gradient-to-r from-transparent via-gray-300 to-gray-300" />
                     <span className="rounded-full border border-gray-200 bg-white px-4 py-1 text-[11px] font-semibold uppercase tracking-widest text-gray-500 shadow-sm">

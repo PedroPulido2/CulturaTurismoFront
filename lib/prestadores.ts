@@ -147,6 +147,7 @@ export type ProviderFilters = {
   page?: number;
   perPage?: number;
   search?: string;
+  sort?: string;
   id_tipo_cocina?: string;
   id_tipo_agencia?: string;
   id_especialidad?: string;
@@ -156,12 +157,14 @@ export type ProviderFilters = {
 
 /**
  * Contrato B — una sola página por categoría, filtros server-side antes del paginate().
- * - hotel: ?search= (nombre)
+ * - hotel: ?search= (nombre) [+ ?sort=, ej. "-calificacion_salud,nombre"]
  * - restaurant: ?search= (nombre, platos_principales) + ?id_tipo_cocina=
  * - agency: ?search= (nombre, destinos_principales) + ?id_tipo_agencia=
  * - guide: ?search= (nombre, idiomas, principales_atractivos, descripcion)
  *   + ?id_especialidad=, ?id_disponibilidad=, ?id_tipo_publico=
  * Pública: NUNCA manda is_visible. Retorna {data, meta}; last_page/total SOLO desde meta.
+ * Ordenables hotel: calificacion_salud, nombre, id_hotel. Sort inválido -> el back
+ * lo ignora (200 con orden por defecto).
  */
 export async function fetchProvidersPage(
   tab: PrestadorTab,
@@ -175,6 +178,7 @@ export async function fetchProvidersPage(
     page,
     perPage,
     search: opts?.search,
+    sort: opts?.sort,
     filters: {
       id_tipo_cocina: tab === "restaurantes" ? opts?.id_tipo_cocina : undefined,
       id_tipo_agencia: tab === "agencias" ? opts?.id_tipo_agencia : undefined,
@@ -199,8 +203,33 @@ export async function fetchProvidersPage(
 }
 
 /**
+ * Recomendados globales — ranking del back, NO de la página actual.
+ * GET /api/hotel/destacados?per_page=limit (default 8, tope 50).
+ * Solo visibles, ya ordenados (mejor calificacion_salud primero, null al final).
+ * Acepta ?search= y ?page= en el back, pero el front lo llama sin search, page 1.
+ * No admite ?sort= (ranking fijo por diseño).
+ * Fallback equivalente si destacados no estuviera disponible:
+ * GET /api/hotel?sort=-calificacion_salud&per_page=limit&page=1
+ * calificacion_salud: numérico nullable 0-5 con 2 decimales, puede venir como
+ * string ("4.90") o null; normalizeProvider lo preserva tal cual.
+ */
+export async function fetchHotelesRecomendados(limit = 8): Promise<Provider[]> {
+  const perPage = Math.min(Math.max(Math.floor(Number(limit) || 8), 1), 50);
+  const res = await fetch(apiUrl(`hotel/destacados?per_page=${perPage}`));
+  if (!res.ok) {
+    throw new Error("No se pudo obtener los hoteles recomendados.");
+  }
+  const json: PaginatedResponse & { message?: string } = await res.json();
+  if (json.success === false || !Array.isArray(json.data)) {
+    throw new Error(json.message || "Error inesperado del servidor.");
+  }
+  return json.data.map((item) => normalizeProvider(item, "hotel"));
+}
+
+/**
  * LEGACY: descarga TODAS las páginas (para destacados). No usar para listados:
  * los listados deben pedir una sola página con fetchProvidersPage.
+ * Para recomendados globales usar fetchHotelesRecomendados().
  */
 export async function fetchAllProviders(tab: PrestadorTab): Promise<Provider[]> {
   const { route, category } = PRESTADOR_ENDPOINTS[tab]
