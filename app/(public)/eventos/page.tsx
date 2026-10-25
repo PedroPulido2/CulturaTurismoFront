@@ -5,13 +5,21 @@ import Link from "next/link"
 import { Search, X, SlidersHorizontal, CalendarDays, Sparkles } from "lucide-react"
 import { EventCard, type EventStatus } from "@/app/(public)/eventos/event-card"
 import { EventCarousel } from "@/app/(public)/eventos/event-carousel"
-import { getEvents, type EventRecord } from "@/lib/events"
+import { EVENT_ESTADOS, EVENT_TIPOS, getEvents, type EventRecord } from "@/lib/events"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 import { Paginator, PerPageSelector } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
 
 function toPublicStatus(status: EventRecord["estado"]): EventStatus {
+  if (status === "Cancelado") {
+    return "cancelled"
+  }
+
+  if (status === "Sin fecha") {
+    return "nodate"
+  }
+
   if (status === "Finalizado") {
     return "finished"
   }
@@ -48,6 +56,7 @@ export default function EventsPage() {
   const [error, setError] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [activeCategory, setActiveCategory] = useState("Todos")
+  const [activeEstado, setActiveEstado] = useState("all")
   const [currentPage, setCurrentPage] = useState(1)
   const [perPage, setPerPage] = useState<number>(DEFAULT_PER_PAGE)
   const listRef = useRef<HTMLDivElement>(null)
@@ -58,8 +67,8 @@ export default function EventsPage() {
 
   const debouncedSearch = useDebouncedValue(searchQuery, 400)
 
-  // Contrato B: 1 query paginada por cambio (?search=&tipo=&page=&per_page=).
-  // El back filtra en nombre/descripcion/organizador + tipo exacto ANTES del paginate().
+  // Contrato B: 1 query paginada por cambio (?search=&tipo=&estado=&page=&per_page=).
+  // El back filtra (nombre/descripcion/organizador + tipo y estado exactos) ANTES del paginate().
   useEffect(() => {
     let isMounted = true
 
@@ -72,6 +81,7 @@ export default function EventsPage() {
           perPage,
           search: debouncedSearch,
           tipo: activeCategory === "Todos" ? undefined : activeCategory,
+          estado: activeEstado === "all" ? undefined : activeEstado,
         })
 
         if (isMounted) {
@@ -94,7 +104,7 @@ export default function EventsPage() {
     return () => {
       isMounted = false
     }
-  }, [currentPage, perPage, debouncedSearch, activeCategory])
+  }, [currentPage, perPage, debouncedSearch, activeCategory, activeEstado])
 
   const handlePageChange = (page: number) => {
     setCurrentPage(page)
@@ -110,12 +120,10 @@ export default function EventsPage() {
   // Al cambiar search (debounced) o filtro exacto → page=1 + scroll arriba.
   useEffect(() => {
     setCurrentPage(1)
-  }, [debouncedSearch, activeCategory])
+  }, [debouncedSearch, activeCategory, activeEstado])
 
-  const categories = useMemo(() => {
-    const list = Array.from(new Set(events.map((event) => event.tipo).filter(Boolean))).sort()
-    return list
-  }, [events])
+  // Tipos canonizados (verbatim ?tipo= exacto). Sin derivar de la página.
+  const categories = EVENT_TIPOS
 
   // Carrusel: los 7 eventos con fecha de inicio más reciente
   const carouselEvents = useMemo(() => {
@@ -336,10 +344,10 @@ export default function EventsPage() {
                 </div>
               </div>
 
-              {/* CATEGORÍAS */}
-              <div>
+              {/* TIPO (canonizado, verbatim ?tipo= exacto) */}
+              <div className="mb-3 lg:mb-5">
                 <p className="mb-2 hidden text-xs font-semibold uppercase tracking-wide text-gray-500 lg:block">
-                  Categoría
+                  Tipo de evento
                 </p>
                 <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0 lg:pb-0">
                   {categories.map((category) => (
@@ -353,6 +361,39 @@ export default function EventsPage() {
                         }`}
                     >
                       <span>{category}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* ESTADO (chips ?estado= combinable; default: todo mezclado) */}
+              <div>
+                <p className="mb-2 hidden text-xs font-semibold uppercase tracking-wide text-gray-500 lg:block">
+                  Estado
+                </p>
+                <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0 lg:pb-0">
+                  <button
+                    key="all"
+                    type="button"
+                    onClick={() => setActiveEstado("all")}
+                    className={`flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all lg:w-full lg:justify-between lg:rounded-lg lg:px-3 lg:py-2 lg:text-left lg:text-sm ${activeEstado === "all"
+                      ? "bg-[#6b1d1d] text-white shadow-sm"
+                      : "text-gray-600 hover:bg-gray-50 hover:text-[#6b1d1d]"
+                      }`}
+                  >
+                    <span>Todos</span>
+                  </button>
+                  {EVENT_ESTADOS.map((e) => (
+                    <button
+                      key={e.value}
+                      type="button"
+                      onClick={() => setActiveEstado((prev) => (prev === e.value ? "all" : e.value))}
+                      className={`flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all lg:w-full lg:justify-between lg:rounded-lg lg:px-3 lg:py-2 lg:text-left lg:text-sm ${activeEstado === e.value
+                        ? "bg-[#6b1d1d] text-white shadow-sm"
+                        : "text-gray-600 hover:bg-gray-50 hover:text-[#6b1d1d]"
+                        }`}
+                    >
+                      <span>{e.label}</span>
                     </button>
                   ))}
                 </div>

@@ -5,10 +5,10 @@ import Link from "next/link"
 import { CalendarDays, Clock, MapPin, ArrowRight, UserRound, Phone } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { gdriveUrl, FALLBACK_IMAGES } from "@/lib/events"
+import { gdriveUrl, EVENT_FALLBACK_IMAGE } from "@/lib/events"
 import { cn } from "@/lib/utils"
 
-export type EventStatus = "upcoming" | "ongoing" | "finished" | "last-spots"
+export type EventStatus = "upcoming" | "ongoing" | "finished" | "last-spots" | "cancelled" | "nodate"
 
 export interface EventCardProps {
   title?: string
@@ -43,6 +43,14 @@ const statusConfig: Record<EventStatus, { label: string; className: string }> = 
     label: "Últimos Cupos",
     className: "bg-red-600/90 text-white",
   },
+  cancelled: {
+    label: "Cancelado",
+    className: "bg-red-700/95 text-white",
+  },
+  nodate: {
+    label: "Fecha por confirmar",
+    className: "bg-gray-400/90 text-white",
+  },
 }
 
 export function EventCard({
@@ -62,21 +70,15 @@ export function EventCard({
 }: EventCardProps) {
   const [isExpanded, setIsExpanded] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
-  const fallbackImg = FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]
+  // Una sola foto fallback (como Atractivos): sin portada ni fotos → EVENT_FALLBACK_IMAGE.
+  const fallbackImg = EVENT_FALLBACK_IMAGE
 
-  const isOldGenericImage =
-    !imageUrl ||
-    (imageUrl.includes("photo-1533174072545-7a4b6ad7a6c3") && index > 0)
-
-  const resolvedImage = isOldGenericImage ? fallbackImg : (gdriveUrl(imageUrl) || fallbackImg)
+  const resolvedImage = gdriveUrl(imageUrl) || fallbackImg
   const [imageSrc, setImageSrc] = useState(resolvedImage)
 
   useEffect(() => {
-    const isGeneric =
-      !imageUrl ||
-      (imageUrl.includes("photo-1533174072545-7a4b6ad7a6c3") && index > 0)
-    setImageSrc(isGeneric ? fallbackImg : (gdriveUrl(imageUrl) || fallbackImg))
-  }, [imageUrl, fallbackImg, index])
+    setImageSrc(gdriveUrl(imageUrl) || fallbackImg)
+  }, [imageUrl])
 
   if (isLoading) {
     return (

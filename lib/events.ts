@@ -15,7 +15,31 @@ export const FALLBACK_IMAGES = [
   "https://images.unsplash.com/photo-1506157786151-b8491531f063?w=800&h=1000&fit=crop", // Atardecer turquesa y naranja
 ];
 
-export const FALLBACK_IMAGE = FALLBACK_IMAGES[0];
+/** Una sola foto para eventos sin portada ni fotos (como Atractivos). */
+export const EVENT_FALLBACK_IMAGE =
+  "https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?w=800&h=1000&fit=crop";
+
+export const FALLBACK_IMAGE = EVENT_FALLBACK_IMAGE;
+
+/** Tipos canonizados (ortografía normalizada). Se mandan verbatim (?tipo= exacto). */
+export const EVENT_TIPOS = [
+  "Festival Gastronómico",
+  "Festival Cultural",
+  "Turismo Religioso",
+  "Deportivo y Recreativo",
+  "Educativo y Académico",
+] as const;
+
+/** Filtros ?estado= combinables (server, America/Bogota). */
+export const EVENT_ESTADOS = [
+  { value: "programado", label: "Programado" },
+  { value: "en_curso", label: "En curso" },
+  { value: "finalizado", label: "Finalizado" },
+  { value: "cancelado", label: "Cancelado" },
+  { value: "sin_fecha", label: "Fecha por confirmar" },
+] as const;
+
+export type EventEstadoFilter = (typeof EVENT_ESTADOS)[number]["value"];
 
 export type BackendEvent = {
   id_evento?: string | number;
@@ -30,6 +54,8 @@ export type BackendEvent = {
   asistentes_estimados?: string | number;
   impacto_economico?: string | number;
   estado?: string;
+  cancelado?: boolean | number | string;
+  motivo_cancelacion?: string | null;
   url_foto?: string;
   observaciones?: string;
   direccion?: string | { direccion?: string; [key: string]: unknown };
@@ -40,12 +66,13 @@ export type BackendEvent = {
     id_foto?: string | number;
     id?: string | number;
     url_foto?: string;
+    is_portada?: boolean | number | string;
     [key: string]: unknown;
   }>;
   [key: string]: unknown;
 };
 
-export type EventStatus = "Programado" | "En curso" | "Finalizado";
+export type EventStatus = "Programado" | "En curso" | "Finalizado" | "Cancelado" | "Sin fecha";
 
 export type EventRecord = {
   id: string;
@@ -65,11 +92,14 @@ export type EventRecord = {
   longitud: string;
   googlePlaceId: string;
   imageUrl: string;
-  fotos: Array<{ id: string; url: string }>;
+  fotos: Array<{ id: string; url: string; is_portada: boolean }>;
   /** URL real de la API (url_foto con prioridad sobre fotos[0]). "" si no hay foto. Sin fallback. */
   urlFotoOriginal: string;
   /** Visibilidad en vitrina (solo la trae el endpoint admin o el shape con el campo) */
   isVisible: boolean;
+  /** Cancelación (back): precede a todo; el evento sigue visible con su marca. */
+  cancelado: boolean;
+  motivoCancelacion: string;
 };
 
 export type EventPayload = {
@@ -83,21 +113,43 @@ export type EventPayload = {
   fechaFin: string;
   asistentesEstimados: string;
   impactoEconomico: string;
-  estado: string;
   observaciones: string;
   direccion: string;
   latitud: string;
   longitud: string;
   googlePlaceId: string;
-  urlFoto?: File | string | null;
   fotos?: File[];
   fotosAEliminar?: string[];
   idFotoPortada?: string | number | null;
-  redesSociales?: Array<{ id_redes_sociales?: number | string; url: string }>;
 };
 
 export function isFallbackImage(url: string): boolean {
-  return FALLBACK_IMAGES.includes(url);
+  return url === EVENT_FALLBACK_IMAGE || FALLBACK_IMAGES.includes(url);
+}
+
+/** Día-calendario actual en America/Bogota (YYYY-MM-DD). */
+export function bogotaToday(): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Bogota",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    return `${get("year")}-${get("month")}-${get("day")}`;
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function dayOnly(value: unknown): string {
+  const s = String(value || "").trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+}
+
+export function isCanceladoFlag(value: unknown): boolean {
+  return value === true || value === 1 || value === "1" || String(value).toLowerCase() === "true";
 }
 
 export function gdriveUrl(url: string): string {
@@ -144,8 +196,16 @@ function getResponseMessage(data: unknown, fallback: string) {
     const record = data as Record<string, unknown>;
     const message = record.message || record.error || record.mensaje;
 
-    if (typeof message === "string") {
+    if (typeof message === "string" && message.trim()) {
       return message;
+    }
+    // Validación Laravel 400: {success:false, errors:{campo:[...]}}
+    if (record.errors && typeof record.errors === "object") {
+      const first = Object.values(record.errors as Record<string, unknown>)[0];
+      const detail = Array.isArray(first) ? first[0] : first;
+      if (typeof detail === "string" && detail.trim()) {
+        return typeof message === "string" && message.trim() ? `${message}: ${detail}` : detail;
+      }
     }
   }
 
@@ -197,36 +257,36 @@ function normalizeUrl(url: unknown) {
   return `${origin}/${cleanUrl.replace(/^\/+/, "")}`;
 }
 
-function normalizeStatus(value: unknown, fechaInicio?: string, fechaFin?: string): EventStatus {
-  const status = String(value || "").toLowerCase();
+/**
+ * Estado automático por fechas en America/Bogota (el badge sale del server;
+ * esto es el fallback cuando el item no trae estado):
+ * cancelado (precede a todo) · sin_fecha (sin fechas) · programado (inicio futuro)
+ * · en_curso (dentro del rango; fin nulo = abierto) · finalizado (fin pasado).
+ */
+export function normalizeStatus(
+  value: unknown,
+  fechaInicio?: string,
+  fechaFin?: string,
+  cancelado?: unknown,
+): EventStatus {
+  if (isCanceladoFlag(cancelado)) return "Cancelado";
+  const raw = String(value || "").toLowerCase().trim();
+  if (raw === "cancelado" || raw.includes("cancel")) return "Cancelado";
+  if (raw === "sin_fecha" || raw === "sin fecha") return "Sin fecha";
+  // Valores legacy con espacio ("En curso") se respetan si vienen del server.
+  if (raw === "finalizado" || raw.includes("final")) return "Finalizado";
+  if (raw === "en_curso" || raw === "en curso" || raw.includes("curso")) return "En curso";
+  if (raw === "programado") return "Programado";
 
-  if (status.includes("final")) {
-    return "Finalizado";
-  }
-
-  if (status.includes("curso") || status.includes("activo")) {
-    return "En curso";
-  }
-
-  const today = new Date();
-  const start = fechaInicio ? new Date(fechaInicio) : null;
-  const end = fechaFin ? new Date(fechaFin) : null;
-
-  if (end && !Number.isNaN(end.getTime()) && end < today) {
-    return "Finalizado";
-  }
-
-  if (
-    start &&
-    end &&
-    !Number.isNaN(start.getTime()) &&
-    !Number.isNaN(end.getTime()) &&
-    start <= today &&
-    end >= today
-  ) {
-    return "En curso";
-  }
-
+  const start = dayOnly(fechaInicio);
+  const end = dayOnly(fechaFin);
+  if (!start && !end) return "Sin fecha";
+  const today = bogotaToday();
+  if (end && end < today) return "Finalizado";
+  if (start && start > today) return "Programado";
+  if (start && end && start <= today && today <= end) return "En curso";
+  if (start && !end && start <= today) return "En curso";
+  if (start && !end) return "Programado";
   return "Programado";
 }
 
@@ -242,22 +302,35 @@ function getAddress(value: BackendEvent["direccion"]) {
   return "Sogamoso, Boyaca";
 }
 
+function isPortadaFlag(value: unknown): boolean {
+  return value === true || value === 1 || value === "1";
+}
+
 export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
   const fotos = (event.fotos || [])
     .map((foto) => ({
-      id: String(foto.id_foto || foto.id || foto.url_foto || ""),
+      id: String(foto.id_foto ?? foto.id ?? foto.url_foto ?? ""),
       url: normalizeUrl(foto.url_foto),
+      is_portada: isPortadaFlag(foto.is_portada),
     }))
     .filter((foto) => foto.url);
 
-  // Prioridad: url_foto top-level de la API sobre fotos[0].url_foto
-  // Admin: "" = sin foto -> placeholder (como Atractivos). La vitrina pública hace fallback local.
+  // Prioridad: url_foto top-level de la API sobre fotos[].portada (como Atractivos).
+  // Si la portada top-level no viene en fotos[], se inyecta como sintética (id -1).
   const topUrl = normalizeUrl(event.url_foto);
-  const galleryUrl = fotos[0]?.url || "";
-  const rawUrl = topUrl || galleryUrl || "";
+  if (topUrl && !fotos.some((f) => f.url === topUrl)) {
+    fotos.unshift({ id: "-1", url: topUrl, is_portada: true });
+  }
+  if (topUrl && !fotos.some((f) => f.is_portada)) {
+    const found = fotos.find((f) => f.url === topUrl);
+    if (found) found.is_portada = true;
+  }
+  const portada = fotos.find((f) => f.is_portada) || fotos[0];
+  const rawUrl = topUrl || portada?.url || "";
   const imageUrl = rawUrl || "";
   const fechaInicio = String(event.fecha_inicio || "");
   const fechaFin = String(event.fecha_fin || "");
+  const cancelado = isCanceladoFlag(event.cancelado);
 
   const rawVisible = (event as Record<string, unknown>).is_visible ?? (event as Record<string, unknown>).isvisible;
 
@@ -270,26 +343,28 @@ export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
     contacto: String(event.contacto || ""),
     fechaInicio,
     fechaFin,
-    asistentesEstimados: String(event.asistentes_estimados || ""),
-    impactoEconomico: String(event.impacto_economico || ""),
-    estado: normalizeStatus(event.estado, fechaInicio, fechaFin),
+    asistentesEstimados: String(event.asistentes_estimados ?? ""),
+    impactoEconomico: String(event.impacto_economico ?? ""),
+    estado: normalizeStatus(event.estado, fechaInicio, fechaFin, cancelado),
     observaciones: String(event.observaciones || ""),
     direccion: getAddress(event.direccion),
-    latitud: String(event.latitud || ""),
-    longitud: String(event.longitud || ""),
+    latitud: String(event.latitud ?? ""),
+    longitud: String(event.longitud ?? ""),
     googlePlaceId: String(event.google_place_id || ""),
     imageUrl,
     fotos,
     urlFotoOriginal: rawUrl,
     isVisible: rawVisible === undefined ? true : rawVisible === true || rawVisible === 1 || rawVisible === "1",
+    cancelado,
+    motivoCancelacion: String(event.motivo_cancelacion ?? ""),
   };
 }
 
-export async function getEvents(opts?: { page?: number; perPage?: number; search?: string; tipo?: string }): Promise<Paged<EventRecord>> {
+export async function getEvents(opts?: { page?: number; perPage?: number; search?: string; tipo?: string; estado?: string }): Promise<Paged<EventRecord>> {
   const page = Math.max(Math.floor(Number(opts?.page) || 1), 1);
   const perPage = Math.min(Math.max(Math.floor(Number(opts?.perPage) || 15), 1), 50);
-  // Contrato B — search en nombre/descripcion/organizador + ?tipo=. Pública: NUNCA is_visible.
-  const qs = buildListQuery({ page, perPage, search: opts?.search, filters: { tipo: opts?.tipo } });
+  // Contrato B — search en nombre/descripcion/organizador + ?tipo= + ?estado=. Pública: NUNCA is_visible.
+  const qs = buildListQuery({ page, perPage, search: opts?.search, filters: { tipo: opts?.tipo, estado: opts?.estado } });
   const response = await fetch(apiUrl(`/event${qs}`), {
     headers: { Accept: "application/json" },
   });
@@ -303,6 +378,35 @@ export async function getEvents(opts?: { page?: number; perPage?: number; search
     data: extractEventList(data).map((e, i) => mapBackendEvent(e, i)),
     meta: parseMeta(data, page, perPage),
   };
+}
+
+/**
+ * Todos los IDs de evento (admin, sin filtro de visibilidad) para calcular el
+ * consecutivo global: el sugerido al crear es uno más que el último registrado,
+ * no el máximo de la página actual. Recorre páginas de 50 (tope 40).
+ */
+export async function fetchAllEventIds(): Promise<string[]> {
+  const { getAuthHeaders } = await import("./api");
+  const ids: string[] = [];
+  let page = 1;
+  const MAX_PAGES = 40;
+  for (;;) {
+    const qs = buildListQuery({ page, perPage: 50 });
+    const response = await fetch(apiUrl(`/admin/event${qs}`), {
+      headers: { Accept: "application/json", ...getAuthHeaders() },
+    });
+    if (!response.ok) break;
+    const data = await readJsonResponse(response);
+    const list = extractEventList(data);
+    for (const e of list) {
+      const id = String(e.id_evento ?? e.id ?? "");
+      if (id) ids.push(id);
+    }
+    const meta = parseMeta(data, page, 50);
+    if (page >= meta.last_page || page >= MAX_PAGES) break;
+    page += 1;
+  }
+  return ids;
 }
 
 export async function getEventById(id: string) {
@@ -326,13 +430,13 @@ export async function getEventById(id: string) {
  * ?is_visible=true|false y ?page&per_page. Sin token: 401.
  * Fallback a vitrina pública solo si el backend no expone /admin/* (404/405).
  */
-export async function getAdminEvents(opts?: { isVisible?: boolean; page?: number; perPage?: number; search?: string; tipo?: string }): Promise<Paged<EventRecord>> {
+export async function getAdminEvents(opts?: { isVisible?: boolean; page?: number; perPage?: number; search?: string; tipo?: string; estado?: string }): Promise<Paged<EventRecord>> {
   const { getAuthHeaders } = await import("./api");
 
   const page = Math.max(Math.floor(Number(opts?.page) || 1), 1);
   const perPage = Math.min(Math.max(Math.floor(Number(opts?.perPage) || 15), 1), 50);
-  // Contrato B + solo admin acepta ?is_visible=true|false.
-  const qs = buildListQuery({ page, perPage, isVisible: opts?.isVisible, search: opts?.search, filters: { tipo: opts?.tipo } });
+  // Contrato B + solo admin acepta ?is_visible=true|false. ?estado= combinable.
+  const qs = buildListQuery({ page, perPage, isVisible: opts?.isVisible, search: opts?.search, filters: { tipo: opts?.tipo, estado: opts?.estado } });
 
   try {
     const adminResponse = await fetch(apiUrl(`/admin/event${qs}`), {
@@ -359,7 +463,7 @@ export async function getAdminEvents(opts?: { isVisible?: boolean; page?: number
     // Sin red hacia /admin/event: se usa la vitrina pública
   }
 
-  return getEvents({ page, perPage, search: opts?.search, tipo: opts?.tipo });
+  return getEvents({ page, perPage, search: opts?.search, tipo: opts?.tipo, estado: opts?.estado });
 }
 
 /**
@@ -382,9 +486,37 @@ export async function toggleEventVisibility(id: string, isVisible: boolean) {
   return patchData;
 }
 
+/**
+ * Cancelar / reactivar: PATCH /api/event/{id}/cancel (Bearer + permiso Eventos).
+ * Cancelar: {cancelado: true, motivo_cancelacion}. Reactivar: {cancelado: false}
+ * (sin motivo limpia el anterior). El cancelado sigue visible con su marca.
+ */
+export async function cancelEvent(id: string, opts: { cancelado: boolean; motivo?: string }) {
+  const { getAuthHeaders } = await import("./api");
+  const headers = { Accept: "application/json", ...getAuthHeaders() };
+  const body: Record<string, unknown> = { cancelado: opts.cancelado };
+  if (opts.cancelado) {
+    body.motivo_cancelacion = (opts.motivo || "").trim();
+  }
+  const response = await fetch(apiUrl(`/event/${encodeURIComponent(id)}/cancel`), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+  const data = await readJsonResponse(response);
+  if (!response.ok || (data && typeof data === "object" && (data as Record<string, unknown>).success === false)) {
+    throw new Error(getResponseMessage(data, opts.cancelado ? "No se pudo cancelar el evento." : "No se pudo reactivar el evento."));
+  }
+  return data;
+}
+
 function appendEventPayload(formData: FormData, payload: EventPayload, isUpdate: boolean) {
-  // id_evento string único requerido al crear (doc sección 4, ya no existe codigo)
-  if (payload.id_evento) {
+  // Doc API Evento §4-5 (multipart):
+  // - Crear: id_evento requerido (PK manual, máx 15); fotos[] (la 1ª queda portada).
+  // - Actualizar: id_evento NO viaja (inmutable; si difiere → 422); nuevas_fotos[] +
+  //   fotos_a_eliminar[] + id_foto_portada (debe pertenecer y no ir en eliminar).
+  // - Sin url_foto ni estado: no existen en el contrato.
+  if (!isUpdate && payload.id_evento) {
     formData.append("id_evento", payload.id_evento);
   }
   formData.append("nombre", payload.nombre);
@@ -396,43 +528,36 @@ function appendEventPayload(formData: FormData, payload: EventPayload, isUpdate:
   formData.append("fecha_fin", payload.fechaFin);
   formData.append("asistentes_estimados", payload.asistentesEstimados || "0");
   formData.append("impacto_economico", payload.impactoEconomico || "0");
-  formData.append("estado", payload.estado);
   formData.append("observaciones", payload.observaciones);
   formData.append("direccion", payload.direccion);
   formData.append("latitud", payload.latitud);
   formData.append("longitud", payload.longitud);
   formData.append("google_place_id", payload.googlePlaceId);
 
-  if (payload.urlFoto) {
-    formData.append("url_foto", payload.urlFoto);
-  }
-
   payload.fotos?.forEach((foto) => {
     formData.append(isUpdate ? "nuevas_fotos[]" : "fotos[]", foto);
   });
 
-  payload.fotosAEliminar?.forEach((fotoId) => {
+  const eliminar = (payload.fotosAEliminar || []).map(String).filter((s) => s !== "" && s !== "-1");
+  eliminar.forEach((fotoId) => {
     formData.append("fotos_a_eliminar[]", fotoId);
   });
 
-  if (payload.idFotoPortada !== undefined && payload.idFotoPortada !== null && String(payload.idFotoPortada) !== "") {
-    formData.append("id_foto_portada", String(payload.idFotoPortada));
+  // id_foto_portada solo si es foto existente real y no va a eliminarse (sintética -1 = url_foto top-level).
+  const portada = payload.idFotoPortada !== undefined && payload.idFotoPortada !== null ? String(payload.idFotoPortada) : "";
+  if (portada !== "" && portada !== "-1" && !eliminar.includes(portada)) {
+    formData.append("id_foto_portada", portada);
   }
 
-  payload.redesSociales?.forEach((rs, index) => {
-    if (rs?.url) {
-      formData.append(`redes_sociales[${index}][id_redes_sociales]`, String(rs.id_redes_sociales ?? ""));
-      formData.append(`redes_sociales[${index}][url]`, rs.url);
-    }
-  });
+  // Nota: Eventos no maneja redes sociales (el back no las expone para este módulo).
 }
 
 export async function createEvent(payload: EventPayload) {
   const { getAuthHeaders } = await import("./api");
-  // Spec: id_evento VARCHAR(15) manual requerido (EVT-XXX consecutivo). Sin fallback de
+  // Spec: id_evento VARCHAR(15) manual requerido (EV-XXX consecutivo). Sin fallback de
   // timestamp: medía 17 caracteres y el backend lo rechaza por max:15.
   if (!payload.id_evento?.trim()) {
-    throw new Error("El ID del evento (EVT-XXX) es obligatorio.");
+    throw new Error("El ID del evento (EV-XXX) es obligatorio.");
   }
   const formData = new FormData();
   appendEventPayload(formData, payload, false);

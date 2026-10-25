@@ -1,16 +1,17 @@
 "use client"
 
-import { useState, useMemo } from "react"
-import { Search, Plus, Pencil, Trash2, CalendarCheck, ImageIcon, MapPin, CalendarDays, Loader2 } from "lucide-react"
+import { useState } from "react"
+import { Search, Plus, Pencil, Trash2, CalendarCheck, ImageIcon, MapPin, CalendarDays, Loader2, Ban, RotateCcw, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
+import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useConfirmation } from "@/components/confirmacion-alert"
-import type { EventRecord } from "@/lib/events"
+import { EVENT_ESTADOS, EVENT_TIPOS, type EventRecord } from "@/lib/events"
 
 // Función auxiliar para optimizar imágenes de Google Drive
 const getDriveImage = (url: string) => {
@@ -28,14 +29,17 @@ interface EventsTableProps {
   onEdit: (event: EventRecord) => void
   onDelete: (event: EventRecord) => void
   onToggleVisibility: (id: string, isVisible: boolean) => void
+  onCancel: (event: EventRecord, cancelado: boolean, motivo?: string) => Promise<void>
+  cancellingId?: string | null
   onPostEvent: (event: EventRecord) => void
   onAdd: () => void
-  // Contrato B: search + tipo exacto controlados por el padre (server-side).
+  // Contrato B: search + tipo + estado exactos controlados por el padre (server-side).
   serverSearch?: string
   onServerSearchChange?: (v: string) => void
   serverTipo?: string
   onServerTipoChange?: (v: string) => void
-  tipoOptions?: string[]
+  serverEstado?: string
+  onServerEstadoChange?: (v: string) => void
   metaTotal?: number
 }
 
@@ -46,9 +50,13 @@ function getStatusBadge(estado: string) {
     case "programado":
       return <Badge variant="outline" className="bg-gradient-to-r from-sky-100 to-blue-200 text-blue-900 border border-blue-300 shadow-sm">Programado</Badge>
     case "en curso":
-      return <Badge variant="outline" className="bg-gradient-to-r from-cyan-100 to-teal-200 text-teal-900 border border-teal-300 shadow-sm">En curso</Badge>
+      return <Badge variant="outline" className="bg-gradient-to-r from-cyan-100 to-teal-200 text-teal-900 border border-cyan-300 shadow-sm">En curso</Badge>
     case "finalizado":
       return <Badge variant="secondary" className="bg-gradient-to-r from-orange-100 to-red-200 text-red-900 border border-red-300 shadow-sm">Finalizado</Badge>
+    case "cancelado":
+      return <Badge variant="destructive" className="bg-red-600 text-white border border-red-700 shadow-sm">Cancelado</Badge>
+    case "sin fecha":
+      return <Badge variant="outline" className="bg-gray-200 text-gray-600 border border-gray-300 shadow-sm">Fecha por confirmar</Badge>
     default:
       return <Badge variant="outline">{estado}</Badge>
   }
@@ -66,30 +74,48 @@ function formatDate(dateString: string) {
   }).format(date)
 }
 
-export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDelete, onToggleVisibility, onPostEvent, onAdd, serverSearch, onServerSearchChange, serverTipo, onServerTipoChange, tipoOptions, metaTotal }: EventsTableProps) {
+export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDelete, onToggleVisibility, onCancel, cancellingId, onPostEvent, onAdd, serverSearch, onServerSearchChange, serverTipo, onServerTipoChange, serverEstado, onServerEstadoChange, metaTotal }: EventsTableProps) {
   const [localSearch, setLocalSearch] = useState("")
-  const [statusFilter, setStatusFilter] = useState("all")
   const { confirm } = useConfirmation()
 
-  // Contrato B: search + tipo van al servidor (el back filtra antes del paginate()).
-  // statusFilter queda como refinamiento local sobre la página (derivado de fechas).
+  // Contrato B: search + tipo + estado van al servidor (filtra antes del paginate()).
   const searchQuery = serverSearch ?? localSearch
   const setSearchQuery = onServerSearchChange ?? setLocalSearch
   const tipoFilter = serverTipo ?? "all"
+  const estadoFilter = serverEstado ?? "all"
 
-  // Cálculo de métricas: total desde meta del server (post-filtro)
+  // Métricas de la página actual + total desde meta del server (post-filtro)
   const countTotal = metaTotal ?? events.length
-  const countProgramados = events.filter((e) => e.estado?.toLowerCase() === "programado").length
-  const countEnCurso = events.filter((e) => e.estado?.toLowerCase() === "en curso").length
-  const countFinalizados = events.filter((e) => e.estado?.toLowerCase() === "finalizado").length
+  const countProgramados = events.filter((e) => e.estado === "Programado").length
+  const countEnCurso = events.filter((e) => e.estado === "En curso").length
+  const countFinalizados = events.filter((e) => e.estado === "Finalizado").length
+  const countCancelados = events.filter((e) => e.estado === "Cancelado").length
 
-  // Solo refinamiento local por estado sobre la página actual del servidor.
-  const filteredEvents = useMemo(() => {
-    return events.filter((event) => {
-      const matchesStatus = statusFilter === "all" || event.estado?.toLowerCase() === statusFilter.toLowerCase()
-      return matchesStatus
-    })
-  }, [events, statusFilter])
+  const filteredEvents = events
+
+  // Modal cancelar / reactivar
+  const [cancelTarget, setCancelTarget] = useState<EventRecord | null>(null)
+  const [motivo, setMotivo] = useState("")
+  const [savingCancel, setSavingCancel] = useState(false)
+
+  const openCancelModal = (event: EventRecord) => {
+    setCancelTarget(event)
+    setMotivo(event.estado === "Cancelado" ? "" : (event.motivoCancelacion || ""))
+  }
+
+  const submitCancelModal = async () => {
+    if (!cancelTarget) return
+    const toCancel = cancelTarget.estado !== "Cancelado"
+    if (toCancel && !motivo.trim()) return
+    setSavingCancel(true)
+    try {
+      await onCancel(cancelTarget, toCancel, toCancel ? motivo.trim() : undefined)
+      setCancelTarget(null)
+      setMotivo("")
+    } finally {
+      setSavingCancel(false)
+    }
+  }
 
   const handleDeleteClick = async (event: EventRecord) => {
     const isConfirmed = await confirm({
@@ -128,8 +154,8 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
 
       <br />
 
-      {/* Tarjetas de Métricas */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5 mr-5 ml-5">
+      {/* Tarjetas de Métricas (página actual; total desde meta post-filtro) */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-5 mr-5 ml-5">
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
           <p className="text-sm font-medium text-gray-500 mb-1">Total Eventos</p>
           <p className="text-2xl font-bold text-gray-900">{isLoading ? "..." : countTotal}</p>
@@ -146,9 +172,13 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
           <p className="text-sm font-medium text-gray-500 mb-1">Finalizados</p>
           <p className="text-2xl font-bold text-gray-500">{isLoading ? "..." : countFinalizados}</p>
         </div>
+        <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
+          <p className="text-sm font-medium text-gray-500 mb-1">Cancelados</p>
+          <p className="text-2xl font-bold text-red-600">{isLoading ? "..." : countCancelados}</p>
+        </div>
       </div>
 
-      {/* Barra de Búsqueda y Filtros (?search= + ?tipo= van al servidor) */}
+      {/* Barra de Búsqueda y Filtros (?search= + ?tipo= + ?estado= van al servidor) */}
       <div className="p-4 border-b border-gray-200 bg-gray-50">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="relative flex-1">
@@ -163,27 +193,29 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
           {onServerTipoChange && (
             <Select value={tipoFilter} onValueChange={onServerTipoChange}>
               <SelectTrigger className="w-full sm:w-[220px] bg-white">
-                <SelectValue placeholder="Filtrar por tipo (servidor)" />
+                <SelectValue placeholder="Tipo (servidor)" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos los tipos</SelectItem>
-                {(tipoOptions ?? []).map((t) => (
+                {EVENT_TIPOS.map((t) => (
                   <SelectItem key={t} value={t}>{t}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
           )}
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full sm:w-[220px] bg-white">
-              <SelectValue placeholder="Estado (página actual)" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos los estados</SelectItem>
-              <SelectItem value="programado">Programados</SelectItem>
-              <SelectItem value="en curso">En Curso</SelectItem>
-              <SelectItem value="finalizado">Finalizados</SelectItem>
-            </SelectContent>
-          </Select>
+          {onServerEstadoChange && (
+            <Select value={estadoFilter} onValueChange={onServerEstadoChange}>
+              <SelectTrigger className="w-full sm:w-[220px] bg-white">
+                <SelectValue placeholder="Estado (servidor)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos los estados</SelectItem>
+                {EVENT_ESTADOS.map((e) => (
+                  <SelectItem key={e.value} value={e.value}>{e.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
       </div>
 
@@ -261,6 +293,11 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
                           {event.nombre}
                         </span>
                         <span className="text-sm text-gray-600 md:hidden">{event.tipo}</span>
+                        {event.estado === "Cancelado" && event.motivoCancelacion && (
+                          <span className="max-w-[200px] md:max-w-[240px] truncate text-xs text-red-600" title={event.motivoCancelacion}>
+                            Motivo: {event.motivoCancelacion}
+                          </span>
+                        )}
                       </div>
                     </TableCell>
 
@@ -310,6 +347,20 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
                         <Button
                           variant="ghost"
                           size="icon"
+                          onClick={() => openCancelModal(event)}
+                          disabled={cancellingId === event.id}
+                          className="size-8 text-gray-600 hover:text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-60"
+                          title={event.estado === "Cancelado" ? `Reactivar ${event.nombre}` : `Cancelar ${event.nombre}`}
+                        >
+                          {cancellingId === event.id
+                            ? <Loader2 className="size-4 animate-spin" />
+                            : event.estado === "Cancelado"
+                              ? <RotateCcw className="size-4" />
+                              : <Ban className="size-4" />}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
                           onClick={() => handleDeleteClick(event)}
                           className="size-8 text-gray-600 hover:text-red-600 hover:bg-red-50 cursor-pointer"
                           title={`Eliminar ${event.nombre}`}
@@ -341,8 +392,61 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
       {!isLoading && (
         <div className="px-6 py-3 border-t border-gray-200 bg-gray-50">
           <p className="text-sm text-gray-600">
-            Mostrando <span className="font-medium">{filteredEvents.length}</span> de <span className="font-medium">{countTotal}</span> eventos
+            Mostrando <span className="font-medium">{filteredEvents.length}</span> de <span className="font-medium">{countTotal}</span> eventos (filtro del servidor)
           </p>
+        </div>
+      )}
+
+      {/* Modal Cancelar / Reactivar (PATCH /event/:id/cancel) */}
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between">
+              <h3 className="text-lg font-bold text-gray-900">
+                {cancelTarget.estado === "Cancelado" ? "Reactivar evento" : "Cancelar evento"}
+              </h3>
+              <button type="button" onClick={() => { setCancelTarget(null); setMotivo("") }} className="rounded-full p-1 text-gray-400 hover:bg-gray-100" aria-label="Cerrar">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-gray-600">
+              <span className="font-medium">{cancelTarget.nombre}</span>
+              {cancelTarget.estado === "Cancelado"
+                ? ". Se reactivará y volverá al estado automático por fechas."
+                : ". El evento seguirá visible con su marca de cancelado."}
+            </p>
+            {cancelTarget.estado !== "Cancelado" && (
+              <div className="mt-4">
+                <label htmlFor="motivo-cancelacion" className="mb-1 block text-sm font-medium text-gray-700">
+                  Motivo de cancelación <span className="text-red-500">*</span>
+                </label>
+                <Textarea
+                  id="motivo-cancelacion"
+                  rows={3}
+                  maxLength={300}
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  placeholder="Ej: Tormenta eléctrica"
+                  className="resize-none"
+                />
+                <p className="mt-1 text-xs text-gray-400">{motivo.length}/300</p>
+              </div>
+            )}
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => { setCancelTarget(null); setMotivo("") }} disabled={savingCancel}>
+                Volver
+              </Button>
+              <Button
+                type="button"
+                disabled={savingCancel || (cancelTarget.estado !== "Cancelado" && !motivo.trim())}
+                onClick={submitCancelModal}
+                className={cancelTarget.estado === "Cancelado" ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "bg-red-600 hover:bg-red-700 text-white"}
+              >
+                {savingCancel ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {cancelTarget.estado === "Cancelado" ? "Reactivar" : "Cancelar evento"}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </div>

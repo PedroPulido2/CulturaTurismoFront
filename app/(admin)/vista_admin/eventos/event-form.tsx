@@ -1,23 +1,23 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { CheckCircle2, Loader2, X, ArrowLeft, Upload, ImageIcon, CalendarDays, MapPin, User, Phone, Users, Landmark, FileText, ClipboardList, Images } from "lucide-react"
+import { CheckCircle2, Loader2, X, ArrowLeft, Upload, CalendarDays, MapPin, User, Phone, Users, Landmark, FileText, ClipboardList, Images, Star } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
-import { gdriveUrl, type EventPayload, type EventRecord } from "@/lib/events"
+import { gdriveUrl, normalizeStatus, EVENT_TIPOS, type EventPayload, type EventRecord } from "@/lib/events"
 import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 
-export type EventFormState = Omit<EventPayload, "urlFoto" | "fotos" | "fotosAEliminar"> & {
-  urlFoto: File | null
-  urlFotoExistente: string
+export type EventFormState = Omit<EventPayload, "fotos" | "fotosAEliminar" | "idFotoPortada"> & {
   fotos: File[]
   fotosAEliminar: string[]
+  idFotoPortada: string | number | null
 }
 
 interface ImageFile {
@@ -26,26 +26,30 @@ interface ImageFile {
   preview: string
 }
 
+const IMAGE_ACCEPT = ["image/jpeg", "image/png", "image/jpg", "image/webp"]
+const IMAGE_MAX_BYTES = 5 * 1024 * 1024
+
+function filterValidImages(files: File[]): { valid: File[]; rejected: number } {
+  const valid = files.filter((f) => IMAGE_ACCEPT.includes(f.type) && f.size <= IMAGE_MAX_BYTES)
+  return { valid, rejected: files.length - valid.length }
+}
+
 const emptyForm: EventFormState = {
   nombre: "", descripcion: "", tipo: "", organizador: "", contacto: "",
   fechaInicio: "", fechaFin: "", asistentesEstimados: "", impactoEconomico: "",
-  estado: "programado", observaciones: "", direccion: "", latitud: "",
-  longitud: "", googlePlaceId: "", urlFoto: null, urlFotoExistente: "",
-  fotos: [], fotosAEliminar: [],
+  observaciones: "", direccion: "", latitud: "",
+  longitud: "", googlePlaceId: "",
+  fotos: [], fotosAEliminar: [], idFotoPortada: null,
 }
 
 function toFormState(event: EventRecord): EventFormState {
-  // Prioridad: url_foto de la API (urlFotoOriginal) — "" si no hay foto -> placeholder "Sin imagen"
-  const existente =
-    (event as Partial<EventRecord> & { urlFotoOriginal?: string }).urlFotoOriginal ||
-    (event.imageUrl && !event.imageUrl.includes("unsplash.com") ? event.imageUrl : "");
+  const { imageUrl: _imageUrl, urlFotoOriginal: _urlFotoOriginal, estado: _estado, isVisible: _isVisible, cancelado: _cancelado, motivoCancelacion: _motivo, ...rest } = event as EventRecord & Record<string, unknown>
+  void _imageUrl; void _urlFotoOriginal; void _estado; void _isVisible; void _cancelado; void _motivo
   return {
-    ...event,
-    estado: event.estado.toLowerCase(),
-    urlFoto: null,
-    urlFotoExistente: existente,
+    ...(rest as unknown as EventFormState),
     fotos: [],
     fotosAEliminar: [],
+    idFotoPortada: null,
   }
 }
 
@@ -61,12 +65,11 @@ interface EventFormProps {
 export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSaving, onBack }: EventFormProps) {
   const [form, setForm] = useState<EventFormState>(emptyForm)
   const [dragActive, setDragActive] = useState(false)
-  const [previewMainUrl, setPreviewMainUrl] = useState<string | null>(null)
   const [idNum, setIdNum] = useState(nextIdNum || "")
   const isEditing = !!editingEvent
   const idDuplicate =
     !isEditing && idNum.trim() !== "" && (existingIds || []).some(
-      (e) => String(e).trim().toLowerCase() === `evt-${idNum.trim().padStart(3, "0")}`.toLowerCase()
+      (e) => String(e).trim().toLowerCase() === `ev-${idNum.trim().padStart(3, "0")}`.toLowerCase()
     )
 
   // Estado para coordenadas del mapa
@@ -76,21 +79,28 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
   const { showAlert } = useAlert()
   const { confirm } = useConfirmation()
 
-  // Estados unificados para la Galería (Mismo diseño de Atractivos)
+  // Galería unificada (mismo diseño de Atractivos): una sola subida + portada seleccionable
   const [newImages, setNewImages] = useState<ImageFile[]>([])
   const [existingImages, setExistingImages] = useState<any[]>([])
-  const [dragGalleryActive, setDragGalleryActive] = useState(false)
+  const [portadaId, setPortadaId] = useState<string | null>(null)
+  const isPortada = (idFoto: unknown) => portadaId !== null && String(portadaId) === String(idFoto)
+  const togglePortada = (idFoto: unknown) => setPortadaId((prev) => (prev !== null && String(prev) === String(idFoto) ? null : String(idFoto)))
+
+  // Estado automático por fechas (America/Bogota); la cancelación la marca el server.
+  const derivedEstado = normalizeStatus("", form.fechaInicio, form.fechaFin, editingEvent?.cancelado)
+  const tipoFueraDeLista = form.tipo.trim() !== "" && !(EVENT_TIPOS as readonly string[]).includes(form.tipo)
 
   useEffect(() => {
     if (!editingEvent && nextIdNum) setIdNum(nextIdNum)
   }, [nextIdNum, editingEvent])
 
   useEffect(() => {
-    if (previewMainUrl) URL.revokeObjectURL(previewMainUrl)
-    setPreviewMainUrl(null)
     if (editingEvent) {
       setForm(toFormState(editingEvent))
-      setExistingImages(editingEvent.fotos || [])
+      const fotos = editingEvent.fotos || []
+      setExistingImages(fotos)
+      const portada = fotos.find((f: any) => f.is_portada)
+      setPortadaId(portada ? String(portada.id) : null)
       // Cargar coordenadas existentes
       if (editingEvent.latitud && editingEvent.longitud) {
         setCoords({ lat: Number(editingEvent.latitud), lng: Number(editingEvent.longitud) })
@@ -100,6 +110,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
     } else {
       setForm(emptyForm)
       setExistingImages([])
+      setPortadaId(null)
       setCoords(null)
     }
     setNewImages([])
@@ -110,7 +121,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
     setForm((current) => ({ ...current, [key]: value }))
   }
 
-  // --- Lógica Drag & Drop (Foto Principal) ---
+  // --- LÓGICA DE GALERÍA UNIFICADA (Mismo diseño que Atractivos) ---
   const handleDrag = useCallback((e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -122,59 +133,27 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
     e.preventDefault()
     e.stopPropagation()
     setDragActive(false)
-    const file = e.dataTransfer.files?.[0]
-    if (file && file.type.startsWith("image/")) {
-      handleMainImageSelection(file)
-    }
-  }, [])
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) handleMainImageSelection(file)
-  }
-
-  const handleMainImageSelection = (file: File) => {
-    if (previewMainUrl) URL.revokeObjectURL(previewMainUrl)
-    updateField("urlFoto", file)
-    updateField("urlFotoExistente", "")
-    setPreviewMainUrl(URL.createObjectURL(file))
-  }
-
-  const removeMainImage = () => {
-    if (previewMainUrl) URL.revokeObjectURL(previewMainUrl)
-    setPreviewMainUrl(null)
-    updateField("urlFoto", null)
-    updateField("urlFotoExistente", "")
-  }
-
-  // --- LÓGICA DE GALERÍA UNIFICADA (Mismo diseño que Atractivos) ---
-  const handleGalleryDrag = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (e.type === "dragenter" || e.type === "dragover") setDragGalleryActive(true)
-    else if (e.type === "dragleave") setDragGalleryActive(false)
-  }, [])
-
-  const handleGalleryDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setDragGalleryActive(false)
 
     const allFiles = Array.from(e.dataTransfer.files)
-    const validFiles = allFiles.filter((file) => file.type.startsWith("image/"))
+    const { valid, rejected } = filterValidImages(allFiles)
 
-    if (validFiles.length < allFiles.length) {
-      showAlert("warning", "Archivos omitidos", "Solo se permiten imágenes. Se ignoraron los formatos no válidos.")
+    if (rejected > 0) {
+      showAlert("warning", "Archivos omitidos", "Solo jpeg/png/jpg/webp de máx 5 MB. Se ignoraron los no válidos.")
     }
 
-    if (validFiles.length > 0) {
-      addGalleryImages(validFiles)
+    if (valid.length > 0) {
+      addGalleryImages(valid)
     }
   }, [showAlert])
 
-  const handleGalleryFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      addGalleryImages(Array.from(e.target.files))
+      const { valid, rejected } = filterValidImages(Array.from(e.target.files))
+      if (rejected > 0) {
+        showAlert("warning", "Archivos omitidos", "Solo jpeg/png/jpg/webp de máx 5 MB. Se ignoraron los no válidos.")
+      }
+      if (valid.length > 0) addGalleryImages(valid)
+      e.target.value = ""
     }
   }
 
@@ -206,28 +185,60 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
 
     if (!ok) return
 
-    setExistingImages((prev) => prev.filter((img) => img.id !== idFoto))
-    updateField("fotosAEliminar", [...form.fotosAEliminar, idFoto])
+    setExistingImages((prev) => prev.filter((img) => String(img.id) !== String(idFoto)))
+    // Sintética -1 (url_foto top-level): solo se quita de la vista, no viaja al backend.
+    if (String(idFoto) !== "-1") {
+      updateField("fotosAEliminar", [...form.fotosAEliminar, idFoto])
+    }
+    if (portadaId !== null && String(portadaId) === String(idFoto)) setPortadaId(null)
     showAlert("info", "Fotografía seleccionada", "La imagen se marcará para eliminar al guardar el evento.")
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    // Validación de campos obligatorios
+    // Validación de campos obligatorios (doc API Evento §4-5)
     if (!form.nombre.trim() || !form.tipo.trim() || !form.fechaInicio || !form.fechaFin || !form.direccion.trim()) {
       showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados con asterisco (*).")
+      return
+    }
+    if (form.nombre.trim().length > 80) {
+      showAlert("warning", "Nombre muy largo", "El nombre admite máx 80 caracteres.")
+      return
+    }
+    if (!(EVENT_TIPOS as readonly string[]).includes(form.tipo)) {
+      showAlert("warning", "Tipo inválido", "Elige uno de los 5 tipos del listado.")
+      return
+    }
+    if (form.organizador && form.organizador.trim().length > 45) {
+      showAlert("warning", "Organizador muy largo", "El organizador admite máx 45 caracteres.")
+      return
+    }
+    if (form.contacto && !/^\d+$/.test(form.contacto.trim())) {
+      showAlert("warning", "Contacto inválido", "El contacto debe ser numérico (integer).")
+      return
+    }
+    if (form.asistentesEstimados && !/^\d+$/.test(String(form.asistentesEstimados).trim())) {
+      showAlert("warning", "Asistentes inválido", "Asistentes estimados debe ser integer.")
+      return
+    }
+    if (form.impactoEconomico && Number.isNaN(Number(form.impactoEconomico))) {
+      showAlert("warning", "Impacto inválido", "El impacto económico debe ser numérico.")
+      return
+    }
+    if (form.fechaFin < form.fechaInicio) {
+      showAlert("warning", "Fechas inválidas", "La fecha fin no puede ser anterior a la fecha inicio.")
       return
     }
 
     if (!editingEvent) {
       if (!/^\d{1,11}$/.test(idNum.trim())) {
-        showAlert("warning", "ID inválido", "El consecutivo del evento debe ser numérico (máx. 15 caracteres con EVT-).")
+        showAlert("warning", "ID inválido", "El consecutivo del evento debe ser numérico (máx. 15 caracteres con EV-).")
         return
       }
       const cleanNum = idNum.trim().padStart(3, "0")
-      if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `evt-${cleanNum}`.toLowerCase())) {
-        showAlert("warning", "ID duplicado", `El ID EVT-${cleanNum} ya existe. Usa el siguiente sugerido.`)
+      if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `ev-${cleanNum}`.toLowerCase())) {
+        showAlert("warning", "ID duplicado", `El ID EV-${cleanNum} ya existe. Usa el siguiente sugerido.`)
         return
       }
     }
@@ -249,11 +260,11 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
 
     const payload: EventPayload = {
       ...form,
-      // ID visible: EVT-XXX consecutivo (auto + editable) en crear
-      ...(editingEvent ? {} : { id_evento: `EVT-${idNum.trim().padStart(3, "0")}` }),
-      urlFoto: form.urlFoto ?? (form.urlFotoExistente || null),
-      fotos: imageFiles, // Mandamos la nueva galería extraída
+      // ID visible: EV-XXX consecutivo (auto + editable) solo al crear (inmutable después)
+      ...(editingEvent ? {} : { id_evento: `EV-${idNum.trim().padStart(3, "0")}` }),
+      fotos: imageFiles,
       fotosAEliminar: form.fotosAEliminar,
+      idFotoPortada: portadaId,
       latitud: coords?.lat !== null && coords?.lat !== undefined ? String(coords.lat) : "",
       longitud: coords?.lng !== null && coords?.lng !== undefined ? String(coords.lng) : "",
     }
@@ -297,7 +308,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
                 ID Evento <span className="text-red-500">*</span>
               </Label>
               <div className="mt-1 flex max-w-xs items-center gap-2">
-                <span className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-mono font-semibold text-gray-700">EVT-</span>
+                <span className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-mono font-semibold text-gray-700">EV-</span>
                 <Input
                   id="id_evento"
                   inputMode="numeric"
@@ -308,7 +319,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
                 />
               </div>
               <p className="mt-1 text-xs text-gray-500">
-                Consecutivo automático sugerido: <span className="font-mono font-semibold">EVT-{nextIdNum}</span>. Puedes editarlo.
+                Consecutivo automático sugerido: <span className="font-mono font-semibold">EV-{nextIdNum}</span>. Puedes editarlo.
               </p>
               {idDuplicate && <p className="mt-1 text-xs font-medium text-red-600">Ese ID ya existe. Usa otro consecutivo.</p>}
             </div>
@@ -328,20 +339,40 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
             </div>
             <div className="space-y-2">
               <Label htmlFor="tipo" className="text-gray-700">Tipo de Evento <span className="text-red-500">*</span></Label>
-              <Input id="tipo" required value={form.tipo} onChange={(e) => updateField("tipo", e.target.value)} placeholder="Ej: Cultural, Deportivo, Concierto" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="estado" className="text-gray-700">Estado Actual</Label>
-              <Select value={form.estado} onValueChange={(value) => updateField("estado", value)}>
+              <Select value={form.tipo} onValueChange={(value) => updateField("tipo", value)}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Selecciona estado" />
+                  <SelectValue placeholder="Selecciona un tipo" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="programado">Programado</SelectItem>
-                  <SelectItem value="en curso">En curso</SelectItem>
-                  <SelectItem value="finalizado">Finalizado</SelectItem>
+                  {EVENT_TIPOS.map((t) => (
+                    <SelectItem key={t} value={t}>{t}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
+              {tipoFueraDeLista && (
+                <p className="text-xs font-medium text-amber-600">Este evento trae un tipo antiguo (“{form.tipo}”). Elige uno del listado para normalizarlo.</p>
+              )}
+              <p className="text-xs text-gray-500">Se manda verbatim (?tipo= exacto, máx 50).</p>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-gray-700">Estado (automático por fechas)</Label>
+              <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-slate-50 px-3 py-2.5">
+                <Badge className={cn(
+                  "border-0",
+                  derivedEstado === "Cancelado" ? "bg-red-600 text-white" :
+                  derivedEstado === "En curso" ? "bg-emerald-600 text-white" :
+                  derivedEstado === "Finalizado" ? "bg-gray-500 text-white" :
+                  derivedEstado === "Sin fecha" ? "bg-gray-300 text-gray-700" :
+                  "bg-sky-600 text-white",
+                )}>
+                  {derivedEstado === "Sin fecha" ? "Fecha por confirmar" : derivedEstado}
+                </Badge>
+                {editingEvent?.cancelado && editingEvent?.motivoCancelacion && (
+                  <span className="truncate text-xs text-gray-500" title={editingEvent.motivoCancelacion}>
+                    Motivo: {editingEvent.motivoCancelacion}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </section>
@@ -428,72 +459,31 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
           </div>
         </section>
 
-        {/* Section 4: Multimedia */}
+        {/* Section 4: Multimedia unificada (como Atractivos): una subida + portada seleccionable */}
         <section>
           <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
             Multimedia del Evento
           </h3>
 
-          <div className="mb-6">
-            <Label className="text-base font-semibold text-gray-800 mb-3 block">Foto Principal (Afiche / Banner)</Label>
-            <div className="grid gap-6 md:grid-cols-2">
-              <div
-                onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}
-                className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors flex flex-col items-center justify-center min-h-[200px] ${dragActive ? "border-[#10b981] bg-[#10b981]/5" : "border-gray-300 hover:border-gray-400"}`}
-              >
-                <input type="file" accept="image/*" onChange={handleFileSelect} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
-                  <Upload className="h-6 w-6 text-gray-400" />
-                </div>
-                <p className="text-sm font-medium text-gray-700">Arrastra y suelta el afiche principal aquí</p>
-                <p className="text-xs text-gray-500 mt-1">o haz clic para buscar en tu equipo</p>
-              </div>
-
-              <div className="border border-gray-200 rounded-lg p-4 bg-slate-50 flex items-center justify-center min-h-[200px] flex-col">
-                {(previewMainUrl || form.urlFotoExistente) ? (
-                  <div className="relative group w-full h-full max-h-[250px] rounded-lg overflow-hidden shadow-sm">
-                    {previewMainUrl && <div className="absolute top-2 left-2 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">NUEVA</div>}
-                    {!previewMainUrl && form.urlFotoExistente && <div className="absolute top-2 left-2 bg-gray-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">GUARDADA</div>}
-                    <img
-                      src={previewMainUrl || gdriveUrl(form.urlFotoExistente || "")}
-                      alt="Foto principal del evento (url_foto)"
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none" }}
-                    />
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <button type="button" onClick={removeMainImage} className="bg-red-500 text-white rounded-full p-2 hover:bg-red-600 transition-colors shadow-lg">
-                        <X className="h-5 w-5" />
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-center text-gray-400">
-                    <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                    <p className="text-sm font-medium">Sin imagen</p>
-                    <p className="text-xs mt-1">No hay afiche cargado desde la API</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <hr className="my-8 border-gray-200" />
-
-          {/* GALERÍA DE IMÁGENES UNIFICADA (Mismo diseño de Atractivos) */}
           <div>
             <Label className="flex items-center gap-2 text-base font-semibold text-gray-800 mb-4">
               <Images className="w-5 h-5 text-indigo-500" />
-              Galería de Imágenes Adicionales
+              Galería de Imágenes
             </Label>
-            
+            <p className="text-xs text-gray-500 mb-3">
+              {isEditing
+                ? "Sube nuevas fotos y elige la principal con “Hacer portada”. La portada viaja como id_foto_portada; las bajas como fotos_a_eliminar[]."
+                : "Al crear, todas viajan como fotos[] y la primera queda como portada. Sube primero la que será portada."}
+              {" "}Solo jpeg/png/jpg/webp de máx 5 MB c/u.
+            </p>
+
             <div
-              onDragEnter={handleGalleryDrag} onDragLeave={handleGalleryDrag} onDragOver={handleGalleryDrag} onDrop={handleGalleryDrop}
-              className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors ${dragGalleryActive ? "border-[#10b981] bg-[#10b981]/5" : "border-gray-300 hover:border-gray-400"}`}
+              onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}
+              className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors ${dragActive ? "border-[#10b981] bg-[#10b981]/5" : "border-gray-300 hover:border-gray-400"}`}
             >
               <input
-                type="file" multiple accept="image/*" onChange={handleGalleryFileSelect}
+                type="file" multiple accept="image/jpeg,image/png,image/jpg,image/webp" onChange={handleFileSelect}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 aria-label="Seleccionar imágenes"
               />
@@ -502,7 +492,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
                   <Upload className="h-6 w-6 text-gray-400" />
                 </div>
                 <div>
-                  <p className="text-sm font-medium text-gray-700">Arrastra y suelta imágenes aquí para la galería</p>
+                  <p className="text-sm font-medium text-gray-700">Arrastra y suelta imágenes aquí</p>
                   <p className="text-xs text-gray-500 mt-1">o haz clic para seleccionar múltiples archivos</p>
                 </div>
               </div>
@@ -511,37 +501,50 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
             {(existingImages.length > 0 || newImages.length > 0) && (
               <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 bg-slate-50 p-4 border border-gray-200 rounded-lg">
 
-                {/* 1. Renderizar imágenes que vienen de la Base de Datos */}
-                {existingImages.map((img) => (
-                  <div key={`existing-${img.id}`} className="relative group aspect-square rounded-lg overflow-hidden border border-gray-200 shadow-sm">
-                    <img
-                      src={gdriveUrl(img.url || "")}
-                      alt="Imagen guardada"
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="absolute top-2 left-2 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">
-                      GUARDADA
+                {/* 1. Existentes (portada seleccionable como Atractivos) */}
+                {existingImages.map((img: any) => {
+                  const esPortada = isPortada(img.id)
+                  return (
+                    <div key={`existing-${img.id}`} className={`relative group aspect-square rounded-lg overflow-hidden border shadow-sm transition-all ${esPortada ? "border-amber-400 ring-2 ring-amber-300" : "border-gray-200"}`}>
+                      <img
+                        src={gdriveUrl(img.url || "")}
+                        alt="Imagen guardada"
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                      {esPortada && (
+                        <div className="absolute top-1.5 left-1.5 flex items-center gap-0.5 bg-amber-500 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full shadow z-10">
+                          <Star className="h-2.5 w-2.5 fill-white" /> Portada
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
+                        <button
+                          type="button"
+                          onClick={() => removeExistingImage(String(img.id))}
+                          className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
+                          title="Eliminar de la base de datos"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => togglePortada(img.id)}
+                          className={`flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full shadow transition ${esPortada ? "bg-amber-500 text-white" : "bg-white/90 text-gray-700 hover:bg-amber-100"}`}
+                        >
+                          <Star className={`h-3 w-3 ${esPortada ? "fill-white" : "text-amber-500"}`} />
+                          {esPortada ? "Portada" : "Hacer portada"}
+                        </button>
+                      </div>
                     </div>
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-start justify-end p-2">
-                      <button
-                        type="button"
-                        onClick={() => removeExistingImage(img.id)}
-                        className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
-                        title="Eliminar de la base de datos"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
 
-                {/* 2. Renderizar imágenes nuevas a subir */}
+                {/* 2. Nuevas a subir */}
                 {newImages.map((image, index) => (
                   <div key={`new-${image.id}-${index}`} className="relative group aspect-square rounded-lg overflow-hidden border-2 border-[#10b981] shadow-sm">
                     <div className="absolute top-1 left-1 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">
-                      NUEVA
+                      NUEVA{!isEditing && index === 0 ? " · PORTADA" : ""}
                     </div>
                     <img
                       src={image.preview}

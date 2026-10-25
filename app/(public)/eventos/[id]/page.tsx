@@ -10,7 +10,7 @@ import {
   DollarSign,
   Heart,
   Info,
-  Instagram,
+  Expand,
   MapPin,
   Navigation,
   Phone,
@@ -22,6 +22,7 @@ import {
   Users,
   ChevronRight,
   ExternalLink,
+  X,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -34,11 +35,13 @@ import {
   getEventById,
   getEvents,
   type EventRecord,
-  FALLBACK_IMAGES,
+  EVENT_FALLBACK_IMAGE,
 } from "@/lib/events"
 import { cn } from "@/lib/utils"
 
 function toPublicStatus(status: EventRecord["estado"]): EventStatus {
+  if (status === "Cancelado") return "cancelled"
+  if (status === "Sin fecha") return "nodate"
   if (status === "Finalizado") return "finished"
   if (status === "En curso") return "ongoing"
   return "upcoming"
@@ -126,7 +129,18 @@ export default function EventDetailPage() {
   const [error, setError] = useState("")
   const [isLiked, setIsLiked] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const [posterOpen, setPosterOpen] = useState(false)
   const [showInfoAlert, setShowInfoAlert] = useState(false)
+
+  // Cerrar modal de foto con Escape
+  useEffect(() => {
+    if (!posterOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPosterOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [posterOpen])
 
   useEffect(() => {
     let isMounted = true
@@ -207,12 +221,8 @@ export default function EventDetailPage() {
       fromFotos.unshift({ id: "portada", url: portada, alt: `${event.nombre} - Portada` })
     }
     if (fromFotos.length > 0) return fromFotos
-    // Si no tiene fotos ni portada, usamos fallbacks variados
-    return FALLBACK_IMAGES.slice(0, 4).map((url, i) => ({
-      id: i,
-      url,
-      alt: `${event.nombre} - Galería ${i + 1}`,
-    }))
+    // Sin portada ni fotos: una sola foto (como Atractivos).
+    return [{ id: 0, url: EVENT_FALLBACK_IMAGE, alt: `${event.nombre} - Imagen` }]
   }, [event])
 
   if (isLoading) {
@@ -257,7 +267,7 @@ export default function EventDetailPage() {
     event.fechaFin
   )
   const impactFormatted = formatCurrency(event.impactoEconomico)
-  const posterImage = gdriveUrl(event.imageUrl) || FALLBACK_IMAGES[0]
+  const posterImage = gdriveUrl(event.imageUrl) || EVENT_FALLBACK_IMAGE
 
   return (
     <div className="min-h-screen bg-white">
@@ -313,37 +323,31 @@ export default function EventDetailPage() {
           <div className="grid items-center gap-8 md:grid-cols-[280px_minmax(0,1fr)] md:gap-10 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-14 xl:grid-cols-[380px_minmax(0,1fr)]">
             {/* COLUMNA IZQUIERDA: PÓSTER Y BOTONES DE ACCIÓN */}
             <div className="flex flex-col items-center lg:items-start">
-              {/* Contenedor del Póster */}
-              <div className="group relative aspect-[3/4] w-full max-w-[380px] overflow-hidden rounded-2xl border border-white/20 shadow-2xl shadow-black/50 transition-transform duration-500 hover:scale-[1.015]">
+              {/* Contenedor del Póster (clic = ver en grande) */}
+              <button
+                type="button"
+                onClick={() => setPosterOpen(true)}
+                aria-label={`Ver foto de ${event.nombre} en grande`}
+                className="group relative aspect-[3/4] w-full max-w-[380px] overflow-hidden rounded-2xl border border-white/20 shadow-2xl shadow-black/50 transition-transform duration-500 hover:scale-[1.015] cursor-zoom-in"
+              >
                 <img
                   src={posterImage}
                   alt={event.nombre}
                   className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+                <div className="absolute top-4 right-4 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100">
+                  <Expand className="h-4 w-4" />
+                </div>
                 <div className="absolute bottom-4 left-4 right-4 text-center">
                   <span className="inline-block rounded-full bg-white/20 backdrop-blur-md px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white border border-white/30">
                     Fecha Confirmada: {event.fechaInicio}
                   </span>
                 </div>
-              </div>
+              </button>
 
-              {/* Botones circulares inferiores */}
+              {/* Botón Compartir */}
               <div className="mt-4 flex items-center justify-center gap-3">
-
-                {/* Botón Instagram */}
-                <a
-                  href={`https://www.instagram.com/explore/tags/${encodeURIComponent(
-                    event.nombre.replace(/\s+/g, "")
-                  )}/`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Instagram del evento"
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20 active:scale-95"
-                >
-                  <Instagram className="h-5 w-5" />
-                </a>
-                {/* Botón Compartir */}
                 <button
                   type="button"
                   onClick={() => setShareOpen(true)}
@@ -366,20 +370,32 @@ export default function EventDetailPage() {
                     <span>{event.tipo || "FESTIVAL"}</span>
                   </div>
 
-                  {/* Badge 2: Estado */}
+                  {/* Badge 2: Estado (server: programado/en_curso/finalizado/cancelado/sin_fecha) */}
                   <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md shadow-sm">
                     <span
                       className={cn(
                         "h-2 w-2 rounded-full",
-                        event.estado === "Finalizado"
-                          ? "bg-red-500"
-                          : event.estado === "En curso"
-                            ? "bg-yellow-400"
-                            : "bg-emerald-400"
+                        event.estado === "Cancelado"
+                          ? "bg-red-600"
+                          : event.estado === "Finalizado"
+                            ? "bg-red-500"
+                            : event.estado === "En curso"
+                              ? "bg-yellow-400"
+                              : event.estado === "Sin fecha"
+                                ? "bg-gray-400"
+                                : "bg-emerald-400"
                       )}
                     />
-                    <span>{event.estado}</span>
+                    <span>{event.estado === "Sin fecha" ? "Fecha por confirmar" : event.estado}</span>
                   </div>
+                  {event.estado === "Cancelado" && (
+                    <div className="w-full rounded-xl border border-red-400/40 bg-red-950/60 px-4 py-3 text-sm text-red-100 backdrop-blur-md">
+                      <p className="font-bold uppercase tracking-wider text-xs text-red-300">Evento cancelado</p>
+                      {event.motivoCancelacion && (
+                        <p className="mt-1">Motivo: {event.motivoCancelacion}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -682,6 +698,36 @@ export default function EventDetailPage() {
         title={event.nombre}
         message={event.descripcion || `Descubre ${event.nombre} en Sogamoso`}
       />
+
+      {/* Modal Foto Portada en grande */}
+      {posterOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 sm:p-8"
+          onClick={() => setPosterOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Foto de ${event.nombre} en grande`}
+        >
+          <button
+            type="button"
+            onClick={() => setPosterOpen(false)}
+            aria-label="Cerrar foto"
+            className="absolute top-4 right-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition hover:bg-white/30"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={posterImage}
+            alt={event.nombre}
+            referrerPolicy="no-referrer"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[85vh] w-auto max-w-full rounded-2xl object-contain shadow-2xl"
+          />
+          <p className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-white/15 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-white backdrop-blur-md">
+            {event.nombre}
+          </p>
+        </div>
+      )}
     </div>
   )
 }

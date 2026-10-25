@@ -2,12 +2,12 @@
 
 export const dynamic = "force-dynamic"
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { EventsTable } from "./events-table"
 import { EventForm } from "./event-form"
 import { PostEventForm } from "./post-event-form"
-import { type EventRecord, type EventPayload, getAdminEvents, getEventById, toggleEventVisibility, createEvent, updateEvent, deleteEvent } from "@/lib/events"
+import { type EventRecord, type EventPayload, getAdminEvents, getEventById, toggleEventVisibility, cancelEvent, createEvent, updateEvent, deleteEvent, fetchAllEventIds } from "@/lib/events"
 import { nextPrefixedId } from "@/lib/ids"
 import { useAlert } from "@/components/global-alert"
 import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
@@ -29,15 +29,17 @@ export default function AdminEventsPage() {
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") ?? "")
   const debouncedSearch = useDebouncedValue(searchQuery, 400)
   const [activeTipo, setActiveTipo] = useState<string>(() => searchParams.get("tipo") ?? "all")
+  const [activeEstado, setActiveEstado] = useState<string>(() => searchParams.get("estado") ?? "all")
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [fetchingEventId, setFetchingEventId] = useState<string | null>(null)
+  const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [error, setError] = useState("")
   const listRef = useRef<HTMLDivElement>(null)
 
   const { showAlert } = useAlert()
 
-  const syncUrl = useCallback((p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string) => {
+  const syncUrl = useCallback((p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string, estado?: string) => {
     const qs = new URLSearchParams()
     qs.set("page", String(p))
     qs.set("per_page", String(pp))
@@ -45,6 +47,7 @@ export default function AdminEventsPage() {
     else if (vis === "hidden") qs.set("is_visible", "false")
     if (search && search.trim()) qs.set("search", search.trim())
     if (tipo && tipo !== "all") qs.set("tipo", tipo)
+    if (estado && estado !== "all") qs.set("estado", estado)
     router.replace(`?${qs.toString()}`, { scroll: false })
   }, [router])
 
@@ -66,8 +69,8 @@ export default function AdminEventsPage() {
     }
   }
 
-  // Contrato B: GET /api/admin/event?search=&tipo=&page=&per_page=[&is_visible=]
-  const loadEvents = useCallback(async (p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string) => {
+  // Contrato B: GET /api/admin/event?search=&tipo=&estado=&page=&per_page=[&is_visible=]
+  const loadEvents = useCallback(async (p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string, estado?: string) => {
     try {
       setIsLoading(true)
       setError("")
@@ -77,6 +80,7 @@ export default function AdminEventsPage() {
         isVisible: vis === "all" ? undefined : vis === "visible",
         search,
         tipo: !tipo || tipo === "all" ? undefined : tipo,
+        estado: !estado || estado === "all" ? undefined : estado,
       })
       setEvents(paged.data)
       setMeta(paged.meta)
@@ -98,17 +102,17 @@ export default function AdminEventsPage() {
         "Visibilidad actualizada",
         isVisible ? "El evento ahora es visible en la vitrina." : "El evento ahora está oculto en la vitrina."
       )
-      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
+      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
     } catch (err) {
-      loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
+      loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
       const msg = err instanceof Error ? err.message : "No se pudo cambiar la visibilidad del evento."
       showAlert("error", "Error de visibilidad", msg)
     }
   }
 
   useEffect(() => {
-    loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
-  }, [page, perPage, visibility, debouncedSearch, activeTipo, loadEvents])
+    loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
+  }, [page, perPage, visibility, debouncedSearch, activeTipo, activeEstado, loadEvents])
 
   // Al cambiar search (debounced), filtro, visibilidad o perPage → page=1 + URL + scroll.
   // Se omite el primer render para no pisar ?page= de un link compartido.
@@ -116,42 +120,61 @@ export default function AdminEventsPage() {
   useEffect(() => {
     if (firstReset.current) { firstReset.current = false; return }
     setPage(1)
-    syncUrl(1, perPage, visibility, debouncedSearch, activeTipo)
+    syncUrl(1, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch, activeTipo, visibility, perPage])
-
-  const tipoOptions = useMemo(() => {
-    const list = Array.from(new Set(events.map((e) => e.tipo).filter(Boolean))).sort()
-    if (activeTipo !== "all" && !list.includes(activeTipo)) list.push(activeTipo)
-    return list.sort()
-  }, [events, activeTipo])
+  }, [debouncedSearch, activeTipo, activeEstado, visibility, perPage])
 
   const handlePageChange = (p: number) => {
     setPage(p)
-    syncUrl(p, perPage, visibility, debouncedSearch, activeTipo)
+    syncUrl(p, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
   const handlePerPageChange = (pp: number) => {
     setPerPage(pp)
     setPage(1)
-    syncUrl(1, pp, visibility, debouncedSearch, activeTipo)
+    syncUrl(1, pp, visibility, debouncedSearch, activeTipo, activeEstado)
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
   const handleVisibilityChange = (vis: VisibilityFilter) => {
     setVisibility(vis)
     setPage(1)
-    syncUrl(1, perPage, vis, debouncedSearch, activeTipo)
+    syncUrl(1, perPage, vis, debouncedSearch, activeTipo, activeEstado)
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
   const handleTipoChange = (v: string) => {
     setActiveTipo(v)
     setPage(1)
-    syncUrl(1, perPage, visibility, debouncedSearch, v)
+    syncUrl(1, perPage, visibility, debouncedSearch, v, activeEstado)
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const handleEstadoChange = (v: string) => {
+    setActiveEstado(v)
+    setPage(1)
+    syncUrl(1, perPage, visibility, debouncedSearch, activeTipo, v)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const handleCancelEvent = async (event: EventRecord, cancelado: boolean, motivo?: string) => {
+    setCancellingId(event.id)
+    try {
+      await cancelEvent(event.id, { cancelado, motivo })
+      showAlert(
+        "success",
+        cancelado ? "Evento cancelado" : "Evento reactivado",
+        cancelado ? `“${event.nombre}” ahora muestra su marca de cancelado.` : `“${event.nombre}” volvió al estado automático por fechas.`,
+      )
+      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "No se pudo cambiar la cancelación del evento."
+      showAlert("error", "Error de cancelación", msg)
+    } finally {
+      setCancellingId(null)
+    }
   }
 
   const handleDeleteEvent = async (event: EventRecord) => {
@@ -161,13 +184,27 @@ export default function AdminEventsPage() {
       await deleteEvent(event.id)
       showAlert("success", "Evento eliminado", `El evento "${event.nombre}" fue eliminado exitosamente.`)
     } catch (error) {
-      loadEvents(page, perPage, visibility, debouncedSearch, activeTipo) // Revert on failure
+      loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado) // Revert on failure
       const msg = error instanceof Error ? error.message : "No se pudo eliminar el evento. Inténtalo de nuevo."
       showAlert("error", "Error al eliminar", msg)
     }
   }
 
-  const nextEventId = nextPrefixedId(events.map((e) => e.id), "EVT", 3)
+  // Consecutivo global: uno más que el ÚLTIMO registrado (todos los IDs del
+  // servidor), no el máximo de la página actual. Se calcula al abrir "Nuevo".
+  const [allEventIds, setAllEventIds] = useState<string[]>([])
+  const nextEventId = nextPrefixedId(allEventIds.length > 0 ? allEventIds : events.map((e) => e.id), "EV", 3)
+
+  const handleAddEvent = useCallback(async () => {
+    setCurrentEvent(null)
+    try {
+      const ids = await fetchAllEventIds()
+      if (ids.length > 0) setAllEventIds(ids)
+    } catch {
+      // Sin red para el barrido: se usa la página actual como respaldo (el 400 reintenta).
+    }
+    setView("form")
+  }, [])
 
   const handleSaveEvent = async (payload: EventPayload) => {
     setIsSaving(true)
@@ -175,9 +212,9 @@ export default function AdminEventsPage() {
       if (currentEvent) {
         await updateEvent(currentEvent.id, payload)
       } else {
-        // id_evento VARCHAR(15) manual requerido (EVT-XXX consecutivo del form)
+        // id_evento VARCHAR(15) manual requerido (EV-XXX consecutivo del form)
         if (!payload.id_evento?.trim()) {
-          showAlert("warning", "ID requerido", "El ID del evento (EVT-XXX) es obligatorio.")
+          showAlert("warning", "ID requerido", "El ID del evento (EV-XXX) es obligatorio.")
           return
         }
         try {
@@ -186,10 +223,11 @@ export default function AdminEventsPage() {
           // Respaldo 400 por duplicado: reintenta con el siguiente consecutivo
           const msg = err instanceof Error ? err.message : ""
           if (/400/.test(msg) && /id_|duplic|unique|ya existe/i.test(msg)) {
-            const retryId = nextPrefixedId([...events.map((e) => e.id), payload.id_evento], "EVT", 3).full
+            const knownIds = allEventIds.length > 0 ? allEventIds : events.map((e) => e.id)
+            const retryId = nextPrefixedId([...knownIds, payload.id_evento], "EV", 3).full
             await createEvent({ ...payload, id_evento: retryId })
             showAlert("success", "Evento creado", `El ID estaba duplicado. Se registró con ${retryId}.`)
-            await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
+            await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
             setView("table")
             setCurrentEvent(null)
             return
@@ -197,7 +235,7 @@ export default function AdminEventsPage() {
           throw err
         }
       }
-      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
+      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
       setView("table")
       showAlert(
         "success",
@@ -219,7 +257,7 @@ export default function AdminEventsPage() {
   const handleSavePostEvent = async (asistentes: string, impacto: string) => {
     try {
       // await savePostEventService(currentEvent?.id, asistentes, impacto)
-      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo)
+      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
       setView("table")
       showAlert("success", "Registro post-evento", "Los resultados del evento han sido guardados exitosamente.")
       setCurrentEvent(null)
@@ -236,7 +274,7 @@ export default function AdminEventsPage() {
         <EventForm
           editingEvent={currentEvent}
           nextIdNum={nextEventId.num}
-          existingIds={events.map((e) => e.id)}
+          existingIds={allEventIds.length > 0 ? allEventIds : events.map((e) => e.id)}
           onSave={handleSaveEvent}
           isSaving={isSaving}
           onBack={() => {
@@ -286,11 +324,13 @@ export default function AdminEventsPage() {
         onServerSearchChange={setSearchQuery}
         serverTipo={activeTipo}
         onServerTipoChange={handleTipoChange}
-        tipoOptions={tipoOptions}
+        serverEstado={activeEstado}
+        onServerEstadoChange={handleEstadoChange}
+        onCancel={handleCancelEvent}
+        cancellingId={cancellingId}
         metaTotal={meta.total}
         onAdd={() => {
-          setCurrentEvent(null)
-          setView("form")
+          void handleAddEvent()
         }}
         onEdit={handleEditEvent}
         onDelete={handleDeleteEvent}

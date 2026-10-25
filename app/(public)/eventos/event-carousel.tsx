@@ -4,31 +4,15 @@ import { useState, useCallback, useEffect, useRef } from "react"
 import Link from "next/link"
 import { ArrowUpRight, CalendarDays, MapPin, ChevronLeft, ChevronRight } from "lucide-react"
 import useEmblaCarousel from "embla-carousel-react"
-import { gdriveUrl, type EventRecord } from "@/lib/events"
+import { gdriveUrl, EVENT_FALLBACK_IMAGE, type EventRecord } from "@/lib/events"
 import { cn } from "@/lib/utils"
 
-// Imágenes de fallback con distintas paletas cromáticas para testear el degradado dinámico
-const FALLBACK_IMAGES = [
-  "https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?w=800&h=1000&fit=crop", // Festividad dorada / ámbar
-  "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800&h=1000&fit=crop", // Concierto rojo vino / borgoña
-  "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&h=1000&fit=crop", // Luces neón violeta / púrpura
-  "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?w=800&h=1000&fit=crop", // Parque verde esmeralda / naturaleza
-  "https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?w=800&h=1000&fit=crop", // Festival nocturno azul medianoche
-  "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&h=1000&fit=crop", // Noche cálida ocre / dorada
-  "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=800&h=1000&fit=crop", // Carnaval cultural carmesí
-  "https://images.unsplash.com/photo-1506157786151-b8491531f063?w=800&h=1000&fit=crop", // Atardecer turquesa y naranja
-]
+// Una sola foto fallback (como Atractivos) + paleta acorde.
+const FALLBACK_IMAGE = EVENT_FALLBACK_IMAGE
 
-// Paletas predeterminadas de respaldo que armonizan con cada fallback
+// Paleta predeterminada de respaldo que armoniza con el fallback
 const FALLBACK_PALETTES = [
   "rgb(38, 20, 8)",    // Ámbar profundo
-  "rgb(42, 10, 18)",   // Rojo vino / vino tinto
-  "rgb(28, 12, 44)",   // Violeta oscuro
-  "rgb(10, 32, 20)",   // Esmeralda bosque
-  "rgb(12, 22, 42)",   // Azul medianoche
-  "rgb(40, 24, 6)",    // Dorado tostado
-  "rgb(44, 14, 12)",   // Carmesí profundo
-  "rgb(12, 34, 38)",   // Turquesa oscuro
 ]
 
 function formatCarouselDate(dateString: string) {
@@ -51,23 +35,17 @@ interface EventCarouselCardProps {
 }
 
 function EventCarouselCard({ event, index }: EventCarouselCardProps) {
-  const fallbackImg = FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]
+  const fallbackImg = FALLBACK_IMAGE
   const fallbackColor = FALLBACK_PALETTES[index % FALLBACK_PALETTES.length]
   const [dominantColor, setDominantColor] = useState<string>(fallbackColor)
 
-  const isOldGenericImage =
-    !event.imageUrl ||
-    (event.imageUrl.includes("photo-1533174072545-7a4b6ad7a6c3") && index > 0)
-
-  const initialImage = isOldGenericImage ? fallbackImg : (gdriveUrl(event.imageUrl) || fallbackImg)
+  // Una sola foto fallback (como Atractivos): sin portada ni fotos → EVENT_FALLBACK_IMAGE.
+  const initialImage = gdriveUrl(event.imageUrl) || fallbackImg
   const [imageSrc, setImageSrc] = useState(initialImage)
 
   useEffect(() => {
-    const isGeneric =
-      !event.imageUrl ||
-      (event.imageUrl.includes("photo-1533174072545-7a4b6ad7a6c3") && index > 0)
-    setImageSrc(isGeneric ? fallbackImg : (gdriveUrl(event.imageUrl) || fallbackImg))
-  }, [event.imageUrl, fallbackImg, index])
+    setImageSrc(gdriveUrl(event.imageUrl) || fallbackImg)
+  }, [event.imageUrl])
 
   // Extraer el color predominante de la imagen mediante Canvas
   const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
