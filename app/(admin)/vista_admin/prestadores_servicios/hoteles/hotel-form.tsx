@@ -3,9 +3,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Loader2, ArrowLeft, Save, Building2, MapPin } from "lucide-react"
+import { Loader2, ArrowLeft, Save, Building2, MapPin, User, Phone, Mail, MessageCircle, Instagram, Facebook, Globe, BedDouble, FileText } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
-import { IdField } from "@/app/(admin)/vista_admin/components/id-field"
 import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
 import type { Hotel } from "../types"
@@ -131,17 +130,6 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
-        if (!hotel) {
-            if (!/^\d{1,11}$/.test(idNum.trim())) {
-                showAlert("warning", "ID inválido", "El consecutivo del hotel debe ser numérico (HOT-XXX, máx. 15 caracteres).")
-                return
-            }
-            const clean = idNum.trim().padStart(3, "0")
-            if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `hot-${clean}`.toLowerCase())) {
-                showAlert("warning", "ID duplicado", `El ID HOT-${clean} ya existe. Usa el siguiente sugerido.`)
-                return
-            }
-        }
 
         if (hotel) {
             const isConfirmed = await confirm({
@@ -214,8 +202,6 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
 
             <form onSubmit={handleSubmit} className="p-6 space-y-8">
 
-                <IdField label="ID Hotel" prefix="HOT" editId={(hotel as any)?.rawId || null} nextIdNum={nextIdNum} existingIds={existingIds} value={idNum} onChange={setIdNum} inputId="id_hotel" />
-
                 {/* 1. INFORMACIÓN GENERAL */}
                 <motion.section
                     variants={container}
@@ -223,22 +209,23 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <h3 className="text-lg font-semibold ">
-                        Información General
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">1</span>
+                        <h3 className="text-lg font-semibold">Información General</h3>
+                    </div>
                     <p className="text-sm text-gray-500 mb-6">
                         Completa la información básica del establecimiento
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
                         {[
-                            { label: "Nombre", key: "nombre", placeholder: "Hotel Los Alpes" },
-                            { label: "RNT", key: "rnt", placeholder: "12345" },
-                            { label: "Dirección", key: "direccion", placeholder: "Cra 14 #12-30 Sogamoso" },
-                            { label: "Nombre Contacto", key: "nombre_contacto", placeholder: "Juan Pérez" }
+                            { label: "Nombre", key: "nombre", placeholder: "Hotel Los Alpes", icon: Building2, required: true },
+                            { label: "RNT", key: "rnt", placeholder: "12345", icon: FileText, required: true },
+                            { label: "Dirección", key: "direccion", placeholder: "Cra 14 #12-30 Sogamoso", icon: MapPin, required: true },
+                            { label: "Nombre Contacto", key: "nombre_contacto", placeholder: "Juan Pérez", icon: User, required: false }
                         ].map((f) => (
-                            <motion.div key={f.key} variants={item}>
-                                <Label>{f.label}</Label>
+                            <motion.div key={f.key} variants={item} className="space-y-2">
+                                <Label className="flex items-center gap-1.5 text-sm font-medium"><f.icon className="h-4 w-4 text-[#6b1d1d]" /> {f.label} {f.required && <span className="text-red-500">*</span>}</Label>
                                 <Input
                                     placeholder={f.placeholder}
                                     value={getString(f.key as DataKeys)}
@@ -266,9 +253,10 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <h3 className="text-lg font-semibold mb-4">
-                        Habitaciones
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">2</span>
+                        <h3 className="text-lg font-semibold">Habitaciones</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-4 gap-4">
                         {[
@@ -277,8 +265,8 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                             { label: "Dobles", key: "n_habitaciones_dobles" },
                             { label: "Suites", key: "n_habitaciones_suites" }
                         ].map((f) => (
-                            <motion.div key={f.key} variants={item}>
-                                <Label>{f.label}</Label>
+                            <motion.div key={f.key} variants={item} className="space-y-2">
+                                <Label className="flex items-center gap-1.5 text-sm font-medium"><BedDouble className="h-4 w-4 text-[#6b1d1d]" /> {f.label}</Label>
                                 <Input
                                     type="number"
                                     value={getNumber(f.key as DataKeys)}
@@ -295,9 +283,10 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
 
                 {/* 3. SERVICIOS */}
                 <motion.section className="bg-white p-6 rounded-2xl border">
-                    <h3 className="text-lg font-semibold mb-4">
-                        Servicios
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">3</span>
+                        <h3 className="text-lg font-semibold">Servicios</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-4 gap-4">
 
@@ -331,9 +320,10 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
 
                 {/* 4. INSPECCIONES */}
                 <motion.section className="bg-white p-6 rounded-2xl border">
-                    <h3 className="text-lg font-semibold mb-4">
-                        Inspecciones
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
+                        <h3 className="text-lg font-semibold">Inspecciones</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-2 gap-4">
 
@@ -416,14 +406,15 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
 
                 {/* 5. CONTACTO */}
                 <motion.section className="bg-white p-6 rounded-2xl border">
-                    <h3 className="text-lg font-semibold mb-4">
-                        Contacto y Redes
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">5</span>
+                        <h3 className="text-lg font-semibold">Contacto y Redes</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-3 gap-4">
 
-                        <div>
-                            <Label>Celular *</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Phone className="h-4 w-4 text-[#6b1d1d]" /> Celular <span className="text-red-500">*</span></Label>
                             <Input
                                 value={getString("celular")}
                                 onChange={(e) => {
@@ -435,8 +426,8 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                             />
                         </div>
 
-                        <div>
-                            <Label>Correo</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Mail className="h-4 w-4 text-[#6b1d1d]" /> Correo</Label>
                             <Input
                                 placeholder="hotel@email.com"
                                 value={getString("correo" as DataKeys)}
@@ -447,8 +438,8 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                             />
                         </div>
 
-                        <div>
-                            <Label>WhatsApp</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><MessageCircle className="h-4 w-4 text-[#6b1d1d]" /> WhatsApp</Label>
                             <Input
                                 value={getString("whatsapp")}
                                 onChange={(e) => {
@@ -460,8 +451,8 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                             />
                         </div>
 
-                        <div>
-                            <Label>Instagram</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Instagram className="h-4 w-4 text-[#6b1d1d]" /> Instagram</Label>
                             <Input
                                 placeholder="@hotel_ejemplo"
                                 value={getString("instagram" as DataKeys)}
@@ -472,8 +463,8 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                             />
                         </div>
 
-                        <div>
-                            <Label>Facebook</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Facebook className="h-4 w-4 text-[#6b1d1d]" /> Facebook</Label>
                             <Input
                                 placeholder="Https://facebook.com/hotel.ejemplo"
                                 value={getString("facebook" as DataKeys)}
@@ -484,8 +475,8 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                             />
                         </div>
 
-                        <div>
-                            <Label>Sitio Web</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Globe className="h-4 w-4 text-[#6b1d1d]" /> Sitio Web</Label>
                             <Input
                                 placeholder="https://hotel-ejemplo.com"
                                 value={getString("web" as DataKeys)}
@@ -505,16 +496,17 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <h3 className="text-lg font-semibold mb-2">
-                        Descripción del Alojamiento
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">6</span>
+                        <h3 className="text-lg font-semibold">Descripción del Alojamiento</h3>
+                    </div>
 
                     <p className="text-sm text-gray-500 mb-4">
                         Agrega una breve descripción del hotel, su ambiente, servicios destacados
                         o cualquier información importante que ayude a los usuarios a conocerlo mejor.
                     </p>
 
-                    <motion.div variants={item}>
+                    <motion.div variants={item} className="space-y-2">
                         <Textarea
                             placeholder="Ej: Hotel ubicado en zona central, ideal para turismo familiar. Cuenta con ambiente tranquilo, servicio 24h y desayuno incluido..."
                             value={getString("observaciones" as DataKeys)}
@@ -529,10 +521,13 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
 
                 {/*7. UBICACIÓN EN MAPA */}
                 <section className="bg-white p-6 rounded-2xl border shadow-sm">
-                    <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
-                        <MapPin className="h-5 w-5 text-[#6b1d1d]" />
-                        Ubicación en el mapa
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">7</span>
+                        <h3 className="text-lg font-semibold flex items-center gap-2">
+                            <MapPin className="h-5 w-5 text-[#6b1d1d]" />
+                            Ubicación en el mapa
+                        </h3>
+                    </div>
                     <p className="text-sm text-gray-500 mb-5">
                         Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
                     </p>

@@ -39,3 +39,37 @@ export function isDuplicateIdError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err ?? "").toLowerCase()
   return /400/.test(msg) && /id_|duplic|unique|ya existe/.test(msg)
 }
+
+/** Suma 1 al consecutivo numérico de un ID con prefijo (ATR-009 -> ATR-010). */
+export function bumpPrefixedId(pk: string): string {
+  const m = pk.match(/^(.*?-)(\d+)$/)
+  if (!m) return pk
+  const [, prefix, num] = m
+  return `${prefix}${String(parseInt(num, 10) + 1).padStart(num.length, "0")}`
+}
+
+/**
+ * Reintenta una creación ante 400 por ID duplicado: incrementa el consecutivo
+ * y vuelve a intentar hasta `maxAttempts` veces. Devuelve el resultado, el ID
+ * finalmente usado y si hubo reintento (para avisar en el alert de éxito).
+ */
+export async function retryOnDuplicateId<T>(
+  initialId: string,
+  run: (id: string) => Promise<T>,
+  maxAttempts = 5,
+): Promise<{ result: T; usedId: string; retried: boolean }> {
+  let id = initialId
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const result = await run(id)
+      return { result, usedId: id, retried: id !== initialId }
+    } catch (err) {
+      if (attempt < maxAttempts - 1 && isDuplicateIdError(err)) {
+        id = bumpPrefixedId(id)
+        continue
+      }
+      throw err
+    }
+  }
+  throw new Error(`El ID ${initialId} ya existe. Usa el siguiente consecutivo.`)
+}

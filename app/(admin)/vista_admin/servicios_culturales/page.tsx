@@ -22,6 +22,7 @@ import {
   getProfileTypesSc,
   createProfileTypeSc,
   deleteProfileTypeSc,
+  fetchAllCulturalServiceIds,
   type CulturalService,
   type ArtisticArea,
   type ProfileTypeSc,
@@ -29,6 +30,7 @@ import {
 import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
+import { bustQuery, cachedQuery } from "@/lib/query-cache"
 import { getPublicoDirigidoCatalog, type CatalogItem } from "@/lib/catalogs"
 
 import { CulturalServicesTable } from "../servicios_culturales/cultural-services-table"
@@ -67,6 +69,34 @@ export default function CulturalServicesPage() {
   const [manageAreasOpen, setManageAreasOpen] = useState(false)
   const [manageProfilesOpen, setManageProfilesOpen] = useState(false)
   const [editingService, setEditingService] = useState<CulturalService | null>(null)
+
+  // Consecutivo global (todos los IDs del servidor) + estadísticas globales
+  // (todos los registros, sin página ni filtros).
+  const [allServiceIds, setAllServiceIds] = useState<number[]>([])
+  const [stats, setStats] = useState<{
+    total: number
+    visible: number
+    hidden: number
+  } | null>(null)
+
+  const fetchStats = useCallback(async () => {
+    try {
+      const [t, v, h] = await Promise.all([
+        getCulturalServicesPage({ page: 1, perPage: 1, admin: true }),
+        getCulturalServicesPage({ page: 1, perPage: 1, admin: true, isVisible: true }),
+        getCulturalServicesPage({ page: 1, perPage: 1, admin: true, isVisible: false }),
+      ])
+      setStats({ total: t.meta.total, visible: v.meta.total, hidden: h.meta.total })
+    } catch {
+      // Estadísticas opcionales: la tabla usa el respaldo por página.
+    }
+  }, [])
+
+  // Fresco + invalida caché (mutaciones). El montaje usa la versión cacheada.
+  const loadStats = useCallback(async () => {
+    bustQuery("stats:culturales")
+    await fetchStats()
+  }, [fetchStats])
 
   const { showAlert } = useAlert()
   const { confirm } = useConfirmation()
@@ -128,6 +158,11 @@ export default function CulturalServicesPage() {
     loadAllData(true, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
   }, [page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico, loadAllData])
 
+  // Estadísticas globales: se cargan una vez por sesión (caché 60s).
+  useEffect(() => {
+    cachedQuery("stats:culturales", fetchStats, 60_000).catch(() => {})
+  }, [fetchStats])
+
   // Al cambiar search (debounced) o filtros exactos → page=1 + URL + scroll.
   // Se omite el primer render para no pisar ?page= de un link compartido.
   const firstReset = useRef(true)
@@ -171,10 +206,16 @@ export default function CulturalServicesPage() {
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
-  const openCreateDialog = () => {
+  const openCreateDialog = useCallback(async () => {
     setEditingService(null)
+    try {
+      const ids = await fetchAllCulturalServiceIds()
+      if (ids.length > 0) setAllServiceIds(ids)
+    } catch {
+      // Sin red para el barrido: se usa la página actual como respaldo.
+    }
     setView("form")
-  }
+  }, [])
 
   const openEditDialog = async (service: CulturalService) => {
     try {
@@ -189,7 +230,10 @@ export default function CulturalServicesPage() {
     }
   }
 
-  const nextServiceId = services.reduce((max, s) => Math.max(max, s.id_servicio_cultural || 0), 0) + 1
+  const knownServiceIds = allServiceIds.length > 0
+    ? allServiceIds
+    : services.map((s) => s.id_servicio_cultural)
+  const nextServiceId = knownServiceIds.reduce((max, s) => Math.max(max, Number(s) || 0), 0) + 1
 
   const handleSave = async (formData: FormData) => {
     try {
@@ -197,25 +241,37 @@ export default function CulturalServicesPage() {
         await updateCulturalService(editingService.id, formData)
         showAlert("success", "Actualizado", "Ficha cultural actualizada con éxito.")
       } else {
-        try {
-          await createCulturalService(formData)
-        } catch (err: any) {
-          // Respaldo 400 por ID duplicado: reintenta con el siguiente consecutivo
-          if (/400/.test(err?.message || "") && /id_|duplic|unique|ya existe/i.test(err?.message || "")) {
-            const retryId = services.reduce((max, s) => Math.max(max, s.id_servicio_cultural || 0), 0) + 1
-            formData.set("id_servicio_cultural", String(retryId))
+        // Reintentos ante 400 por ID duplicado: incrementa el consecutivo y
+        // reintenta hasta 5 veces (carrera con otro admin o filtro activo).
+        let usedId: string = String(formData.get("id_servicio_cultural") ?? "")
+        let retried = false
+        for (let attempt = 0; attempt < 5; attempt++) {
+          try {
             await createCulturalService(formData)
-            showAlert("success", "Registrado", `El ID estaba duplicado. Se registró con ${retryId}.`)
-            setView("table")
-            await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
-            return
+            break
+          } catch (err: any) {
+            const msg = err?.message || ""
+            if (/400/.test(msg) && /id_|duplic|unique|ya existe/i.test(msg) && attempt < 4) {
+              const next = (Number(formData.get("id_servicio_cultural")) || nextServiceId) + 1
+              formData.set("id_servicio_cultural", String(next))
+              usedId = String(next)
+              retried = true
+              continue
+            }
+            throw err
           }
-          throw err
         }
-        showAlert("success", "Registrado", "Nuevo servicio cultural guardado con éxito.")
+        showAlert(
+          "success",
+          "Registrado",
+          retried
+            ? `El ID estaba duplicado. Se registró con ${usedId}.`
+            : "Nuevo servicio cultural guardado con éxito."
+        )
       }
       setView("table")
       await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
+      loadStats()
     } catch (err: any) {
       showAlert("error", "Error al guardar", err.message || "Hubo un problema procesando la solicitud.")
     }
@@ -232,6 +288,7 @@ export default function CulturalServicesPage() {
         isVisible ? "El servicio ahora es visible en la vitrina." : "El servicio ahora está oculto en la vitrina."
       )
       await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
+      loadStats()
     } catch (err: unknown) {
       setServices((prev) => prev.map((s) => (s.id === service.id ? { ...s, is_visible: !isVisible } : s)))
       showAlert("error", "Error de visibilidad", err instanceof Error ? err.message : "No se pudo cambiar la visibilidad.")
@@ -255,6 +312,7 @@ export default function CulturalServicesPage() {
       await deleteCulturalService(service.id)
       showAlert("success", "Eliminado", "El registro cultural ha sido eliminado permanentemente.")
       await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
+      loadStats()
     } catch (err: any) {
       showAlert("error", "Error al eliminar", err.message || "Ocurrió un error en el servidor.")
     } finally {
@@ -319,14 +377,6 @@ export default function CulturalServicesPage() {
 
       {view === "table" ? (
         <>
-          <TableToolbar
-            perPage={perPage}
-            onPerPage={handlePerPageChange}
-            visibility={visibility}
-            onVisibility={handleVisibilityChange}
-            showVisibility
-            disabled={isLoading}
-          />
           <CulturalServicesTable
             services={services}
             areas={areas}
@@ -342,6 +392,17 @@ export default function CulturalServicesPage() {
             serverPublico={serverPublico}
             onServerFilter={handleServerFilter}
             metaTotal={meta.total}
+            stats={stats}
+            toolbar={
+              <TableToolbar
+                perPage={perPage}
+                onPerPage={handlePerPageChange}
+                visibility={visibility}
+                onVisibility={handleVisibilityChange}
+                showVisibility
+                disabled={isLoading}
+              />
+            }
             onEdit={openEditDialog}
             onDelete={handleDeleteService}
             onToggleVisibility={handleToggleVisibility}
@@ -359,7 +420,7 @@ export default function CulturalServicesPage() {
           profiles={profiles}
           publicos={publicos}
           nextId={nextServiceId}
-          existingIds={services.map((s) => s.id_servicio_cultural)}
+          existingIds={knownServiceIds}
           onSave={handleSave}
           onBack={() => setView("table")}
           onManageAreas={() => setManageAreasOpen(true)}

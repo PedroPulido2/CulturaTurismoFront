@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
+import dynamic from "next/dynamic"
 import { CheckCircle2, Loader2, X, ArrowLeft, Upload, CalendarDays, MapPin, User, Phone, Users, Landmark, FileText, ClipboardList, Images, Star } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -12,8 +13,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { gdriveUrl, normalizeStatus, normalizeTipo, EVENT_TIPOS, type EventPayload, type EventRecord } from "@/lib/events"
-import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
+import type { Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
+
+// El mapa (Leaflet) es pesado: se carga solo en el cliente y bajo demanda para
+// no frenar la apertura del formulario.
+const InteractiveMapPicker = dynamic(
+  () => import("@/app/(admin)/vista_admin/components/interactive-map-picker").then((m) => m.InteractiveMapPicker),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center rounded-2xl border border-gray-200 bg-gray-50">
+        <Loader2 className="h-6 w-6 animate-spin text-[#6b1d1d]" />
+        <span className="ml-2 text-sm text-gray-500">Cargando mapa...</span>
+      </div>
+    ),
+  }
+)
 
 export type EventFormState = Omit<EventPayload, "fotos" | "fotosAEliminar" | "idFotoPortada"> & {
   fotos: File[]
@@ -74,10 +90,6 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
   const [dragActive, setDragActive] = useState(false)
   const [idNum, setIdNum] = useState(nextIdNum || "")
   const isEditing = !!editingEvent
-  const idDuplicate =
-    !isEditing && idNum.trim() !== "" && (existingIds || []).some(
-      (e) => String(e).trim().toLowerCase() === `ev-${idNum.trim().padStart(3, "0")}`.toLowerCase()
-    )
 
   // Estado para coordenadas del mapa
   const [coords, setCoords] = useState<Coordinates | null>(null)
@@ -234,18 +246,6 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
       return
     }
 
-    if (!editingEvent) {
-      if (!/^\d{1,11}$/.test(idNum.trim())) {
-        showAlert("warning", "ID inválido", "El consecutivo del evento debe ser numérico (máx. 15 caracteres con EV-).")
-        return
-      }
-      const cleanNum = idNum.trim().padStart(3, "0")
-      if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `ev-${cleanNum}`.toLowerCase())) {
-        showAlert("warning", "ID duplicado", `El ID EV-${cleanNum} ya existe. Usa el siguiente sugerido.`)
-        return
-      }
-    }
-
     // Confirmación al editar
     if (editingEvent) {
       const isConfirmed = await confirm({
@@ -275,59 +275,32 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="bg-slate-50 rounded-2xl border shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
       {/* Header Institucional */}
-      <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-6 py-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={onBack} className="text-white hover:bg-white/10 cursor-pointer">
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Volver
-          </Button>
+      <div className="relative bg-gradient-to-br from-[#651b1b] via-[#842828] to-[#b83d3d] p-6 overflow-hidden">
+        <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
+        <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
+        <div className="flex justify-between items-center relative z-10">
           <div>
-            <h2 className="text-xl font-bold text-white">
-              {editingEvent ? "Editar Evento" : "Registro de Evento"}
+            <h2 className="text-3xl font-bold text-white flex items-center gap-2">
+              <CalendarDays className="h-7 w-7" />
+              {editingEvent ? "Editar Evento" : "Nuevo Evento"}
             </h2>
-            <p className="text-white/70 text-sm">
+            <p className="text-white/80 mt-1">
               {editingEvent
                 ? "Modifica la información y multimedia del evento"
                 : "Registra un nuevo evento en la agenda municipal"}
             </p>
           </div>
+          <Button type="button" onClick={onBack} className="bg-white/10 hover:bg-white/20 text-white rounded-xl">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Volver
+          </Button>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="p-6 space-y-8">
 
-        {/* Section 0: Identificador */}
-        <section className="rounded-xl border border-gray-200 bg-slate-50 p-4">
-          <h3 className="text-sm font-semibold text-gray-900 mb-3">Identificador del evento</h3>
-          {isEditing ? (
-            <div className="inline-flex items-center gap-2 rounded-lg bg-white border border-gray-200 px-3 py-2 text-sm font-mono font-semibold text-gray-800">
-              {editingEvent?.id}
-            </div>
-          ) : (
-            <div>
-              <Label htmlFor="id_evento" className="text-gray-700">
-                ID Evento <span className="text-red-500">*</span>
-              </Label>
-              <div className="mt-1 flex max-w-xs items-center gap-2">
-                <span className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-mono font-semibold text-gray-700">EV-</span>
-                <Input
-                  id="id_evento"
-                  inputMode="numeric"
-                  value={idNum}
-                  onChange={(e) => setIdNum(e.target.value.replace(/\D/g, "").slice(0, 11))}
-                  placeholder={nextIdNum || "001"}
-                  className="font-mono"
-                />
-              </div>
-              <p className="mt-1 text-xs text-gray-500">
-                Consecutivo automático sugerido: <span className="font-mono font-semibold">EV-{nextIdNum}</span>. Puedes editarlo.
-              </p>
-              {idDuplicate && <p className="mt-1 text-xs font-medium text-red-600">Ese ID ya existe. Usa otro consecutivo.</p>}
-            </div>
-          )}
-        </section>
 
         {/* Section 1: Información Básica */}
         <section>

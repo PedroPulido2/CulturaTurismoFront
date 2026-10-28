@@ -21,20 +21,22 @@ export function PerPageSelector({
   value,
   onChange,
   disabled,
+  compact = false,
 }: {
   value: number;
   onChange: (perPage: number) => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   return (
-    <div className="flex items-center gap-2 text-sm text-gray-600">
+    <div className={cn("flex items-center gap-2 text-gray-600", compact ? "text-xs" : "text-sm")}>
       <span className="hidden sm:inline">Mostrar</span>
       <Select
         value={String(value)}
         onValueChange={(v) => onChange(Number(v))}
         disabled={disabled}
       >
-        <SelectTrigger className="h-9 w-[90px] bg-white" aria-label="Registros por página">
+        <SelectTrigger className={cn("bg-white", compact ? "h-8 w-[70px] text-xs" : "h-9 w-[90px]")} aria-label="Registros por página">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -56,16 +58,18 @@ export function VisibilityFilterSelect({
   value,
   onChange,
   disabled,
+  compact = false,
 }: {
   value: VisibilityFilter;
   onChange: (v: VisibilityFilter) => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   return (
-    <div className="flex items-center gap-2 text-sm text-gray-600">
+    <div className={cn("flex items-center gap-2 text-gray-600", compact ? "text-xs" : "text-sm")}>
       <span className="hidden sm:inline">Estado</span>
       <Select value={value} onValueChange={(v) => onChange(v as VisibilityFilter)} disabled={disabled}>
-        <SelectTrigger className="h-9 w-[150px] bg-white" aria-label="Filtrar por estado">
+        <SelectTrigger className={cn("bg-white", compact ? "h-8 w-[120px] text-xs" : "h-9 w-[150px]")} aria-label="Filtrar por estado">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -151,6 +155,8 @@ export function TableToolbar({
   showVisibility,
   disabled,
   children,
+  leading,
+  compactSecondary = false,
 }: {
   perPage: number;
   onPerPage: (n: number) => void;
@@ -159,13 +165,20 @@ export function TableToolbar({
   showVisibility?: boolean;
   disabled?: boolean;
   children?: React.ReactNode;
+  /** Bloque principal a la izquierda (p. ej. filtro de categorías). */
+  leading?: React.ReactNode;
+  /** Achica los selectores secundarios (mostrar/estado). */
+  compactSecondary?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-3 border-b border-gray-200 bg-gray-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-wrap items-center gap-3">
-        <PerPageSelector value={perPage} onChange={onPerPage} disabled={disabled} />
+      {leading && (
+        <div className="min-w-0 flex-1">{leading}</div>
+      )}
+      <div className={cn("flex flex-wrap items-center gap-3", leading && "sm:justify-end")}>
+        <PerPageSelector value={perPage} onChange={onPerPage} disabled={disabled} compact={compactSecondary} />
         {showVisibility && visibility !== undefined && onVisibility && (
-          <VisibilityFilterSelect value={visibility} onChange={onVisibility} disabled={disabled} />
+          <VisibilityFilterSelect value={visibility} onChange={onVisibility} disabled={disabled} compact={compactSecondary} />
         )}
         {children}
       </div>

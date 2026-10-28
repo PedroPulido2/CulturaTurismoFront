@@ -6,9 +6,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Loader2, ArrowLeft, Save, Briefcase, MapPin } from "lucide-react"
+import { Loader2, ArrowLeft, Save, Briefcase, MapPin, Phone, Mail, User, Users, Award, Building2, IdCard, Globe, MessageCircle, Instagram, Facebook } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
-import { IdField } from "@/app/(admin)/vista_admin/components/id-field"
 import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
 import type { Agencia } from "../types"
@@ -121,17 +120,6 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
-        if (!agencia) {
-            if (!/^\d{1,11}$/.test(idNum.trim())) {
-                showAlert("warning", "ID inválido", "El consecutivo de la agencia debe ser numérico (AGE-XXX, máx. 15 caracteres).")
-                return
-            }
-            const clean = idNum.trim().padStart(3, "0")
-            if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `age-${clean}`.toLowerCase())) {
-                showAlert("warning", "ID duplicado", `El ID AGE-${clean} ya existe. Usa el siguiente sugerido.`)
-                return
-            }
-        }
 
         if (agencia) {
             const isConfirmed = await confirm({
@@ -150,7 +138,7 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
             await onSave({
                 ...data,
                 categoria: "Agencia" as const,
-                ...(agencia ? {} : { pkId: `AGE-${idNum.trim().padStart(3, "0")}` }),
+                ...(agencia ? {} : { pkId: `AGE-${(idNum || nextIdNum || "001").trim().padStart(3, "0")}` }),
                 latitud: coords?.lat ?? null,
                 longitud: coords?.lng ?? null,
                 imageFiles: newImages.map((img) => img.file),
@@ -204,8 +192,6 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
 
             <form onSubmit={handleSubmit} className="p-6 space-y-8">
 
-                <IdField label="ID Agencia" prefix="AGE" editId={(agencia as any)?.rawId || null} nextIdNum={nextIdNum} existingIds={existingIds} value={idNum} onChange={setIdNum} inputId="id_agencia" />
-
                 {/* 1. INFORMACIÓN LEGAL Y COMERCIAL */}
                 <motion.section
                     variants={container}
@@ -213,14 +199,15 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <h3 className="text-lg font-semibold mb-4">
-                        Información Legal
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">1</span>
+                        <h3 className="text-lg font-semibold">Información Legal</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
 
-                        <motion.div variants={item}>
-                            <Label>Nombre Comercial *</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Briefcase className="h-4 w-4 text-[#6b1d1d]" /> Nombre Comercial <span className="text-red-500">*</span></Label>
                             <Input
                                 placeholder="Agencia Viajes El Sol"
                                 value={getString("nombre")}
@@ -229,8 +216,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>NIT *</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><IdCard className="h-4 w-4 text-[#6b1d1d]" /> NIT <span className="text-red-500">*</span></Label>
                             <Input
                                 placeholder="900123456-7"
                                 value={getString("nit")}
@@ -239,8 +226,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>RNT (Registro Nacional de Turismo) *</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Award className="h-4 w-4 text-[#6b1d1d]" /> RNT (Registro Nacional de Turismo) <span className="text-red-500">*</span></Label>
                             <Input
                                 placeholder="12345"
                                 value={getString("rnt")}
@@ -252,8 +239,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>Representante Legal</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><User className="h-4 w-4 text-[#6b1d1d]" /> Representante Legal</Label>
                             <Input
                                 placeholder="Carlos Ruiz"
                                 value={getString("representante_legal")}
@@ -262,8 +249,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>Tipo de Agencia *</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Building2 className="h-4 w-4 text-[#6b1d1d]" /> Tipo de Agencia <span className="text-red-500">*</span></Label>
                             <Select
                                 value={getString("tipo")}
                                 onValueChange={(value) => setField("tipo", value)}
@@ -279,8 +266,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             </Select>
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>N° de Empleados / Asociados</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Users className="h-4 w-4 text-[#6b1d1d]" /> N° de Empleados / Asociados</Label>
                             <Input
                                 type="number"
                                 placeholder="5"
@@ -293,8 +280,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </motion.div>
 
-                        <motion.div variants={item} className="md:col-span-2 lg:col-span-3">
-                            <Label>Dirección</Label>
+                        <motion.div variants={item} className="md:col-span-2 lg:col-span-3 space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><MapPin className="h-4 w-4 text-[#6b1d1d]" /> Dirección</Label>
                             <Input
                                 placeholder="Cra 14 #12-30 Sogamoso"
                                 value={getString("direccion" as DataKeys)}
@@ -312,13 +299,14 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <h3 className="text-lg font-semibold mb-4">
-                        Especialidad y Cobertura
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">2</span>
+                        <h3 className="text-lg font-semibold">Especialidad y Cobertura</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-2 gap-4">
-                        <motion.div variants={item}>
-                            <Label>Especialidad Turística</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Award className="h-4 w-4 text-[#6b1d1d]" /> Especialidad Turística</Label>
                             <Input
                                 placeholder="Ej: Ecoturismo, Turismo cultural, Histórico, Aventura..."
                                 value={getString("especialidad_turistica")}
@@ -327,8 +315,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>Destinos Principales</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Globe className="h-4 w-4 text-[#6b1d1d]" /> Destinos Principales</Label>
                             <Input
                                 placeholder="Ej: Sugamuxi, Laguna de Tota, Páramo de Ocetá..."
                                 value={getString("destinos_principales")}
@@ -341,14 +329,15 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
 
                 {/* 3. CONTACTO Y REDES */}
                 <motion.section className="bg-white p-6 rounded-2xl border">
-                    <h3 className="text-lg font-semibold mb-4">
-                        Contacto y Redes Digitales
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">3</span>
+                        <h3 className="text-lg font-semibold">Contacto y Redes Digitales</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-3 gap-4">
 
-                        <div>
-                            <Label>Celular *</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Phone className="h-4 w-4 text-[#6b1d1d]" /> Celular <span className="text-red-500">*</span></Label>
                             <Input
                                 value={getString("celular")}
                                 onChange={(e) => {
@@ -360,8 +349,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </div>
 
-                        <div>
-                            <Label>Correo</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Mail className="h-4 w-4 text-[#6b1d1d]" /> Correo</Label>
                             <Input
                                 placeholder="agencia@email.com"
                                 value={getString("correo")}
@@ -370,8 +359,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </div>
 
-                        <div>
-                            <Label>WhatsApp</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><MessageCircle className="h-4 w-4 text-[#6b1d1d]" /> WhatsApp</Label>
                             <Input
                                 value={getString("whatsapp")}
                                 onChange={(e) => {
@@ -383,8 +372,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </div>
 
-                        <div>
-                            <Label>Instagram</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Instagram className="h-4 w-4 text-[#6b1d1d]" /> Instagram</Label>
                             <Input
                                 placeholder="@agencia_ejemplo"
                                 value={getString("instagram")}
@@ -393,8 +382,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </div>
 
-                        <div>
-                            <Label>Facebook</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Facebook className="h-4 w-4 text-[#6b1d1d]" /> Facebook</Label>
                             <Input
                                 placeholder="https://facebook.com/agencia"
                                 value={getString("facebook")}
@@ -403,8 +392,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </div>
 
-                        <div>
-                            <Label>Sitio Web</Label>
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Globe className="h-4 w-4 text-[#6b1d1d]" /> Sitio Web</Label>
                             <Input
                                 placeholder="https://agencia-ejemplo.com"
                                 value={getString("web")}
@@ -422,15 +411,16 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <h3 className="text-lg font-semibold mb-2">
-                        Observaciones / Descripción
-                    </h3>
+                    <div className="flex items-center gap-3 mb-2">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
+                        <h3 className="text-lg font-semibold">Observaciones / Descripción</h3>
+                    </div>
 
                     <p className="text-sm text-gray-500 mb-4">
                         Agrega una breve descripción de la agencia de viajes, sus servicios principales, tipos de destinos que ofrece, el tipo de experiencia que brinda a los viajeros y cualquier información relevante que ayude a los usuarios a conocerla mejor.
                     </p>
 
-                    <motion.div variants={item}>
+                    <motion.div variants={item} className="space-y-2">
                         <Textarea
                             placeholder="Ej: Agencia de Viajes con servicios de turismo. Ofrecemos viajes a lugares turiísticos, playas, parques, montañas, etc. Nuestros servicios son personalizados y adaptados a las necesidades de cada viajero."
                             value={getString("observaciones" as DataKeys)}
@@ -438,17 +428,17 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                                 setField("observaciones" as DataKeys, e.target.value)
                             }
                             rows={4}
-                            className="rounded-xl mt-2 resize-none placeholder:text-gray-300"
+                            className="rounded-xl resize-none placeholder:text-gray-300"
                         />
                     </motion.div>
                 </motion.section>
 
                 {/* 5. UBICACIÓN EN MAPA */}
                 <section className="bg-white p-6 rounded-2xl border shadow-sm">
-                    <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
-                        <MapPin className="h-5 w-5 text-[#6b1d1d]" />
-                        Ubicación en el mapa
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">5</span>
+                        <h3 className="text-lg font-semibold">Ubicación en el mapa</h3>
+                    </div>
                     <p className="text-sm text-gray-500 mb-5">
                         Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
                     </p>

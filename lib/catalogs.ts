@@ -1,6 +1,7 @@
 "use client";
 
 import { apiUrl } from "./api";
+import { bustQuery, bustQueryPrefix, cachedQuery } from "./query-cache";
 
 export type CatalogItem = {
   id: string;
@@ -37,15 +38,28 @@ function normalizeList(json: unknown): CatalogItem[] {
     .filter((i) => i.id && i.nombre);
 }
 
-/** Catálogos de lectura pública (sin token). Fallback [] si el back no los expone. */
+/** Catálogos de lectura pública (sin token). Fallback [] si el back no los expone.
+ * Se cachean 5 minutos (con vuelos compartidos) porque casi no cambian. */
 async function fetchCatalog(route: string): Promise<CatalogItem[]> {
-  try {
-    const res = await fetch(apiUrl(route), { headers: { Accept: "application/json" } });
-    if (!res.ok) return [];
-    return normalizeList(await res.json().catch(() => null));
-  } catch {
-    return [];
-  }
+  return cachedQuery(
+    `cat:${route}`,
+    async () => {
+      try {
+        const res = await fetch(apiUrl(route), { headers: { Accept: "application/json" } });
+        if (!res.ok) return [];
+        return normalizeList(await res.json().catch(() => null));
+      } catch {
+        return [];
+      }
+    },
+    5 * 60_000,
+  );
+}
+
+/** Invalida el caché de un catálogo (o todos si no se indica ruta). */
+export function bustCatalog(route?: string): void {
+  if (route) bustQuery(`cat:${route}`)
+  else bustQueryPrefix("cat:")
 }
 
 export const getTiposCocinaCatalog = () => fetchCatalog("tipos-cocina");

@@ -41,6 +41,16 @@ interface EventsTableProps {
   serverEstado?: string
   onServerEstadoChange?: (v: string) => void
   metaTotal?: number
+  // Toolbar (Mostrar por página + Estado) y estadísticas globales: se renderizan
+  // DENTRO del contenedor para mantener la estética del módulo.
+  toolbar?: React.ReactNode
+  stats?: {
+    total: number
+    programados: number
+    enCurso: number
+    finalizados: number
+    cancelados: number
+  } | null
 }
 
 function getStatusBadge(estado: string) {
@@ -74,7 +84,7 @@ function formatDate(dateString: string) {
   }).format(date)
 }
 
-export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDelete, onToggleVisibility, onCancel, cancellingId, onPostEvent, onAdd, serverSearch, onServerSearchChange, serverTipo, onServerTipoChange, serverEstado, onServerEstadoChange, metaTotal }: EventsTableProps) {
+export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDelete, onToggleVisibility, onCancel, cancellingId, onPostEvent, onAdd, serverSearch, onServerSearchChange, serverTipo, onServerTipoChange, serverEstado, onServerEstadoChange, metaTotal, toolbar, stats }: EventsTableProps) {
   const [localSearch, setLocalSearch] = useState("")
   const { confirm } = useConfirmation()
 
@@ -84,12 +94,16 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
   const tipoFilter = serverTipo ?? "all"
   const estadoFilter = serverEstado ?? "all"
 
-  // Métricas de la página actual + total desde meta del server (post-filtro)
-  const countTotal = metaTotal ?? events.length
-  const countProgramados = events.filter((e) => e.estado === "Programado").length
-  const countEnCurso = events.filter((e) => e.estado === "En curso").length
-  const countFinalizados = events.filter((e) => e.estado === "Finalizado").length
-  const countCancelados = events.filter((e) => e.estado === "Cancelado").length
+  // Métricas globales: se prefiere el conteo del servidor (backend con
+  // paginación); si el servidor no devuelve meta (total 0), los datos en
+  // estado ya están completos y se calculan localmente.
+  const serverOk = !!stats && stats.total > 0
+  const s = serverOk ? (stats as NonNullable<typeof stats>) : null
+  const countTotal = s ? s.total : events.length
+  const countProgramados = s ? s.programados : events.filter((e) => e.estado === "Programado").length
+  const countEnCurso = s ? s.enCurso : events.filter((e) => e.estado === "En curso").length
+  const countFinalizados = s ? s.finalizados : events.filter((e) => e.estado === "Finalizado").length
+  const countCancelados = s ? s.cancelados : events.filter((e) => e.estado === "Cancelado").length
 
   const filteredEvents = events
 
@@ -152,10 +166,10 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
         </div>
       </div>
 
-      <br />
+      {toolbar}
 
-      {/* Tarjetas de Métricas (página actual; total desde meta post-filtro) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-5 mr-5 ml-5">
+      {/* Tarjetas de Métricas (globales: todos los registros) */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-5 mr-5 ml-5 mt-5">
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
           <p className="text-sm font-medium text-gray-500 mb-1">Total Eventos</p>
           <p className="text-2xl font-bold text-gray-900">{isLoading ? "..." : countTotal}</p>

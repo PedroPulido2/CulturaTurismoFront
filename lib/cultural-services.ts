@@ -6,6 +6,8 @@
 "use client"
 
 import { apiUrl, getAuthHeaders } from "./api"
+import { bustQuery, cachedQuery } from "./query-cache"
+import { bustCatalog } from "./catalogs"
 import { parseMeta, type Paged } from "./pagination"
 import { buildListQuery } from "./list-query"
 
@@ -279,6 +281,28 @@ export async function getCulturalServices(opts?: { isVisible?: boolean; page?: n
   return paged.data;
 }
 
+/**
+ * Todos los IDs de servicio cultural (admin, sin filtros) para calcular el
+ * consecutivo global: el sugerido al crear es uno más que el último registrado,
+ * no el máximo de la página actual. Recorre páginas de 50 (tope 40).
+ */
+export async function fetchAllCulturalServiceIds(): Promise<number[]> {
+  const ids: number[] = [];
+  let page = 1;
+  const MAX_PAGES = 40;
+  for (;;) {
+    const paged = await getCulturalServicesPage({ page, perPage: 50, admin: true });
+    for (const s of paged.data) {
+      if (typeof s.id_servicio_cultural === "number" && !Number.isNaN(s.id_servicio_cultural)) {
+        ids.push(s.id_servicio_cultural);
+      }
+    }
+    if (page >= paged.meta.last_page || page >= MAX_PAGES) break;
+    page += 1;
+  }
+  return ids;
+}
+
 export async function getCulturalServiceById(id: number | string): Promise<CulturalService | null> {
   const response = await fetch(apiUrl(`/cultural-services/${encodeURIComponent(String(id))}`), {
     headers: { Accept: "application/json", ...getAuthHeaders() },
@@ -294,34 +318,46 @@ export async function getCulturalServiceById(id: number | string): Promise<Cultu
 }
 
 export async function getArtisticAreas(): Promise<ArtisticArea[]> {
-  const response = await fetch(apiUrl("/areas-artisticas"), {
-    headers: { Accept: "application/json" },
-  })
-  const data = await readJson(response)
-  if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudieron cargar las áreas artísticas."))
-  }
-  return extractList(data).map((r) => ({
-    id: Number(r.id_area_artistica ?? r.id ?? 0),
-    id_area_artistica: Number(r.id_area_artistica ?? r.id ?? 0),
-    nombre: String(r.nombre ?? ""),
-  }))
+  return cachedQuery(
+    "admin:areas-artisticas",
+    async () => {
+      const response = await fetch(apiUrl("/areas-artisticas"), {
+        headers: { Accept: "application/json" },
+      })
+      const data = await readJson(response)
+      if (!response.ok) {
+        throw new Error(getMessage(data, "No se pudieron cargar las áreas artísticas."))
+      }
+      return extractList(data).map((r) => ({
+        id: Number(r.id_area_artistica ?? r.id ?? 0),
+        id_area_artistica: Number(r.id_area_artistica ?? r.id ?? 0),
+        nombre: String(r.nombre ?? ""),
+      }))
+    },
+    5 * 60_000,
+  )
 }
 
 /** "Tipos de perfil" del panel = catálogo /tipos-servicio del backend. */
 export async function getProfileTypesSc(): Promise<ProfileTypeSc[]> {
-  const response = await fetch(apiUrl("/tipos-servicio"), {
-    headers: { Accept: "application/json" },
-  })
-  const data = await readJson(response)
-  if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudieron cargar los tipos de servicio."))
-  }
-  return extractList(data).map((r) => ({
-    id: Number(r.id_tipo_servicio ?? r.id ?? 0),
-    id_tipo_perfil_sc: Number(r.id_tipo_servicio ?? r.id ?? 0),
-    nombre: String(r.nombre ?? ""),
-  }))
+  return cachedQuery(
+    "admin:tipos-servicio",
+    async () => {
+      const response = await fetch(apiUrl("/tipos-servicio"), {
+        headers: { Accept: "application/json" },
+      })
+      const data = await readJson(response)
+      if (!response.ok) {
+        throw new Error(getMessage(data, "No se pudieron cargar los tipos de servicio."))
+      }
+      return extractList(data).map((r) => ({
+        id: Number(r.id_tipo_servicio ?? r.id ?? 0),
+        id_tipo_perfil_sc: Number(r.id_tipo_servicio ?? r.id ?? 0),
+        nombre: String(r.nombre ?? ""),
+      }))
+    },
+    5 * 60_000,
+  )
 }
 
 /* ------------------------------- Escritura ------------------------------ */
@@ -490,6 +526,8 @@ export async function createArtisticArea(nombre: string) {
   if (!response.ok) {
     throw new Error(getMessage(data, "No se pudo crear el área artística."))
   }
+  bustQuery("admin:areas-artisticas")
+  bustCatalog("areas-artisticas")
   return data
 }
 
@@ -502,6 +540,8 @@ export async function deleteArtisticArea(id: number | string) {
   if (!response.ok) {
     throw new Error(getMessage(data, "No se pudo eliminar el área artística."))
   }
+  bustQuery("admin:areas-artisticas")
+  bustCatalog("areas-artisticas")
   return data
 }
 
@@ -515,6 +555,8 @@ export async function createProfileTypeSc(nombre: string) {
   if (!response.ok) {
     throw new Error(getMessage(data, "No se pudo crear el tipo de servicio."))
   }
+  bustQuery("admin:tipos-servicio")
+  bustCatalog("tipos-servicio")
   return data
 }
 
@@ -527,5 +569,7 @@ export async function deleteProfileTypeSc(id: number | string) {
   if (!response.ok) {
     throw new Error(getMessage(data, "No se pudo eliminar el tipo de servicio."))
   }
+  bustQuery("admin:tipos-servicio")
+  bustCatalog("tipos-servicio")
   return data
 }

@@ -18,12 +18,13 @@ export function CulturalServiceCard({ service }: CulturalServiceCardProps) {
   const [isHovered, setIsHovered] = useState(false)
 
   // Portada: url_foto (top-level) > foto is_portada > fotos[0].
+  // Sin foto se usa la misma imagen de respaldo de Atractivos.
   const imageUrl = coverImage(service as unknown as Record<string, unknown>)
-    || "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=800"
+    || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800"
   const nombre = service.nombre || "Sin nombre"
   const cleanNombre = nombre.trim().replace(/\s+/g, " ")
   const truncateTitle = (text: string, maxChars: number) =>
-    text.length <= maxChars ? text : text.slice(0, maxChars).trimEnd() + "....."
+    text.length <= maxChars ? text : text.slice(0, maxChars).trimEnd() + "..."
   // Vista normal: muy reducido. Hover/click: reducido pero menos.
   const collapsedTitle = truncateTitle(cleanNombre, 26)
   const expandedTitle = truncateTitle(cleanNombre, 42)
@@ -47,7 +48,7 @@ export function CulturalServiceCard({ service }: CulturalServiceCardProps) {
           alt={nombre}
           loading="lazy"
           referrerPolicy="no-referrer"
-          onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=800" }}
+          onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800" }}
           className={cn(
             "absolute inset-0 h-full w-full object-cover transition-all duration-700 group-hover:scale-110",
             isExpanded

@@ -405,6 +405,24 @@ export async function getEvents(opts?: { page?: number; perPage?: number; search
 }
 
 /**
+ * Todos los eventos públicos (vitrina, sin filtros) para el carrusel y el
+ * banner de próximos: deben considerar SIEMPRE el catálogo completo, no la
+ * página actual del listado. Recorre páginas de 50 (tope 40).
+ */
+export async function fetchAllPublicEvents(): Promise<EventRecord[]> {
+  const all: EventRecord[] = [];
+  let page = 1;
+  const MAX_PAGES = 40;
+  for (;;) {
+    const paged = await getEvents({ page, perPage: 50 });
+    all.push(...paged.data);
+    if (paged.data.length === 0 || page >= paged.meta.last_page || page >= MAX_PAGES) break;
+    page += 1;
+  }
+  return all;
+}
+
+/**
  * Todos los IDs de evento (admin, sin filtro de visibilidad) para calcular el
  * consecutivo global: el sugerido al crear es uno más que el último registrado,
  * no el máximo de la página actual. Recorre páginas de 50 (tope 40).

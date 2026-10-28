@@ -260,7 +260,7 @@ export default function HomePage() {
   return (
     <main className="text-gray-900 bg-gray-50 font-sans overflow-hidden">
       {/* HERO SECTION */}
-      <section className="min-h-[min(1250px,100svh)] relative flex items-center bg-[#1c3329] text-white overflow-hidden">
+      <section className="min-h-[92svh] sm:min-h-[min(1250px,100svh)] relative flex items-center bg-[#1c3329] text-white overflow-hidden">
         <div className="absolute inset-0 w-full h-full" aria-hidden="true">
           {heroImages.map((image, index) => (
             <img
@@ -276,12 +276,12 @@ export default function HomePage() {
         <div className="absolute z-[1] text-[#d6ad58] pointer-events-none opacity-[.14] w-[270px] h-[270px] right-[8%] top-[12%]">
           <MuiscaSunIcon className="h-full w-full" />
         </div>
-        <div className="relative z-[2] w-[min(1280px,calc(100%-64px))] mx-auto pt-[120px] pb-[145px] max-w-[1280px]">
+        <div className="relative z-[2] w-[min(1280px,calc(100%-64px))] mx-auto pt-[104px] pb-[110px] max-w-[1280px] sm:pt-[120px] sm:pb-[145px]">
           <div className="inline-flex gap-[9px] items-center px-[15px] py-[10px] border border-[rgba(255,255,255,.28)] bg-[rgba(255,255,255,.1)] backdrop-blur-[12px] rounded-[999px] text-[.82rem]">
             <MapPin size={15} className="text-[#d6ad58]" /> Boyacá, Colombia
           </div>
           <p className="mt-[36px] mb-[8px] text-[#e4c77e] text-[.76rem] tracking-[.23em] uppercase font-bold">Bienvenidos a</p>
-          <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold leading-tight tracking-tight max-w-[900px] my-0">
+          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-bold leading-tight tracking-tight max-w-[900px] my-0">
             Sogamoso <span className="block text-[#e1bd45]">Ciudad del Sol</span>
           </h1>
           <p className="max-w-[570px] mt-[27px] mb-0 text-[clamp(1rem,1.5vw,1.16rem)] leading-[1.85] text-[rgba(255,255,255,.86)]">
@@ -296,7 +296,7 @@ export default function HomePage() {
             </Button>
           </div>
         </div>
-        <div className="absolute z-[2] left-[max(32px,calc((100%-1280px)/2))] bottom-[34px] flex items-center gap-[18px] uppercase tracking-[.16em] text-[.66rem] text-[rgba(255,255,255,.75)]">
+        <div className="absolute z-[2] left-[max(32px,calc((100%-1280px)/2))] bottom-[34px] hidden md:flex items-center gap-[18px] uppercase tracking-[.16em] text-[.66rem] text-[rgba(255,255,255,.75)]">
           <span>Descubre lo que nos hace únicos</span>
           <div className="w-[65px] h-[1px] bg-[#d6ad58]" />
         </div>
@@ -313,7 +313,7 @@ export default function HomePage() {
             ))}
           </div>
         )}
-        <div className="absolute z-[2] right-[max(32px,calc((100%-1280px)/2))] bottom-[32px] flex gap-[10px] items-center text-[rgba(255,255,255,.6)] text-[.75rem]">
+        <div className="absolute z-[2] right-[max(32px,calc((100%-1280px)/2))] bottom-[32px] hidden md:flex gap-[10px] items-center text-[rgba(255,255,255,.6)] text-[.75rem]">
           <span className="text-white text-[1.2rem]">0{current + 1}</span>
           <i className="block h-[1px] w-[35px] bg-[rgba(255,255,255,.45)] not-italic" />
           0{heroImages.length}
@@ -331,7 +331,7 @@ export default function HomePage() {
             </h2>
             <p className="max-w-[620px] text-sm sm:text-base text-gray-500 leading-relaxed mx-auto mt-[18px] mb-0">Una ciudad donde la historia milenaria se encuentra con la belleza natural y la tradición viva.</p>
           </div>
-          <div className="grid grid-cols-[repeat(4,1fr)] gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(4,1fr)]">
             {highlights.map((highlight) => {
               const Icon = highlight.icon
               return (
@@ -350,8 +350,8 @@ export default function HomePage() {
 
       {/* COLLAGE Atractivos */}
       <section className="bg-[#6b1d1d] text-white pt-[112px] pb-[120px]">
-        <div className="w-[min(1280px,calc(100%-64px))] mx-auto grid grid-cols-[.8fr_1.4fr] gap-[60px] items-start">
-          <div className="sticky top-[100px] pt-[28px]">
+        <div className="w-[min(1280px,calc(100%-64px))] mx-auto grid grid-cols-1 gap-10 lg:grid-cols-[.8fr_1.4fr] lg:gap-[60px] items-start">
+          <div className="lg:sticky lg:top-[100px] pt-[28px]">
             <p className="text-[#e1bd45] uppercase tracking-[0.18em] text-xs font-semibold mt-0 mb-[18px]">Postales de nuestra tierra</p>
             <h2 className="text-3xl sm:text-4xl font-bold leading-tight tracking-tight m-0 max-w-[430px] text-white">
               Descubre la belleza <span className="block text-[#e1bd45]">de Sogamoso.</span>
@@ -359,12 +359,12 @@ export default function HomePage() {
             <p className="max-w-[390px] text-sm sm:text-base text-white/80 leading-relaxed mt-[22px]">Una ciudad de paisajes amplios, historias profundas y lugares que se quedan contigo.</p>
             <Link href={ROUTES.atractivos} className="inline-flex items-center gap-[10px] text-[#e1bd45] font-bold text-[.9rem] mt-[25px]">Ver atractivos <ArrowRight size={18} /></Link>
           </div>
-          <div className="grid grid-cols-[1.12fr_.88fr] grid-rows-[230px_230px_200px] gap-[14px]">
+          <div className="grid grid-cols-1 gap-[14px] sm:grid-cols-[1.12fr_.88fr] sm:grid-rows-[230px_230px_200px]">
             {collage.map((item, index) => (
               <Link
                 href={ROUTES.atractivos}
                 key={item.title}
-                className={`relative min-h-[180px] overflow-hidden rounded-2xl text-white bg-black/30 isolate ${item.size === "bento-main" ? "row-span-2" : ""} ${item.size === "bento-wide" ? "col-span-full" : ""}`}
+                className={`relative min-h-[180px] overflow-hidden rounded-2xl text-white bg-black/30 isolate ${item.size === "bento-main" ? "sm:row-span-2" : ""} ${item.size === "bento-wide" ? "col-span-full" : ""}`}
               >
                 <ImageWithFallback src={item.image} alt={item.title} className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 hover:scale-105" />
                 <div className="absolute inset-0 w-full h-full bg-[linear-gradient(0deg,rgba(13,28,22,0.82),transparent_75%)]" />
@@ -382,7 +382,7 @@ export default function HomePage() {
 
       {/* EVENTOS REALES */}
       <section className="w-[min(1280px,calc(100%-64px))] mx-auto pt-[150px] pb-[150px]">
-        <div className="flex justify-between items-end gap-[28px] mb-[42px]">
+        <div className="flex flex-wrap justify-between items-end gap-[28px] mb-[42px]">
           <SectionHeading kicker="Agenda viva" title="Lo que pasa" accent="próximamente." description="Planea tu visita alrededor de las experiencias que le dan vida a la ciudad." />
           <Link href={ROUTES.eventos} className="inline-flex items-center gap-[10px] text-[#6b1d1d] font-bold text-[.9rem] flex-shrink-0 mb-[8px]">Toda la agenda <ArrowUpRight size={18} /></Link>
         </div>
@@ -391,7 +391,7 @@ export default function HomePage() {
             <LoaderCircle className="animate-spin" /> Cargando próximos eventos…
           </div>
         ) : events.length ? (
-          <div className="grid grid-cols-[1.2fr_1fr_1fr] gap-[20px] items-stretch">
+          <div className="grid grid-cols-1 gap-[20px] sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr] items-stretch">
             {events.map((event, index) => {
               const date = formatDate(getDate(event))
               const image = getImage(event) || FALLBACK
@@ -433,14 +433,14 @@ export default function HomePage() {
 
       {/* DIRECTORIO EDITORIAL */}
       <section className="bg-[#1c3329] text-white py-[140px]">
-        <div className="w-[min(1280px,calc(100%-64px))] mx-auto grid grid-cols-[.85fr_1fr_1fr] gap-[24px] min-h-[560px] items-center">
+        <div className="w-[min(1280px,calc(100%-64px))] mx-auto grid grid-cols-1 gap-[24px] min-h-0 items-center lg:grid-cols-[.85fr_1fr_1fr] lg:min-h-[560px]">
           <div className="flex flex-col items-start justify-center pr-[30px] py-[36px]">
             <p className="text-[#e1bd45] uppercase tracking-[0.2em] text-xs font-semibold m-0 mb-[22px]">Experiencias y Anfitriones</p>
             <h2 className="text-4xl sm:text-5xl font-bold leading-tight tracking-tight m-0">Descubre el hogar <span className="block text-[#e1bd45]">lejos de casa.</span></h2>
             <p className="text-white/80 text-base leading-relaxed my-[24px]">Sumérgete en la auténtica hospitalidad de nuestra tierra, saborea cada rincón y encuentra alojamientos diseñados para hacer de tu estadía una memoria inolvidable en el corazón de Boyacá.</p>
             <Link href={ROUTES.prestadores} className="inline-flex items-center gap-[12px] px-[24px] py-[18px] text-white font-bold text-[.95rem] bg-[#6b1d1d] no-underline rounded-lg transition-transform hover:translate-y-[-2px]">Explorar todo el directorio <ArrowUpRight size={20} /></Link>
           </div>
-          <Link href={ROUTES.prestadores} className="relative min-h-[540px] overflow-hidden text-white bg-[#4c514b] block rounded-2xl group">
+          <Link href={ROUTES.prestadores} className="relative min-h-[380px] lg:min-h-[540px] overflow-hidden text-white bg-[#4c514b] block rounded-2xl group">
             <ImageWithFallback src={categoryCards[2].image} alt="Interior acogedor de un hospedaje" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
             <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(15,24,20,0.88),rgba(15,24,20,0.1)_70%)]" />
             <div className="absolute z-[1] bottom-[36px] left-[32px] right-[32px]">
@@ -450,7 +450,7 @@ export default function HomePage() {
               <small className="flex items-center gap-[8px] text-[#e1bd45] text-[.85rem] font-semibold">Ver alojamientos disponibles <ArrowUpRight size={16} /></small>
             </div>
           </Link>
-          <Link href={ROUTES.prestadores} className="relative min-h-[540px] overflow-hidden text-white bg-[#4c514b] block rounded-2xl group">
+          <Link href={ROUTES.prestadores} className="relative min-h-[380px] lg:min-h-[540px] overflow-hidden text-white bg-[#4c514b] block rounded-2xl group">
             <ImageWithFallback src="/images/attraction-lago-tota.jpg" alt="Restaurante acogedor" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
             <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(15,24,20,0.88),rgba(15,24,20,0.1)_70%)]" />
             <div className="absolute z-[1] bottom-[36px] left-[32px] right-[32px]">
@@ -465,7 +465,7 @@ export default function HomePage() {
 
       {/* SERVICIOS CULTURALES */}
       <section className="w-[min(1280px,calc(100%-64px))] mx-auto pt-[115px] pb-[120px]">
-        <div className="flex justify-between items-end gap-[28px] mb-[42px]">
+        <div className="flex flex-wrap justify-between items-end gap-[28px] mb-[42px]">
           <SectionHeading kicker="Aprender también es viajar" title="Manos que crean," accent="historias que viven." description="Experiencias para acercarte a los conocimientos, expresiones y prácticas que mantienen viva la identidad local." />
           <Link href={ROUTES.serviciosCulturales} className="inline-flex items-center gap-[10px] text-[#6b1d1d] font-bold text-[.9rem] flex-shrink-0 mb-[8px]">Ver todos los servicios <ArrowUpRight size={18} /></Link>
         </div>
@@ -474,7 +474,7 @@ export default function HomePage() {
             <LoaderCircle className="animate-spin" /> Explorando experiencias culturales…
           </div>
         ) : culturalServices.length ? (
-          <div className="grid grid-cols-[repeat(3,1fr)] gap-[20px]">
+          <div className="grid grid-cols-1 gap-[20px] sm:grid-cols-2 lg:grid-cols-[repeat(3,1fr)]">
             {culturalServices.map((service) => (
               <Link href={ROUTES.serviciosCulturales} key={String(service.id ?? service.servicio_id ?? getTitle(service))} className="bg-white border border-gray-200 rounded-2xl shadow-sm text-gray-900 block overflow-hidden">
                 <div className="h-[225px] relative overflow-hidden bg-gray-100">
@@ -511,8 +511,8 @@ export default function HomePage() {
             {stories.map((story, index) => {
               const Icon = story.icon
               return (
-                <article key={story.title} className={`grid gap-[clamp(35px,7vw,100px)] items-center ${index % 2 ? "grid-cols-[.9fr_1.1fr]" : "grid-cols-[1.1fr_.9fr]"}`}>
-                  <Link href={story.href} className={`block relative min-h-[350px] overflow-hidden rounded-2xl bg-black/25 ${index % 2 ? "order-2" : ""}`}>
+                <article key={story.title} className={`grid grid-cols-1 gap-[clamp(35px,7vw,100px)] items-center ${index % 2 ? "lg:grid-cols-[.9fr_1.1fr]" : "lg:grid-cols-[1.1fr_.9fr]"}`}>
+                  <Link href={story.href} className={`block relative min-h-[260px] lg:min-h-[350px] overflow-hidden rounded-2xl bg-black/25 ${index % 2 ? "lg:order-2" : ""}`}>
                     <ImageWithFallback src={story.image} alt={story.title} className="absolute inset-0 w-full h-full object-cover" />
                   </Link>
                   <div className="max-w-[500px]">
@@ -536,11 +536,11 @@ export default function HomePage() {
             <h2 className="text-3xl sm:text-4xl font-bold leading-tight tracking-tight m-0">Elige tu próxima <span className="block text-[#6b1d1d]">experiencia.</span></h2>
             <p className="max-w-[620px] text-sm sm:text-base text-gray-500 leading-relaxed mt-[18px] mb-0">Encuentra inspiración, organiza tu visita y descubre todo lo que Sogamoso tiene para ofrecer.</p>
           </div>
-          <div className="grid grid-cols-[repeat(4,1fr)] gap-[15px]">
+          <div className="grid grid-cols-1 gap-[15px] sm:grid-cols-2 lg:grid-cols-[repeat(4,1fr)]">
             {categoryCards.map((card) => {
               const Icon = card.icon
               return (
-                <Link href={card.href} key={card.title} className="relative block h-[340px] overflow-hidden rounded-2xl text-white bg-[#4c514b]">
+                <Link href={card.href} key={card.title} className="relative block h-[280px] sm:h-[340px] overflow-hidden rounded-2xl text-white bg-[#4c514b]">
                   <ImageWithFallback src={card.image} alt={card.title} className="absolute inset-0 w-full h-full object-cover" />
                   <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(12,25,20,0.88),rgba(12,25,20,0.02)_80%)]" />
                   <div className="absolute bottom-[25px] left-[22px] right-[20px]">

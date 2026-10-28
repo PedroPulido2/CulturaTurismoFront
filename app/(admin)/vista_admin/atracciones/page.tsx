@@ -48,6 +48,15 @@ interface AttractionsTableProps {
   serverCategory?: string
   onServerCategoryChange?: (v: string) => void
   metaTotal?: number
+  // Toolbar (Mostrar por página + Estado) y estadísticas globales: se renderizan
+  // DENTRO del contenedor para mantener la estética del módulo.
+  toolbar?: React.ReactNode
+  stats?: {
+    total: number
+    visible: number
+    hidden: number
+    byTipo: Record<string, number>
+  } | null
 }
 
 const categories = [
@@ -82,6 +91,8 @@ export function AttractionsTable({
   serverCategory,
   onServerCategoryChange,
   metaTotal,
+  toolbar,
+  stats,
 }: AttractionsTableProps) {
   const [localSearch, setLocalSearch] = useState("")
   const [localCategory, setLocalCategory] = useState("all")
@@ -108,6 +119,18 @@ export function AttractionsTable({
       onDelete(attraction.id)
     }
   }
+
+  // Estadísticas: se prefiere el conteo del servidor (backend con paginación);
+  // si el servidor no devuelve meta (total 0), los datos en estado ya están
+  // completos y se calculan localmente.
+  const serverOk = !!stats && stats.total > 0
+  const totalAttractions = serverOk ? (stats as NonNullable<typeof stats>).total : attractions.length
+  const countActive = serverOk ? (stats as NonNullable<typeof stats>).visible : attractions.filter((a) => a.is_visible).length
+  const countInactive = serverOk ? (stats as NonNullable<typeof stats>).hidden : attractions.filter((a) => !a.is_visible).length
+  const countCategories = serverOk
+    ? Object.values((stats as NonNullable<typeof stats>).byTipo).filter((n) => n > 0).length
+    : new Set(attractions.map((a) => a.category)).size
+  const effectiveMetaTotal = metaTotal && metaTotal > 0 ? metaTotal : attractions.length
 
   const getDriveImage = (url: string) => {
     const match = url.match(/[-\w]{25,}/);
@@ -138,30 +161,30 @@ export function AttractionsTable({
           </Button>
         </div>
       </div> 
-      <br />
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5 mr-5 ml-5">
+      {toolbar}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5 mr-5 ml-5 mt-5">
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Total Atractivos</p>
           <p className="text-2xl font-bold text-gray-900">
-            {isLoading ? "..." : (metaTotal ?? attractions.length)}
+            {isLoading ? "..." : totalAttractions}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Activos</p>
           <p className="text-2xl font-bold text-emerald-600">
-            {isLoading ? "..." : attractions.filter((a) => a.is_visible).length}
+            {isLoading ? "..." : countActive}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Inactivos</p>
           <p className="text-2xl font-bold text-gray-400">
-            {isLoading ? "..." : attractions.filter((a) => !a.is_visible).length}
+            {isLoading ? "..." : countInactive}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Categorías</p>
           <p className="text-2xl font-bold text-[#d4a84b]">
-            {isLoading ? "..." : new Set(attractions.map((a) => a.category)).size}
+            {isLoading ? "..." : countCategories}
           </p>
         </div>
       </div>
@@ -352,7 +375,7 @@ export function AttractionsTable({
           <p className="text-sm text-gray-600">
             Mostrando{" "}
             <span className="font-medium">{filteredAttractions.length}</span> de{" "}
-            <span className="font-medium">{metaTotal ?? attractions.length}</span> atractivos
+            <span className="font-medium">{effectiveMetaTotal}</span> atractivos
             {serverSearch !== undefined || serverCategory !== undefined ? " (filtro del servidor)" : ""}
           </p>
         </div>

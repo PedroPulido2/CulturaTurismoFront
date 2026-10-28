@@ -6,9 +6,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Loader2, ArrowLeft, Save, Compass, Plus } from "lucide-react"
+import { Loader2, ArrowLeft, Save, Compass, Plus, User, IdCard, Phone, Mail, Users, Award, Calendar, Briefcase, Languages, MapPin, FileText } from "lucide-react"
 import type { Guia } from "../types"
-import { IdField } from "@/app/(admin)/vista_admin/components/id-field"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
@@ -106,17 +105,6 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!validate()) return
-        if (!guia) {
-            if (!/^\d{1,11}$/.test(idNum.trim())) {
-                showAlert("warning", "ID inválido", "El consecutivo del guía debe ser numérico (GUI-XXX, máx. 15 caracteres).")
-                return
-            }
-            const clean = idNum.trim().padStart(3, "0")
-            if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `gui-${clean}`.toLowerCase())) {
-                showAlert("warning", "ID duplicado", `El ID GUI-${clean} ya existe. Usa el siguiente sugerido.`)
-                return
-            }
-        }
 
         if (guia) {
             const isConfirmed = await confirm({
@@ -135,7 +123,7 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
             await onSave({
                 ...data,
                 categoria: "Guia" as const,
-                ...(guia ? {} : { pkId: `GUI-${idNum.trim().padStart(3, "0")}` }),
+                ...(guia ? {} : { pkId: `GUI-${(idNum || nextIdNum || "001").trim().padStart(3, "0")}` }),
             } as any)
         } finally {
             setIsSubmitting(false)
@@ -184,8 +172,6 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
 
             <form onSubmit={handleSubmit} className="p-6 space-y-8">
 
-                <IdField label="ID Guía" prefix="GUI" editId={(guia as any)?.rawId || (guia as any)?.id || null} nextIdNum={nextIdNum} existingIds={existingIds} value={idNum} onChange={setIdNum} inputId="id_guia" />
-
                 {/* 1. INFORMACIÓN PERSONAL Y LEGAL */}
                 <motion.section
                     variants={container}
@@ -193,14 +179,15 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <h3 className="text-lg font-semibold mb-4">
-                        Información Personal
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">1</span>
+                        <h3 className="text-lg font-semibold">Información Personal</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
 
-                        <motion.div variants={item}>
-                            <Label>Nombres y Apellidos *</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><User className="h-4 w-4 text-[#6b1d1d]" /> Nombres y Apellidos <span className="text-red-500">*</span></Label>
                             <Input
                                 placeholder="Juan Pérez"
                                 value={getString("nombre")}
@@ -209,8 +196,8 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>N° Cédula / Documento *</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><IdCard className="h-4 w-4 text-[#6b1d1d]" /> N° Cédula / Documento <span className="text-red-500">*</span></Label>
                             <Input
                                 placeholder="1234567890"
                                 value={getString("n_cedula")}
@@ -222,8 +209,8 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>RNT (Registro Nacional de Turismo)</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Award className="h-4 w-4 text-[#6b1d1d]" /> RNT (Registro Nacional de Turismo)</Label>
                             <Input
                                 placeholder="12345"
                                 value={getString("rnt")}
@@ -235,8 +222,8 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>Celular *</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Phone className="h-4 w-4 text-[#6b1d1d]" /> Celular <span className="text-red-500">*</span></Label>
                             <Input
                                 placeholder="3001234567"
                                 value={getString("celular")}
@@ -248,8 +235,8 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>Correo Electrónico *</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Mail className="h-4 w-4 text-[#6b1d1d]" /> Correo Electrónico <span className="text-red-500">*</span></Label>
                             <Input
                                 type="email"
                                 placeholder="guia@email.com"
@@ -259,8 +246,8 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>Asociación o Gremio</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Users className="h-4 w-4 text-[#6b1d1d]" /> Asociación o Gremio</Label>
                             <Input
                                 placeholder="Ej: Corpoguias, Anato..."
                                 value={getString("asociacion")}
@@ -279,13 +266,14 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <h3 className="text-lg font-semibold mb-4">
-                        Perfil Profesional
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">2</span>
+                        <h3 className="text-lg font-semibold">Perfil Profesional</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-3 gap-4">
-                        <motion.div variants={item}>
-                            <Label>Años de Experiencia</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Briefcase className="h-4 w-4 text-[#6b1d1d]" /> Años de Experiencia</Label>
                             <Input
                                 type="number"
                                 placeholder="5"
@@ -298,8 +286,8 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>Disponibilidad Habitual</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Calendar className="h-4 w-4 text-[#6b1d1d]" /> Disponibilidad Habitual</Label>
                             <Input
                                 placeholder="Ej: Fines de semana, Tiempo completo..."
                                 value={getString("disponibilidad_habitual")}
@@ -308,8 +296,8 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>Público de Experiencia</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Users className="h-4 w-4 text-[#6b1d1d]" /> Público de Experiencia</Label>
                             <Input
                                 placeholder="Ej: Extranjeros, Tercera edad, Estudiantes..."
                                 value={getString("publico_tiene_experiencia")}
@@ -322,15 +310,16 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
 
                 {/* 3. HABILIDADES Y ESPECIALIDADES (BADGES) */}
                 <motion.section className="bg-white p-6 rounded-2xl border">
-                    <h3 className="text-lg font-semibold mb-4">
-                        Habilidades y Especialidades
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">3</span>
+                        <h3 className="text-lg font-semibold">Habilidades y Especialidades</h3>
+                    </div>
 
                     <div className="space-y-6">
                         {/* IDIOMAS */}
-                        <div>
-                            <Label className={`text-sm font-medium ${errors.idiomas ? "text-red-500" : "text-gray-700"}`}>
-                                Idiomas Dominados *
+                        <div className="space-y-2">
+                            <Label className={`flex items-center gap-1.5 text-sm font-medium ${errors.idiomas ? "text-red-500" : "text-gray-700"}`}>
+                                <Languages className="h-4 w-4 text-[#6b1d1d]" /> Idiomas Dominados <span className="text-red-500">*</span>
                             </Label>
                             <div className="flex flex-wrap gap-2 mt-3">
                                 {idiomasDisponibles.map((idioma) => {
@@ -358,9 +347,9 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                         <div className="w-full h-px bg-gray-100 my-4" />
 
                         {/* ESPECIALIDADES */}
-                        <div>
-                            <Label className="text-sm font-medium text-gray-700">
-                                Especialidades Turísticas
+                        <div className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                                <Award className="h-4 w-4 text-[#6b1d1d]" /> Especialidades Turísticas
                             </Label>
                             <div className="flex flex-wrap gap-2 mt-3">
                                 {especialidadesDisponibles.map((esp) => {
@@ -394,30 +383,31 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <h3 className="text-lg font-semibold mb-4">
-                        Operación Turística
-                    </h3>
+                    <div className="flex items-center gap-3 mb-4">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
+                        <h3 className="text-lg font-semibold">Operación Turística</h3>
+                    </div>
 
                     <div className="grid md:grid-cols-2 gap-6">
-                        <motion.div variants={item}>
-                            <Label>Principales Atractivos o Rutas</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><MapPin className="h-4 w-4 text-[#6b1d1d]" /> Principales Atractivos o Rutas</Label>
                             <Textarea
                                 placeholder="Menciona las rutas o atractivos en los que más opera..."
                                 value={getString("principales_atractivos")}
                                 onChange={(e) => setField("principales_atractivos", e.target.value)}
                                 rows={4}
-                                className="rounded-xl mt-2 resize-none placeholder:text-gray-300"
+                                className="rounded-xl resize-none placeholder:text-gray-300"
                             />
                         </motion.div>
 
-                        <motion.div variants={item}>
-                            <Label>Competencias Adicionales</Label>
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><FileText className="h-4 w-4 text-[#6b1d1d]" /> Competencias Adicionales</Label>
                             <Textarea
                                 placeholder="Ej: Primeros auxilios, RCP, Manejo de cuerdas, Certificaciones SENA..."
                                 value={getString("competencias_adicionales")}
                                 onChange={(e) => setField("competencias_adicionales", e.target.value)}
                                 rows={4}
-                                className="rounded-xl mt-2 resize-none placeholder:text-gray-300"
+                                className="rounded-xl resize-none placeholder:text-gray-300"
                             />
                         </motion.div>
                     </div>

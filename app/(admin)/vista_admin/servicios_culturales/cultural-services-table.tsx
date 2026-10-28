@@ -33,6 +33,14 @@ interface CulturalServicesTableProps {
   serverPublico?: string
   onServerFilter?: (kind: "area" | "tipo" | "publico", v: string) => void
   metaTotal?: number
+  // Toolbar (Mostrar por página + Estado) y estadísticas globales: se renderizan
+  // DENTRO del contenedor para mantener la estética del módulo.
+  toolbar?: React.ReactNode
+  stats?: {
+    total: number
+    visible: number
+    hidden: number
+  } | null
 }
 
 export function CulturalServicesTable({
@@ -54,6 +62,8 @@ export function CulturalServicesTable({
   serverPublico,
   onServerFilter,
   metaTotal,
+  toolbar,
+  stats,
 }: CulturalServicesTableProps) {
   const [localSearch, setLocalSearch] = useState("")
   // Contrato B: el back ya filtró (search + ids) antes del paginate(); sin filtro en cliente.
@@ -64,6 +74,15 @@ export function CulturalServicesTable({
   const selectedPublico = serverPublico ?? "all"
   const setFilter = onServerFilter ?? ((_kind: "area" | "tipo" | "publico", _v: string) => {})
   const filteredServices = services
+
+  // Estadísticas: se prefiere el conteo del servidor (backend con paginación);
+  // si el servidor no devuelve meta (total 0), los datos en estado ya están
+  // completos y se calculan localmente.
+  const serverOk = !!stats && stats.total > 0
+  const s = serverOk ? (stats as NonNullable<typeof stats>) : null
+  const totalRegistros = s ? s.total : services.length
+  const countActivos = s ? s.visible : services.filter((sv) => sv.is_visible).length
+  const countInactivos = s ? s.hidden : services.filter((sv) => !sv.is_visible).length
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -89,24 +108,26 @@ export function CulturalServicesTable({
         </div>
       </div>
 
-      {/* Tarjetas de Métricas */}
+      {toolbar}
+
+      {/* Tarjetas de Métricas (globales: todos los registros) */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-5 mx-5 mt-5">
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
           <p className="text-sm font-medium text-gray-500 mb-1">Total Registros</p>
           <p className="text-2xl font-bold text-gray-900">
-            {isLoading ? "..." : (metaTotal ?? services.length)}
+            {isLoading ? "..." : totalRegistros}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
           <p className="text-sm font-medium text-gray-500 mb-1">Activos</p>
           <p className="text-2xl font-bold text-emerald-600">
-            {isLoading ? "..." : services.filter((s) => s.is_visible).length}
+            {isLoading ? "..." : countActivos}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
           <p className="text-sm font-medium text-gray-500 mb-1">Inactivos</p>
           <p className="text-2xl font-bold text-gray-400">
-            {isLoading ? "..." : services.filter((s) => !s.is_visible).length}
+            {isLoading ? "..." : countInactivos}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
@@ -317,7 +338,7 @@ export function CulturalServicesTable({
       {!isLoading && (
         <div className="px-6 py-3 border-t border-gray-200 bg-gray-50">
           <p className="text-sm text-gray-600">
-            Mostrando <span className="font-medium">{filteredServices.length}</span> de <span className="font-medium">{metaTotal ?? services.length}</span> registros culturales (filtro del servidor)
+            Mostrando <span className="font-medium">{filteredServices.length}</span> de <span className="font-medium">{(metaTotal && metaTotal > 0 ? metaTotal : services.length)}</span> registros culturales (filtro del servidor)
           </p>
         </div>
       )}

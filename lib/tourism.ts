@@ -80,3 +80,33 @@ export async function getTourismPage(opts?: {
   const list: TourismItem[] = Array.isArray(result?.data) ? result.data : [];
   return { data: list, meta: parseMeta(result, page, perPage) };
 }
+
+/**
+ * Todos los IDs de atractivo (admin, sin filtros) para calcular el consecutivo
+ * global: el sugerido al crear es uno más que el último registrado, no el
+ * máximo de la página actual. Recorre páginas de 50 (tope 40).
+ */
+export async function fetchAllTourismIds(): Promise<string[]> {
+  const ids: string[] = [];
+  let page = 1;
+  const MAX_PAGES = 40;
+  for (;;) {
+    const qs = buildListQuery({ page, perPage: 50 });
+    const response = await fetch(apiUrl(`/admin/tourism${qs}`), {
+      headers: { Accept: "application/json", ...getAuthHeaders() },
+    });
+    if (!response.ok) break;
+    const data = await readJson(response);
+    const list: TourismItem[] = Array.isArray((data as { data?: unknown })?.data)
+      ? ((data as { data: TourismItem[] }).data)
+      : [];
+    for (const item of list) {
+      const id = String(item.id_atractivo_turistico ?? "");
+      if (id) ids.push(id);
+    }
+    const meta = parseMeta(data, page, 50);
+    if (page >= meta.last_page || page >= MAX_PAGES) break;
+    page += 1;
+  }
+  return ids;
+}

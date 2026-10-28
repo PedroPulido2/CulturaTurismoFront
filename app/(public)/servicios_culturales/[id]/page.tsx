@@ -45,11 +45,12 @@ export default function ServicioCulturalDetailPage() {
         const data = result.data || result
 
         // Galería: fotos[] + url_foto (portada) inyectada si no viene en fotos[].
+        // Sin fotos se usa la misma imagen de respaldo de Atractivos.
         let fotosFormateadas = galleryImages(data, `Fotografia de ${data.nombre}`)
         if (fotosFormateadas.length === 0) {
           fotosFormateadas = [{
             id: 1,
-            url: "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=1200",
+            url: "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=1200",
             alt: "Imagen por defecto",
             is_portada: true,
           }]
@@ -113,7 +114,7 @@ export default function ServicioCulturalDetailPage() {
   )
 
   const portadaFoto = service.fotos.find((f: any) => f.is_portada) || service.fotos[0]
-  const posterImage = portadaFoto?.url || "https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?q=80&w=1200"
+  const posterImage = portadaFoto?.url || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=1200"
 
   const formatPhone = (phone: any) => {
     if (!phone) return ""

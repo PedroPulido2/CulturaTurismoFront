@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Loader2, Settings, Globe, Instagram, Facebook, Youtube, Upload, X, ArrowLeft, ImageIcon } from "lucide-react"
+import { Loader2, Settings, Globe, Instagram, Facebook, Youtube, Upload, X, ArrowLeft, ImageIcon, Palette } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -79,10 +79,6 @@ export function CulturalServiceForm({
   const { confirm } = useConfirmation()
 
   const isEditing = !!initialData
-  const idDuplicate =
-    !isEditing && form.id_servicio_cultural.trim() !== "" && (existingIds || []).some(
-      (e) => String(e).trim() === form.id_servicio_cultural.trim()
-    )
 
   useEffect(() => {
     if (initialData) {
@@ -196,17 +192,6 @@ export function CulturalServiceForm({
     e.preventDefault()
     if (!validateForm()) return
 
-    if (!initialData) {
-      if (!/^\d+$/.test(form.id_servicio_cultural.trim())) {
-        showAlert("warning", "ID inválido", "El ID del servicio cultural debe ser un número entero.")
-        return
-      }
-      if ((existingIds || []).some((x) => String(x).trim() === form.id_servicio_cultural.trim())) {
-        showAlert("warning", "ID duplicado", `El ID ${form.id_servicio_cultural.trim()} ya existe. Usa el siguiente sugerido.`)
-        return
-      }
-    }
-
     if (initialData) {
       const seguro = await confirm({
         title: "Actualizar Ficha Cultural",
@@ -247,56 +232,31 @@ export function CulturalServiceForm({
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="bg-slate-50 rounded-2xl border shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
       {/* Form Header */}
-      <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-6 py-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={onBack} className="text-white hover:bg-white/10 cursor-pointer">
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Volver
-          </Button>
+      <div className="relative bg-gradient-to-br from-[#651b1b] via-[#842828] to-[#b83d3d] p-6 overflow-hidden">
+        <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
+        <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
+        <div className="flex justify-between items-center relative z-10">
           <div>
-            <h2 className="text-xl font-bold text-white">
-              {initialData ? "Editar Ficha Cultural" : "Registro de Gestor Cultural"}
+            <h2 className="text-3xl font-bold text-white flex items-center gap-2">
+              <Palette className="h-7 w-7" />
+              {initialData ? "Editar Ficha Cultural" : "Nuevo Servicio Cultural"}
             </h2>
-            <p className="text-white/70 text-sm">
+            <p className="text-white/80 mt-1">
               {initialData
                 ? "Modifica la información artística y de contacto"
                 : "Registra un nuevo actor cultural en el directorio"}
             </p>
           </div>
+          <Button type="button" onClick={onBack} className="bg-white/10 hover:bg-white/20 text-white rounded-xl">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Volver
+          </Button>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="p-6 space-y-8">
-
-        {/* Section 0: Identificador */}
-        <section className="rounded-xl border border-gray-200 bg-slate-50 p-4">
-          <h3 className="text-sm font-semibold text-gray-900 mb-3">Identificador del servicio</h3>
-          {isEditing ? (
-            <div className="inline-flex items-center gap-2 rounded-lg bg-white border border-gray-200 px-3 py-2 text-sm font-mono font-semibold text-gray-800">
-              {initialData?.id_servicio_cultural}
-            </div>
-          ) : (
-            <div className="max-w-xs">
-              <Label htmlFor="id_servicio_cultural" className="text-gray-700">
-                ID Servicio <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="id_servicio_cultural"
-                inputMode="numeric"
-                value={form.id_servicio_cultural}
-                onChange={(e) => updateField("id_servicio_cultural", e.target.value.replace(/\D/g, ""))}
-                placeholder={nextId !== undefined ? String(nextId) : ""}
-                className="mt-1 font-mono"
-              />
-              <p className="mt-1 text-xs text-gray-500">
-                Consecutivo automático sugerido: <span className="font-mono font-semibold">{nextId}</span>. Puedes editarlo.
-              </p>
-              {idDuplicate && <p className="mt-1 text-xs font-medium text-red-600">Ese ID ya existe. Usa otro consecutivo.</p>}
-            </div>
-          )}
-        </section>
 
         {/* Section 1: Basic Info */}
         <section>

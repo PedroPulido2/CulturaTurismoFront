@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Search, X, SlidersHorizontal, CalendarDays, Sparkles } from "lucide-react"
 import { EventCard, type EventStatus } from "@/app/(public)/eventos/event-card"
 import { EventCarousel } from "@/app/(public)/eventos/event-carousel"
-import { EVENT_ESTADOS, EVENT_TIPOS, getEvents, type EventRecord } from "@/lib/events"
+import { EVENT_ESTADOS, EVENT_TIPOS, getEvents, fetchAllPublicEvents, type EventRecord } from "@/lib/events"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 import { Paginator, PerPageSelector } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
@@ -60,6 +60,28 @@ export default function EventsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [perPage, setPerPage] = useState<number>(DEFAULT_PER_PAGE)
   const listRef = useRef<HTMLDivElement>(null)
+
+  // Catálogo completo (sin paginar ni filtrar) para el carrusel y el banner
+  // de próximos: siempre consideran TODOS los eventos, no la página actual.
+  const [allEvents, setAllEvents] = useState<EventRecord[]>([])
+  const [allLoading, setAllLoading] = useState(true)
+
+  useEffect(() => {
+    let isMounted = true
+    fetchAllPublicEvents()
+      .then((data) => {
+        if (isMounted) setAllEvents(data)
+      })
+      .catch(() => {
+        if (isMounted) setAllEvents([])
+      })
+      .finally(() => {
+        if (isMounted) setAllLoading(false)
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   const scrollToList = () => {
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
@@ -125,11 +147,11 @@ export default function EventsPage() {
   // Tipos canonizados (verbatim ?tipo= exacto). Sin derivar de la página.
   const categories = EVENT_TIPOS
 
-  // Carrusel: los 7 eventos con fecha de inicio más reciente
+  // Carrusel: los 7 eventos con fecha de inicio más reciente (catálogo completo)
   const carouselEvents = useMemo(() => {
-    if (!events || events.length === 0) return []
+    if (!allEvents || allEvents.length === 0) return []
 
-    return [...events]
+    return [...allEvents]
       .sort((a, b) => {
         const timeA = new Date(`${a.fechaInicio}T00:00:00`).getTime()
         const timeB = new Date(`${b.fechaInicio}T00:00:00`).getTime()
@@ -138,11 +160,11 @@ export default function EventsPage() {
         return valueB - valueA
       })
       .slice(0, 7)
-  }, [events])
+  }, [allEvents])
 
-  // Eventos para el banner: Hoy, Mañana y los más próximos a la fecha actual (nombre y categoría)
+  // Eventos para el banner: Hoy, Mañana y los más próximos a la fecha actual (catálogo completo)
   const upcomingEventsSummary = useMemo(() => {
-    if (!events || events.length === 0) return []
+    if (!allEvents || allEvents.length === 0) return []
 
     const now = new Date()
     const todayStr = now.toISOString().split("T")[0]
@@ -152,7 +174,7 @@ export default function EventsPage() {
     const tomorrowStr = tom.toISOString().split("T")[0]
 
     // Ordenar eventos por fecha más cercana a la actual
-    const sorted = [...events].sort((a, b) => {
+    const sorted = [...allEvents].sort((a, b) => {
       const dateA = new Date(`${a.fechaInicio}T00:00:00`).getTime() || 0
       const dateB = new Date(`${b.fechaInicio}T00:00:00`).getTime() || 0
       return Math.abs(dateA - now.getTime()) - Math.abs(dateB - now.getTime())
@@ -184,7 +206,7 @@ export default function EventsPage() {
         timeLabel,
       }
     })
-  }, [events])
+  }, [allEvents])
 
   // Sin filtro en cliente: el back ya filtró (search + tipo) antes del paginate().
   // Las categorías del sidebar se derivan de la página actual (sin catálogo dedicado).
@@ -245,12 +267,12 @@ export default function EventsPage() {
         {/* =====================================================
             CARRUSEL DE EVENTOS
         ====================================================== */}
-        <EventCarousel events={carouselEvents} isLoading={isLoading} />
+        <EventCarousel events={carouselEvents} isLoading={allLoading} />
 
         {/* =====================================================
             BANNER DEGRADADO EN EXTREMOS (Hoy, Mañana y Próximos)
         ====================================================== */}
-        {!isLoading && upcomingEventsSummary.length > 0 && (
+        {!allLoading && upcomingEventsSummary.length > 0 && (
           <div className="my-8 w-full overflow-hidden rounded-2xl py-3 px-4 sm:px-6 shadow-sm border-y border-[#6b1d1d]/10 bg-[#6b1d1d]">
             <div className="mx-auto flex flex-col items-center justify-between gap-3 text-white lg:flex-row">
               {/* Etiqueta / Icono */}

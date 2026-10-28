@@ -3,6 +3,7 @@ import type { Prestador, Guia, TipoCocina } from "./types"
 import { useAlert } from "@/components/global-alert"
 import { extractCoords, extractDireccionTexto } from "@/lib/coordenadas"
 import { apiUrl, API_BASE as API_URL, getAuthHeaders } from "@/lib/api"
+import { cachedQuery } from "@/lib/query-cache"
 import { parseMeta, type PageMeta, type Paged } from "@/lib/pagination"
 import { buildListQuery } from "@/lib/list-query"
 
@@ -255,6 +256,33 @@ export async function fetchPrestadoresPageAdmin(
         }
     }
     return { data: [], meta: parseMeta(json, page, perPage) };
+}
+
+/**
+ * Todos los IDs crudos (HOT-/RES-/AGE-/GUI-XXX) de una ruta admin, sin filtros,
+ * para calcular el consecutivo global: el sugerido al crear es uno más que el
+ * último registrado, no el máximo de la página actual. Recorre páginas de 50.
+ */
+export async function fetchAllPrestadorIds(
+    route: "hotel" | "restaurant" | "agency" | "guide",
+): Promise<string[]> {
+    const idKey = { hotel: "id_hotel", restaurant: "id_restaurante", agency: "id_agencia", guide: "id_guia" }[route];
+    const ids: string[] = [];
+    let page = 1;
+    const MAX_PAGES = 40;
+    for (;;) {
+        const qs = buildListQuery({ page, perPage: 50 });
+        const json = await authFetchJson(`${API_URL}/admin/${route}${qs}`);
+        const list = json.success && Array.isArray(json.data) ? json.data : [];
+        for (const item of list) {
+            const id = String(item?.[idKey] ?? item?.id ?? "");
+            if (id) ids.push(id);
+        }
+        const meta = parseMeta(json, page, 50);
+        if (list.length === 0 || page >= meta.last_page || page >= MAX_PAGES) break;
+        page += 1;
+    }
+    return ids;
 }
 
 export async function fetchAllPrestadoresYGuias() {
@@ -647,13 +675,19 @@ export async function toggleGuiaVisibilityService(
     return result
 }
 export async function fetchTiposCocina(): Promise<TipoCocina[]> {
-    const authed = await authFetchJson(`${API_URL}/tipos-cocina`)
-    if (authed.success && Array.isArray(authed.data)) {
-        return authed.data
-    }
-    const json = await safeFetchJson(`${API_URL}/tipos-cocina`)
-    if (json.success && Array.isArray(json.data)) {
-        return json.data
-    }
-    return []
+    return cachedQuery(
+        "cat:tipos-cocina",
+        async () => {
+            const authed = await authFetchJson(`${API_URL}/tipos-cocina`)
+            if (authed.success && Array.isArray(authed.data)) {
+                return authed.data
+            }
+            const json = await safeFetchJson(`${API_URL}/tipos-cocina`)
+            if (json.success && Array.isArray(json.data)) {
+                return json.data
+            }
+            return []
+        },
+        5 * 60_000,
+    )
 }

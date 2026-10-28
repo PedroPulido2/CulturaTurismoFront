@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useAlert } from "@/components/global-alert"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { X, Upload, ArrowLeft, Loader2, ImageIcon, Star, MapPin } from "lucide-react"
+import { X, Upload, ArrowLeft, Loader2, ImageIcon, Star, MapPin, Landmark, Phone, Clock, Tag, FileText, Globe, Instagram, Facebook, MessageCircle } from "lucide-react"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { Attraction } from "./page"
 import { Coordinates, InteractiveMapPicker } from "../components/interactive-map-picker"
@@ -51,10 +51,6 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
   const [charCount, setCharCount] = useState(attraction?.description?.length || 0)
   const [idNum, setIdNum] = useState(nextIdNum || "")
   const isEditing = !!attraction
-  const idDuplicate =
-    !isEditing && idNum.trim() !== "" && (existingIds || []).some(
-      (e) => String(e).trim().toLowerCase() === `atr-${idNum.trim().padStart(3, "0")}`.toLowerCase()
-    )
 
   //Alertas
   const { showAlert } = useAlert()
@@ -263,17 +259,6 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validateForm()) return
-    if (!attraction) {
-      const cleanNum = idNum.trim().padStart(3, "0")
-      if (!/^\d{1,11}$/.test(idNum.trim())) {
-        showAlert("warning", "ID inválido", "El consecutivo debe ser numérico (máx. 15 caracteres con el prefijo ATR-).")
-        return
-      }
-      if ((existingIds || []).some((x) => String(x).trim().toLowerCase() === `atr-${cleanNum}`.toLowerCase())) {
-        showAlert("warning", "ID duplicado", `El ID ATR-${cleanNum} ya existe. Usa el siguiente sugerido.`)
-        return
-      }
-    }
 
     // Advertencia al momento de actualizar la información (solo cuando existe attraction)
     if (attraction) {
@@ -322,64 +307,35 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
 
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+    <div className="bg-slate-50 rounded-2xl border shadow-lg overflow-hidden">
       {/* Form Header */}
-      <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-6 py-4">
-        <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="text-white hover:bg-white/10"
-          >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Volver
-          </Button>
+      <div className="relative bg-gradient-to-br from-[#651b1b] via-[#842828] to-[#b83d3d] p-6 overflow-hidden">
+        <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
+        <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
+        <div className="flex justify-between items-center relative z-10">
           <div>
-            <h2 className="text-xl font-bold text-white">
+            <h2 className="text-3xl font-bold text-white flex items-center gap-2">
+              <Landmark className="h-7 w-7" />
               {attraction ? "Editar Atractivo" : "Nuevo Atractivo"}
             </h2>
-            <p className="text-white/70 text-sm">
+            <p className="text-white/80 mt-1">
               {attraction
                 ? "Modifica la información del atractivo turístico"
                 : "Registra un nuevo atractivo turístico para el portal"}
             </p>
           </div>
+          <Button
+            type="button"
+            onClick={onBack}
+            className="bg-white/10 hover:bg-white/20 text-white rounded-xl"
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Volver
+          </Button>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="p-6 space-y-8">
-        {/* Section 0: Identificador */}
-        <section className="rounded-xl border border-gray-200 bg-slate-50 p-4">
-          <h3 className="text-sm font-semibold text-gray-900 mb-3">Identificador del atractivo</h3>
-          {isEditing ? (
-            <div className="inline-flex items-center gap-2 rounded-lg bg-white border border-gray-200 px-3 py-2 text-sm font-mono font-semibold text-gray-800">
-              {attraction?.id}
-            </div>
-          ) : (
-            <div>
-              <Label htmlFor="id_atractivo" className="text-gray-700">
-                ID Atractivo <span className="text-red-500">*</span>
-              </Label>
-              <div className="mt-1 flex max-w-xs items-center gap-2">
-                <span className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-mono font-semibold text-gray-700">ATR-</span>
-                <Input
-                  id="id_atractivo"
-                  inputMode="numeric"
-                  value={idNum}
-                  onChange={(e) => setIdNum(e.target.value.replace(/\D/g, "").slice(0, 11))}
-                  placeholder={nextIdNum || "001"}
-                  className="font-mono"
-                />
-              </div>
-              <p className="mt-1 text-xs text-gray-500">
-                Consecutivo automático sugerido: <span className="font-mono font-semibold">ATR-{nextIdNum}</span>. Puedes editarlo.
-              </p>
-              {idDuplicate && <p className="mt-1 text-xs font-medium text-red-600">Ese ID ya existe. Usa otro consecutivo.</p>}
-            </div>
-          )}
-        </section>
-
         {/* Section 1: Basic Info */}
         <section>
           <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
@@ -390,7 +346,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
           </h3>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="name" className="text-gray-700">
+              <Label htmlFor="name" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <Landmark className="h-4 w-4 text-[#6b1d1d]" />
                 Nombre del Atractivo <span className="text-red-500">*</span>
               </Label>
               <Input
@@ -406,7 +363,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="category" className="text-gray-700">
+              <Label htmlFor="category" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <Tag className="h-4 w-4 text-[#6b1d1d]" />
                 Categoría <span className="text-red-500">*</span>
               </Label>
               <Select
@@ -432,7 +390,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
             </div>
 
             <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="description" className="text-gray-700">
+              <Label htmlFor="description" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <FileText className="h-4 w-4 text-[#6b1d1d]" />
                 Descripción <span className="text-red-500">*</span>
               </Label>
               <Textarea
@@ -455,7 +414,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="schedule" className="text-gray-700">
+              <Label htmlFor="schedule" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <Clock className="h-4 w-4 text-[#6b1d1d]" />
                 Horarios de Atención
               </Label>
               <Input
@@ -467,7 +427,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="price" className="text-gray-700">
+              <Label htmlFor="price" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <Tag className="h-4 w-4 text-[#6b1d1d]" />
                 Precios / Tarifas
               </Label>
               <Input
@@ -490,7 +451,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
           </h3>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-2">
-              <Label htmlFor="phone" className="text-gray-700">
+              <Label htmlFor="phone" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <Phone className="h-4 w-4 text-[#6b1d1d]" />
                 Teléfono <span className="text-red-500">*</span>
               </Label>
               <Input
@@ -509,7 +471,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="whatsapp" className="text-gray-700">
+              <Label htmlFor="whatsapp" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <MessageCircle className="h-4 w-4 text-[#6b1d1d]" />
                 WhatsApp
               </Label>
               <Input
@@ -524,7 +487,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="instagram" className="text-gray-700">
+              <Label htmlFor="instagram" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <Instagram className="h-4 w-4 text-[#6b1d1d]" />
                 Instagram
               </Label>
               <Input
@@ -536,7 +500,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="facebook" className="text-gray-700">
+              <Label htmlFor="facebook" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <Facebook className="h-4 w-4 text-[#6b1d1d]" />
                 Facebook
               </Label>
               <Input
@@ -548,7 +513,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
             </div>
 
             <div className="space-y-2 lg:col-span-2">
-              <Label htmlFor="website" className="text-gray-700">
+              <Label htmlFor="website" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <Globe className="h-4 w-4 text-[#6b1d1d]" />
                 Sitio Web
               </Label>
               <Input
@@ -572,7 +538,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
           </h3>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="address" className="text-gray-700">
+              <Label htmlFor="address" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                <MapPin className="h-4 w-4 text-[#6b1d1d]" />
                 Dirección Física <span className="text-red-500">*</span>
               </Label>
               <Input
