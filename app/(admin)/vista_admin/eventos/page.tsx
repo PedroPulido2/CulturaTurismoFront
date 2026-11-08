@@ -13,7 +13,7 @@ import { useAlert } from "@/components/global-alert"
 import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
-import { bustQuery, cachedQuery } from "@/lib/query-cache"
+import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
 
 // El formulario (con mapa Leaflet y galería) pesa mucho: se carga bajo demanda
 // para no frenar la tabla ni la apertura.
@@ -54,7 +54,12 @@ export default function AdminEventsPage() {
   const [fetchingEventId, setFetchingEventId] = useState<string | null>(null)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [error, setError] = useState("")
-  const listRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  // P0: token incremental para ignorar respuestas de consultas viejas.
+  const listRequestId = useRef(0)
+  // P1: marcado por el efecto de reseteo; el efecto de carga lo consume
+  // para no disparar la consulta con la página anterior.
+  const resetPending = useRef(false)
 
   // Estadísticas globales (todos los registros, sin página ni filtros).
   // Se cachean 60s: las mutaciones usan loadStats (fresco + invalida).
@@ -136,67 +141,79 @@ export default function AdminEventsPage() {
     }
   }
 
-  // Contrato B: GET /api/admin/event?search=&tipo=&estado=&page=&per_page=[&is_visible=]
-  const loadEvents = useCallback(async (p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string, estado?: string) => {
-    try {
-      setIsLoading(true)
-      setError("")
-      const paged = await getAdminEvents({
-        page: p,
-        perPage: pp,
-        isVisible: vis === "all" ? undefined : vis === "visible",
-        search,
-        tipo: !tipo || tipo === "all" ? undefined : tipo,
-        estado: !estado || estado === "all" ? undefined : estado,
-      })
-      setEvents(paged.data)
-      setMeta(paged.meta)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "No se pudieron cargar los eventos."
-      setError(msg)
-      showAlert("error", "Error al cargar eventos", msg)
-    } finally {
-      setIsLoading(false)
-    }
+  // Contrato B: GET /api/admin/event?search=&tipo=&estado=&page=&per_page=[&is_visible=]
+  // P3: listados cacheados 20s por combinación exacta de filtros.
+  const loadEvents = useCallback(async (p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string, estado?: string) => {
+    const reqId = ++listRequestId.current
+    try {
+      setIsLoading(true)
+      setError("")
+      const key = `events:list:p=${p}&pp=${pp}&vis=${vis}&q=${search ?? ""}&tipo=${tipo ?? "all"}&estado=${estado ?? "all"}`
+      const paged = await cachedQuery(key, () => getAdminEvents({
+        page: p,
+        perPage: pp,
+        isVisible: vis === "all" ? undefined : vis === "visible",
+        search,
+        tipo: !tipo || tipo === "all" ? undefined : tipo,
+        estado: !estado || estado === "all" ? undefined : estado,
+      }), 20_000)
+      // P0: si ya salió otra consulta después, esta respuesta se ignora.
+      if (listRequestId.current !== reqId) return
+      setEvents(paged.data)
+      setMeta(paged.meta)
+    } catch (err) {
+      if (listRequestId.current !== reqId) return
+      const msg = err instanceof Error ? err.message : "No se pudieron cargar los eventos."
+      setError(msg)
+      showAlert("error", "Error al cargar eventos", msg)
+    } finally {
+      if (listRequestId.current === reqId) setIsLoading(false)
+    }
   }, [showAlert])
 
-  const handleToggleVisibility = async (id: string, isVisible: boolean) => {
-    setEvents((prev) => prev.map((e) => (e.id === id ? { ...e, isVisible } : e)))
-    try {
-      await toggleEventVisibility(id, isVisible)
-      showAlert(
-        "success",
-        "Visibilidad actualizada",
-        isVisible ? "El evento ahora es visible en la vitrina." : "El evento ahora está oculto en la vitrina."
-      )
-      await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
-      loadStats()
-    } catch (err) {
-      loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
-      const msg = err instanceof Error ? err.message : "No se pudo cambiar la visibilidad del evento."
-      showAlert("error", "Error de visibilidad", msg)
-    }
+  // Sin refetch: solo PATCH + ajuste optimista local (fila y resúmenes).
+  const handleToggleVisibility = async (id: string, isVisible: boolean) => {
+    setEvents((prev) => prev.map((e) => (e.id === id ? { ...e, isVisible } : e)))
+    try {
+      await toggleEventVisibility(id, isVisible)
+      showAlert(
+        "success",
+        "Visibilidad actualizada",
+        isVisible ? "El evento ahora es visible en la vitrina." : "El evento ahora está oculto en la vitrina."
+      )
+    } catch (err) {
+      setEvents((prev) => prev.map((e) => (e.id === id ? { ...e, isVisible: !isVisible } : e)))
+      const msg = err instanceof Error ? err.message : "No se pudo cambiar la visibilidad del evento."
+      showAlert("error", "Error de visibilidad", msg)
+    }
   }
 
-  useEffect(() => {
-    loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
+  // P1: este efecto va ANTES que el de carga. Al cambiar filtros marca el
+  // reseteo y baja a página 1; la carga con página vieja se omite.
+  // Se omite el primer render para no pisar ?page= de un link compartido.
+  const firstReset = useRef(true)
+  useEffect(() => {
+    if (firstReset.current) { firstReset.current = false; return }
+    resetPending.current = true
+    setPage(1)
+    syncUrl(1, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, activeTipo, activeEstado, visibility, perPage])
+
+  useEffect(() => {
+    if (resetPending.current) {
+      resetPending.current = false
+      // Si la página no era la 1, el render con page=1 hará la única consulta.
+      if (page !== 1) return
+    }
+    loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
   }, [page, perPage, visibility, debouncedSearch, activeTipo, activeEstado, loadEvents])
 
   // Estadísticas globales: se cargan una vez (con caché de 60s).
   useEffect(() => {
     cachedQuery("stats:eventos", fetchStats, 60_000).catch(() => {})
   }, [fetchStats])
-
-  // Al cambiar search (debounced), filtro, visibilidad o perPage → page=1 + URL + scroll.
-  // Se omite el primer render para no pisar ?page= de un link compartido.
-  const firstReset = useRef(true)
-  useEffect(() => {
-    if (firstReset.current) { firstReset.current = false; return }
-    setPage(1)
-    syncUrl(1, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
-    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch, activeTipo, activeEstado, visibility, perPage])
 
   const handlePageChange = (p: number) => {
     setPage(p)
@@ -239,8 +256,9 @@ export default function AdminEventsPage() {
       showAlert(
         "success",
         cancelado ? "Evento cancelado" : "Evento reactivado",
-        cancelado ? `“${event.nombre}” ahora muestra su marca de cancelado.` : `“${event.nombre}” volvió al estado automático por fechas.`,
-      )
+        cancelado ? `“${event.nombre}” ahora muestra su marca de cancelado.` : `“${event.nombre}” volvió al estado automático por fechas.`,
+      )
+      bustQueryPrefix("events:list:")
       await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
       loadStats()
     } catch (err) {
@@ -255,8 +273,9 @@ export default function AdminEventsPage() {
     try {
       // Optimistic UI update
       setEvents(prev => prev.filter(e => e.id !== event.id))
-      await deleteEvent(event.id)
-      showAlert("success", "Evento eliminado", `El evento "${event.nombre}" fue eliminado exitosamente.`)
+      await deleteEvent(event.id)
+      showAlert("success", "Evento eliminado", `El evento "${event.nombre}" fue eliminado exitosamente.`)
+      bustQueryPrefix("events:list:")
       loadStats()
     } catch (error) {
       loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado) // Revert on failure
@@ -299,15 +318,17 @@ export default function AdminEventsPage() {
         const { usedId, retried } = await retryOnDuplicateId(payload.id_evento, (id) =>
           createEvent({ ...payload, id_evento: id })
         )
-        if (retried) {
-          showAlert("success", "Evento creado", `El ID estaba duplicado. Se registró con ${usedId}.`)
-          await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
-          loadStats()
-          setView("table")
-          setCurrentEvent(null)
-          return
-        }
-      }
+        if (retried) {
+          showAlert("success", "Evento creado", `El ID estaba duplicado. Se registró con ${usedId}.`)
+          bustQueryPrefix("events:list:")
+          await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
+          loadStats()
+          setView("table")
+          setCurrentEvent(null)
+          return
+        }
+      }
+      bustQueryPrefix("events:list:")
       await loadEvents(page, perPage, visibility, debouncedSearch, activeTipo, activeEstado)
       loadStats()
       setView("table")
@@ -397,13 +418,14 @@ export default function AdminEventsPage() {
         metaTotal={meta.total}
         stats={stats}
         toolbar={
-          <TableToolbar
-            perPage={perPage}
-            onPerPage={handlePerPageChange}
-            visibility={visibility}
-            onVisibility={handleVisibilityChange}
-            showVisibility
-            disabled={isLoading}
+          <TableToolbar
+            perPage={perPage}
+            onPerPage={handlePerPageChange}
+            visibility={visibility}
+            onVisibility={handleVisibilityChange}
+            showVisibility
+            disabled={isLoading}
+            compactSecondary
           />
         }
         onAdd={() => {

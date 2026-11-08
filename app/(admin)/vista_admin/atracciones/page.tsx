@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Search, Plus, Pencil, Trash2, MapPin, ImageIcon, Loader2 } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
 import { useConfirmation } from "@/components/confirmacion-alert"
+import { gdriveUrl } from "@/lib/events"
 
 export interface Attraction {
   id: string
@@ -130,13 +131,12 @@ export function AttractionsTable({
   const countCategories = serverOk
     ? Object.values((stats as NonNullable<typeof stats>).byTipo).filter((n) => n > 0).length
     : new Set(attractions.map((a) => a.category)).size
+  // P2: las tarjetas conservan el último valor durante recargas (sin "...").
+  const statsReady = !isLoading || attractions.length > 0
   const effectiveMetaTotal = metaTotal && metaTotal > 0 ? metaTotal : attractions.length
 
-  const getDriveImage = (url: string) => {
-    const match = url.match(/[-\w]{25,}/);
-    if (!match) return url;
-    return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w2000`;
-  };
+  // Centralizado en lib/events (Drive o almacenamiento del backend).
+  const getDriveImage = (url: string) => gdriveUrl(url, "w2000");
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -160,31 +160,31 @@ export function AttractionsTable({
             Agregar Atractivo
           </Button>
         </div>
-      </div> 
+      </div>
       {toolbar}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5 mr-5 ml-5 mt-5">
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Total Atractivos</p>
           <p className="text-2xl font-bold text-gray-900">
-            {isLoading ? "..." : totalAttractions}
+            {!statsReady ? "..." : totalAttractions}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Activos</p>
           <p className="text-2xl font-bold text-emerald-600">
-            {isLoading ? "..." : countActive}
+            {!statsReady ? "..." : countActive}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Inactivos</p>
           <p className="text-2xl font-bold text-gray-400">
-            {isLoading ? "..." : countInactive}
+            {!statsReady ? "..." : countInactive}
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Categorías</p>
           <p className="text-2xl font-bold text-[#d4a84b]">
-            {isLoading ? "..." : countCategories}
+            {!statsReady ? "..." : countCategories}
           </p>
         </div>
       </div>
@@ -230,6 +230,7 @@ export function AttractionsTable({
             </TableRow>
           </TableHeader>
           <TableBody>
+            {/* Skeleton en cada carga para evidenciar que se está buscando. */}
             {isLoading ? (
               // Loading skeletons
               Array.from({ length: 5 }).map((_, index) => (
@@ -369,8 +370,8 @@ export function AttractionsTable({
         </Table>
       </div>
 
-      {/* Results count: total desde meta del server (post-filtro) */}
-      {!isLoading && (
+      {/* Results count: siempre visible para no parpadear en cada recarga. */}
+      {(
         <div className="px-6 py-3 border-t border-gray-200 bg-gray-50">
           <p className="text-sm text-gray-600">
             Mostrando{" "}

@@ -15,7 +15,7 @@ import { useAlert } from "@/components/global-alert"
 import { Paginator, PerPageSelector } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
-import { getPublicoDirigidoCatalog, type CatalogItem } from "@/lib/catalogs"
+import { getPublicoDirigidoCatalog, ordenarPublicoDirigido, type CatalogItem } from "@/lib/catalogs"
 
 export default function CulturalServicesPublicPage() {
   const [services, setServices] = useState<CulturalService[]>([])
@@ -263,7 +263,7 @@ export default function CulturalServicesPublicPage() {
                     Público Dirigido
                   </p>
                   <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0 lg:pb-0">
-                    {publicos.map((p) => (
+                    {ordenarPublicoDirigido(publicos).map((p) => (
                       <button
                         key={p.id}
                         type="button"

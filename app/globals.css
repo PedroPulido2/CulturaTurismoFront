@@ -149,3 +149,36 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Accesibilidad: cambio de contraste (colores negativos universales).
+   Invierte TODA la página, incluyendo imágenes, videos y mapas.
+   [data-no-invert] sirve como válvula de escape para casos puntuales. */
+html.a11y-dark {
+  filter: invert(1) hue-rotate(180deg);
+  background-color: #111;
+}
+html.a11y-dark [data-no-invert] {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* Google Translate: ocultar la barra superior automática del gadget */
+.goog-te-banner-frame.skiptranslate {
+  display: none !important;
+}
+body {
+  top: 0 !important;
+}
+/* Selector de idioma de Google dentro del panel de accesibilidad */
+#google_translate_element .goog-te-combo {
+  width: 100%;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  color: #374151;
+  background-color: #fff;
+  outline: none;
+}
+#google_translate_element .goog-te-combo:focus {
+  border-color: #6b1d1d;
+}

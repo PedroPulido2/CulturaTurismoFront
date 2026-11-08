@@ -117,7 +117,8 @@ function toFkId(value: unknown, fallback?: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-function mapService(raw: Record<string, unknown>): CulturalService {
+/** Mapea un registro crudo del backend a CulturalService (acepta tipo/área/público como objeto o string plano). */
+export function mapService(raw: Record<string, unknown>): CulturalService {
   const id = Number(raw.id_servicio_cultural ?? raw.id ?? 0)
   const fotosRaw = Array.isArray(raw.fotos) ? (raw.fotos as Record<string, unknown>[]) : []
   const fotos: Foto[] = fotosRaw.map((f, index) => ({
@@ -161,6 +162,12 @@ function mapService(raw: Record<string, unknown>): CulturalService {
       ? raw.publico_dirigido
       : (typeof publicoObj?.nombre === "string" ? (publicoObj.nombre as string) : "")
   const rawVisible = raw.is_visible ?? raw.isvisible ?? raw.isVisible
+  // El backend puede devolver tipo/área/público como string plano
+  // ("Danza") en vez de objeto: se construye el objeto para que los
+  // .nombre de tablas y tarjetas no queden en "N/A".
+  const tipoServicioStr = typeof raw.tipo_servicio === "string" ? raw.tipo_servicio.trim() : ""
+  const areaStr = typeof raw.area_artistica === "string" ? raw.area_artistica.trim() : ""
+  const publicoStr = typeof raw.publico_dirigido === "string" ? raw.publico_dirigido.trim() : ""
 
   return {
     id,
@@ -176,15 +183,15 @@ function mapService(raw: Record<string, unknown>): CulturalService {
     biografia: String(raw.biografia ?? ""),
     reconocimientos: String(raw.reconocimientos ?? ""),
     is_visible: rawVisible === undefined ? true : rawVisible === true || rawVisible === 1 || rawVisible === "1",
-    tipo_servicio: tipoServicioObj,
+    tipo_servicio: tipoServicioObj ?? (tipoServicioStr ? { id_tipo_servicio: idTipoServicio ?? 0, nombre: tipoServicioStr } : undefined),
     publico_dirigido:
       raw.publico_dirigido && typeof raw.publico_dirigido === "object"
         ? (raw.publico_dirigido as PublicoDirigido)
-        : undefined,
+        : (publicoStr ? { id_publico_dirigido: idPublico ?? 0, nombre: publicoStr } : undefined),
     area_artistica:
       raw.area_artistica && typeof raw.area_artistica === "object"
         ? ({ ...(raw.area_artistica as object), id: Number((raw.area_artistica as Record<string, unknown>).id_area_artistica) } as ArtisticArea)
-        : undefined,
+        : (areaStr ? { id: idArea ?? 0, id_area_artistica: idArea ?? 0, nombre: areaStr } as ArtisticArea : undefined),
     fotos,
     // Prioridad: url_foto top-level de la API sobre fotos[].portada
     url_foto: String(raw.url_foto || portada?.url_foto || ""),
@@ -203,6 +210,55 @@ function mapService(raw: Record<string, unknown>): CulturalService {
     tiktok: "",
     otra_red: "",
   }
+}
+
+/* ------------------------- Colores por área artística ------------------------- */
+
+type AreaColorScheme = { soft: string; solid: string };
+
+const AREA_COLOR_MAP: Record<string, AreaColorScheme> = {
+  "artes visuales": { soft: "bg-violet-100 text-violet-800 border-violet-200", solid: "bg-violet-600 text-white border-0" },
+  "artesanias": { soft: "bg-amber-100 text-amber-800 border-amber-200", solid: "bg-amber-600 text-white border-0" },
+  "audiovisuales": { soft: "bg-sky-100 text-sky-800 border-sky-200", solid: "bg-sky-600 text-white border-0" },
+  "danza": { soft: "bg-rose-100 text-rose-800 border-rose-200", solid: "bg-rose-600 text-white border-0" },
+  "modelaje": { soft: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200", solid: "bg-fuchsia-600 text-white border-0" },
+  "gastronomia": { soft: "bg-orange-100 text-orange-800 border-orange-200", solid: "bg-orange-600 text-white border-0" },
+  "gestion cultural": { soft: "bg-emerald-100 text-emerald-800 border-emerald-200", solid: "bg-emerald-600 text-white border-0" },
+  "literatura": { soft: "bg-indigo-100 text-indigo-800 border-indigo-200", solid: "bg-indigo-600 text-white border-0" },
+  "actor de voz": { soft: "bg-cyan-100 text-cyan-800 border-cyan-200", solid: "bg-cyan-600 text-white border-0" },
+  "musica": { soft: "bg-red-100 text-red-800 border-red-200", solid: "bg-red-600 text-white border-0" },
+  "patrimonio": { soft: "bg-lime-100 text-lime-800 border-lime-200", solid: "bg-lime-600 text-white border-0" },
+  "teatro": { soft: "bg-teal-100 text-teal-800 border-teal-200", solid: "bg-teal-600 text-white border-0" },
+};
+
+const AREA_COLOR_FALLBACK: AreaColorScheme[] = [
+  { soft: "bg-slate-100 text-slate-700 border-slate-200", solid: "bg-slate-600 text-white border-0" },
+  { soft: "bg-violet-100 text-violet-800 border-violet-200", solid: "bg-violet-600 text-white border-0" },
+  { soft: "bg-amber-100 text-amber-800 border-amber-200", solid: "bg-amber-600 text-white border-0" },
+  { soft: "bg-sky-100 text-sky-800 border-sky-200", solid: "bg-sky-600 text-white border-0" },
+  { soft: "bg-rose-100 text-rose-800 border-rose-200", solid: "bg-rose-600 text-white border-0" },
+  { soft: "bg-emerald-100 text-emerald-800 border-emerald-200", solid: "bg-emerald-600 text-white border-0" },
+];
+
+function normalizarNombreArea(nombre: string | null | undefined): string {
+  return String(nombre ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/**
+ * Color distintivo por área artística (como las categorías de prestadores).
+ * `soft` para tablas claras, `solid` para tarjetas oscuras/hero.
+ * Áreas nuevas reciben un color determinista de la reserva.
+ */
+export function areaArtisticaColors(nombre?: string | null): AreaColorScheme {
+  const key = normalizarNombreArea(nombre);
+  if (key && AREA_COLOR_MAP[key]) return AREA_COLOR_MAP[key];
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return AREA_COLOR_FALLBACK[Math.abs(h) % AREA_COLOR_FALLBACK.length];
 }
 
 /* ------------------------------- Lecturas ------------------------------- */

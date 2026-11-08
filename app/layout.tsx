@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 import { GlobalAlertProvider } from '@/components/global-alert';
 import { ConfirmationProvider } from '@/components/confirmacion-alert';
+import { AccessibilityWidget } from '@/components/accessibility-widget';
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <GlobalAlertProvider>
           <ConfirmationProvider>
             {children}
+            <AccessibilityWidget />
           </ConfirmationProvider>
         </GlobalAlertProvider>
         <Analytics />

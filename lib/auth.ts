@@ -541,9 +541,9 @@ export function getAllowedAdminSections(profile: AuthProfile | null) {
     return [];
   }
 
-  // Super Administrador: acceso total + gestión de usuarios.
+  // Super Administrador: acceso total + gestión de usuarios + auditoría.
   if (isSuperAdmin(profile)) {
-    return ["usuarios", "attractions", "providers", "cultural-services", "events"];
+    return ["usuarios", "attractions", "providers", "cultural-services", "events", "logs"];
   }
 
   // Administrador (no super) con módulos asignados: solo lo permitido.

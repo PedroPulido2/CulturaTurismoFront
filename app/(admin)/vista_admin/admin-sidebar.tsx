@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
-import { MapPin, Users, Palette, Calendar, ChevronLeft, ChevronRight, Home, UserCog, } from "lucide-react"
+import { MapPin, Users, Palette, Calendar, ChevronLeft, ChevronRight, Home, UserCog, ScrollText, } from "lucide-react"
 
 interface NavItem {
   label: string
@@ -62,6 +62,12 @@ export function AdminSidebar({
       label: "Usuarios y Roles",
       icon: <UserCog className="size-5" />,
       href: "usuarios",
+      superadminOnly: true,
+    },
+    {
+      label: "Logs de Auditoría",
+      icon: <ScrollText className="size-5" />,
+      href: "logs",
       superadminOnly: true,
     },
   ]

@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Switch } from "@/components/ui/switch"
 import type { CulturalService, ArtisticArea, ProfileTypeSc } from "@/lib/cultural-services"
+import { areaArtisticaColors } from "@/lib/cultural-services"
 import { gdriveUrl } from "@/lib/events"
+import { ordenarPublicoDirigido } from "@/lib/catalogs"
 
 
 interface CulturalServicesTableProps {
@@ -181,7 +183,7 @@ export function CulturalServicesTable({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todo público</SelectItem>
-                {(publicos ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.nombre}</SelectItem>)}
+                {ordenarPublicoDirigido(publicos ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.nombre}</SelectItem>)}
               </SelectContent>
             </Select>
           )}
@@ -265,7 +267,7 @@ export function CulturalServicesTable({
                     </div>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    <Badge variant="outline" className="bg-slate-100 text-gray-700 border-slate-200 font-normal">
+                    <Badge variant="outline" className={`${areaArtisticaColors(service.area_artistica?.nombre).soft} font-normal max-w-[150px] truncate`}>
                       {service.area_artistica?.nombre || "N/A"}
                     </Badge>
                   </TableCell>

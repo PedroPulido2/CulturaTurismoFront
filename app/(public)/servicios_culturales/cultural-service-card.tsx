@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card"
 import { Phone, Mail, ArrowRight, Palette, User, Instagram, Facebook, Globe } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { coverImage } from "@/lib/cover-image"
-import { type CulturalService } from "@/lib/cultural-services"
+import { areaArtisticaColors, type CulturalService } from "@/lib/cultural-services"
 
 export interface CulturalServiceCardProps {
   service: CulturalService
@@ -75,7 +75,7 @@ export function CulturalServiceCard({ service }: CulturalServiceCardProps) {
             "group-hover:opacity-100 group-hover:translate-y-0"
           )}
         >
-          <Badge className="bg-[#6b1d1d] text-white border-0">
+          <Badge className={areaArtisticaColors(areaArtistica === "Sin área" ? undefined : areaArtistica).solid}>
             {areaArtistica}
           </Badge>
           <Badge className="bg-[#d4a84b] text-white border-0">

@@ -8,21 +8,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
+import { useLang, translate } from "@/lib/i18n"
 
 const CONTACT_EMAIL = "turismo@sogamoso.gov.co"
-
-const footerLinks = {
-  explore: [
-    { label: "Atractivos turísticos", href: "/atractivos" },
-    { label: "Eventos", href: "/eventos" },
-    { label: "Servicios culturales", href: "/servicios_culturales" },
-  ],
-  services: [
-    { label: "Hospedaje", href: "/prestadores_servicios?category=hoteles" },
-    { label: "Restaurantes", href: "/prestadores_servicios?category=restaurantes" },
-    { label: "Guías turísticos", href: "/prestadores_servicios?category=guias" },
-  ],
-}
 
 const socialLinks = [
   { icon: Facebook, href: "#", label: "Facebook" },
@@ -31,7 +19,7 @@ const socialLinks = [
   { icon: Youtube, href: "#", label: "YouTube" },
 ]
 
-function ContactModal({ onClose }: { onClose: () => void }) {
+function ContactModal({ onClose, t }: { onClose: () => void; t: (k: string) => string }) {
   const [form, setForm] = useState({ nombre: "", correo: "", asunto: "", mensaje: "" })
   const [sent, setSent] = useState(false)
 
@@ -39,7 +27,7 @@ function ContactModal({ onClose }: { onClose: () => void }) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    const subject = encodeURIComponent(form.asunto || "Contacto desde el sitio web")
+    const subject = encodeURIComponent(form.asunto || t("footer.defaultSubject"))
     const body = encodeURIComponent(
       `Nombre: ${form.nombre}\nCorreo: ${form.correo}\n\n${form.mensaje}`
     )
@@ -48,17 +36,17 @@ function ContactModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
-        {/* Header */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+        {/* Form Header */}
         <div className="flex items-center justify-between bg-[#60150F] px-6 py-4">
           <div>
-            <h2 className="text-lg font-bold text-white">Contáctanos</h2>
+            <h2 className="text-lg font-bold text-white">{t("footer.contactTitle")}</h2>
             <p className="text-xs text-white/70">{CONTACT_EMAIL}</p>
           </div>
           <button
             onClick={onClose}
-            className="flex size-8 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition"
+            className="flex size-8 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
           >
             <X className="size-4" />
           </button>
@@ -70,29 +58,29 @@ function ContactModal({ onClose }: { onClose: () => void }) {
             <div className="flex size-14 items-center justify-center rounded-full bg-green-100">
               <Send className="size-6 text-green-600" />
             </div>
-            <p className="text-base font-semibold text-gray-900">¡Listo!</p>
+            <p className="text-base font-semibold text-gray-900">{t("footer.sentTitle")}</p>
             <p className="text-sm text-gray-500">
-              Se abrió tu cliente de correo con el mensaje. Recuerda enviarlo desde ahí.
+              {t("footer.sentDesc")}
             </p>
-            <Button onClick={onClose} className="mt-2 bg-[#60150F] hover:bg-[#7a1a12] text-white">
-              Cerrar
+            <Button onClick={onClose} className="mt-2 bg-[#60150F] text-white hover:bg-[#7a1a12]">
+              {t("footer.close")}
             </Button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="c-nombre" className="text-xs">Nombre</Label>
+                <Label htmlFor="c-nombre" className="text-xs">{t("footer.name")}</Label>
                 <Input
                   id="c-nombre"
-                  placeholder="Tu nombre"
+                  placeholder={t("footer.namePh")}
                   value={form.nombre}
                   onChange={(e) => update("nombre", e.target.value)}
                   required
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="c-correo" className="text-xs">Tu correo</Label>
+                <Label htmlFor="c-correo" className="text-xs">{t("footer.email")}</Label>
                 <Input
                   id="c-correo"
                   type="email"
@@ -105,10 +93,10 @@ function ContactModal({ onClose }: { onClose: () => void }) {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="c-asunto" className="text-xs">Asunto</Label>
+              <Label htmlFor="c-asunto" className="text-xs">{t("footer.subject")}</Label>
               <Input
                 id="c-asunto"
-                placeholder="¿En qué podemos ayudarte?"
+                placeholder={t("footer.subjectPh")}
                 value={form.asunto}
                 onChange={(e) => update("asunto", e.target.value)}
                 required
@@ -116,10 +104,10 @@ function ContactModal({ onClose }: { onClose: () => void }) {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="c-mensaje" className="text-xs">Mensaje</Label>
+              <Label htmlFor="c-mensaje" className="text-xs">{t("footer.message")}</Label>
               <Textarea
                 id="c-mensaje"
-                placeholder="Escribe tu mensaje aquí..."
+                placeholder={t("footer.messagePh")}
                 rows={4}
                 value={form.mensaje}
                 onChange={(e) => update("mensaje", e.target.value)}
@@ -130,11 +118,11 @@ function ContactModal({ onClose }: { onClose: () => void }) {
 
             <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="outline" onClick={onClose}>
-                Cancelar
+                {t("footer.cancel")}
               </Button>
-              <Button type="submit" className="gap-2 bg-[#60150F] hover:bg-[#7a1a12] text-white">
+              <Button type="submit" className="gap-2 bg-[#60150F] text-white hover:bg-[#7a1a12]">
                 <Send className="size-4" />
-                Enviar mensaje
+                {t("footer.send")}
               </Button>
             </div>
           </form>
@@ -146,6 +134,21 @@ function ContactModal({ onClose }: { onClose: () => void }) {
 
 export function Footer() {
   const [contactOpen, setContactOpen] = useState(false)
+  const lang = useLang()
+  const t = (key: string): string => translate(lang, key)
+
+  const footerLinks = {
+    explore: [
+      { label: t("nav.attractions"), href: "/atractivos" },
+      { label: t("nav.events"), href: "/eventos" },
+      { label: t("nav.culture"), href: "/servicios_culturales" },
+    ],
+    services: [
+      { label: t("footer.linkHotels"), href: "/prestadores_servicios?category=hoteles" },
+      { label: t("footer.linkRestaurants"), href: "/prestadores_servicios?category=restaurantes" },
+      { label: t("footer.linkGuides"), href: "/prestadores_servicios?category=guias" },
+    ],
+  }
 
   return (
     <>
@@ -164,20 +167,20 @@ export function Footer() {
                 />
               </Link>
               <p className="mt-4 max-w-xs text-sm leading-relaxed text-background/70">
-                Descubre la magia de la Ciudad del Sol. Patrimonio cultural, naturaleza exuberante y la calidez de la gente boyacense te esperan.
+                {t("footer.tagline")}
               </p>
 
               <div className="mt-6 space-y-2">
-                <a href="tel:+5786780000" className="flex items-center gap-2 text-sm text-background/70 hover:text-gold transition-colors">
+                <a href="tel:+5786780000" className="flex items-center gap-2 text-sm text-background/70 transition-colors hover:text-gold">
                   <Phone className="h-4 w-4" />
                   +57 (8) 678 0000
                 </a>
-                <a href="mailto:turismo@sogamoso.gov.co" className="flex items-center gap-2 text-sm text-background/70 hover:text-gold transition-colors">
+                <a href="mailto:turismo@sogamoso.gov.co" className="flex items-center gap-2 text-sm text-background/70 transition-colors hover:text-gold">
                   <Mail className="h-4 w-4" />
                   turismo@sogamoso.gov.co
                 </a>
                 <div className="flex items-start gap-2 text-sm text-background/70">
-                  <MapPin className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                  <MapPin className="h-4 w-4 shrink-0" />
                   Calle 11 No. 10-61, Sogamoso, Boyacá
                 </div>
               </div>
@@ -199,7 +202,7 @@ export function Footer() {
             {/* Explorar */}
             <div>
               <h3 className="text-sm font-semibold uppercase tracking-wider text-background">
-                Explorar
+                {t("footer.explore")}
               </h3>
               <ul className="mt-4 space-y-3">
                 {footerLinks.explore.map((link) => (
@@ -215,7 +218,7 @@ export function Footer() {
             {/* Servicios */}
             <div>
               <h3 className="text-sm font-semibold uppercase tracking-wider text-background">
-                Servicios
+                {t("footer.services")}
               </h3>
               <ul className="mt-4 space-y-3">
                 {footerLinks.services.map((link) => (
@@ -231,7 +234,7 @@ export function Footer() {
             {/* Información */}
             <div>
               <h3 className="text-sm font-semibold uppercase tracking-wider text-background">
-                Información
+                {t("footer.info")}
               </h3>
               <ul className="mt-4 space-y-3">
                 <li>
@@ -239,7 +242,7 @@ export function Footer() {
                     onClick={() => setContactOpen(true)}
                     className="text-sm text-background/70 transition-colors hover:text-gold"
                   >
-                    Contacto
+                    {t("footer.contact")}
                   </button>
                 </li>
               </ul>
@@ -250,22 +253,41 @@ export function Footer() {
           <div className="border-t border-background/10 py-6">
             <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
               <p className="text-xs text-background/50">
-                © {new Date().getFullYear()} Alcaldía de Sogamoso. Todos los derechos reservados.
+                © {new Date().getFullYear()} Alcaldía de Sogamoso. {t("footer.rights")}
               </p>
-              <div className="flex items-center gap-4 text-xs text-background/50">
-                <Link href="/privacidad" className="hover:text-gold transition-colors">
-                  Política de privacidad
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 text-xs text-background/50">
+                <Link href="/privacidad" className="transition-colors hover:text-gold">
+                  {t("footer.privacy")}
                 </Link>
-                <Link href="/terminos" className="hover:text-gold transition-colors">
-                  Términos de uso
+                <Link href="/terminos" className="transition-colors hover:text-gold">
+                  {t("footer.terms")}
                 </Link>
+                <a
+                  href="https://www.gov.co"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Ir al portal del Gobierno de Colombia (www.gov.co)"
+                  title="Gobierno de Colombia - www.gov.co"
+                  className="flex items-center gap-2 rounded-full border border-background/15 bg-background/10 py-1.5 pl-3 pr-4 transition-all hover:border-gold/50 hover:bg-background/15"
+                >
+                  <Image
+                    src="/gov.co.png"
+                    alt="Gov.co"
+                    width={110}
+                    height={30}
+                    className="h-6 w-auto"
+                  />
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-background/70">
+                    Gobierno de Colombia
+                  </span>
+                </a>
               </div>
             </div>
           </div>
         </div>
       </footer>
 
-      {contactOpen && <ContactModal onClose={() => setContactOpen(false)} />}
+      {contactOpen && <ContactModal onClose={() => setContactOpen(false)} t={t} />}
     </>
   )
 }

@@ -14,9 +14,10 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ImageGallery } from "../../image-gallery"
+import { DetailSkeleton } from "../../detail-skeleton"
 import ShareModal from "@/components/share-section"
 import { CulturalServiceCard } from "../cultural-service-card"
-import { type CulturalService } from "@/lib/cultural-services"
+import { type CulturalService, mapService, areaArtisticaColors } from "@/lib/cultural-services"
 import { cn } from "@/lib/utils"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 
@@ -56,7 +57,9 @@ export default function ServicioCulturalDetailPage() {
           }]
         }
 
-        setService({ ...data, fotos: fotosFormateadas })
+        // Normaliza tipo/área/público (el back los puede traer como string plano).
+        const mapped = mapService(data as Record<string, unknown>)
+        setService({ ...mapped, fotos: fotosFormateadas })
 
         try {
           const resAll = await fetch(apiUrl("cultural-services"), {
@@ -65,7 +68,7 @@ export default function ServicioCulturalDetailPage() {
           if (resAll.ok) {
             const jsonAll = await resAll.json()
             const list = jsonAll.data || jsonAll || []
-            setAllServices(Array.isArray(list) ? list : [])
+            setAllServices(Array.isArray(list) ? list.map((r: unknown) => mapService(r as Record<string, unknown>)) : [])
           }
         } catch { }
       } catch (error) {
@@ -91,14 +94,7 @@ export default function ServicioCulturalDetailPage() {
     return [...sameArea, ...others].slice(0, 4)
   }, [service, allServices])
 
-  if (cargando) return (
-    <div className="min-h-screen bg-white flex items-center justify-center pt-20">
-      <div className="flex flex-col items-center gap-4 text-black">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#e1bd45] border-t-transparent" />
-        <p className="text-sm font-medium tracking-wide text-black/80">Cargando informacion del servicio cultural...</p>
-      </div>
-    </div>
-  )
+  if (cargando) return <DetailSkeleton />
 
   if (!service) return (
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6 pt-24 text-center">
@@ -114,7 +110,14 @@ export default function ServicioCulturalDetailPage() {
   )
 
   const portadaFoto = service.fotos.find((f: any) => f.is_portada) || service.fotos[0]
-  const posterImage = portadaFoto?.url || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=1200"
+  const FALLBACK_POSTER = "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=1200"
+  const posterImage = portadaFoto?.url || FALLBACK_POSTER
+  const handlePosterError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget
+    if (img.dataset.fbk || img.src === FALLBACK_POSTER) return
+    img.dataset.fbk = "1"
+    img.src = FALLBACK_POSTER
+  }
 
   const formatPhone = (phone: any) => {
     if (!phone) return ""
@@ -137,6 +140,7 @@ export default function ServicioCulturalDetailPage() {
             src={posterImage}
             alt=""
             aria-hidden="true"
+            onError={handlePosterError}
             className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-100"
           />
 
@@ -169,6 +173,7 @@ export default function ServicioCulturalDetailPage() {
                 <img
                   src={posterImage}
                   alt={service.nombre}
+                  onError={handlePosterError}
                   className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
@@ -226,8 +231,8 @@ export default function ServicioCulturalDetailPage() {
               <div className="flex flex-wrap items-center justify-between w-full gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
                   {service.area_artistica?.nombre && (
-                    <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md shadow-sm">
-                      <Palette className="h-3.5 w-3.5 text-[#e1bd45]" />
+                    <div className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md shadow-sm ${areaArtisticaColors(service.area_artistica.nombre).solid}`}>
+                      <Palette className="h-3.5 w-3.5 text-white" />
                       <span>{service.area_artistica.nombre}</span>
                     </div>
                   )}

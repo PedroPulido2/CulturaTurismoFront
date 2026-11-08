@@ -171,7 +171,10 @@ export function TableToolbar({
   compactSecondary?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-3 border-b border-gray-200 bg-gray-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className={cn(
+      "flex flex-col gap-3 border-b border-gray-200 bg-gray-50 p-4 sm:flex-row sm:items-center",
+      leading ? "sm:justify-between" : "sm:justify-end"
+    )}>
       {leading && (
         <div className="min-w-0 flex-1">{leading}</div>
       )}

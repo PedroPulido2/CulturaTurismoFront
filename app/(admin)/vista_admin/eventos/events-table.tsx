@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Search, Plus, Pencil, Trash2, CalendarCheck, ImageIcon, MapPin, CalendarDays, Loader2, Ban, RotateCcw, X } from "lucide-react"
+import { Search, Plus, Pencil, Trash2, CalendarCheck, ImageIcon, CalendarDays, Loader2, Ban, RotateCcw, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -11,15 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useConfirmation } from "@/components/confirmacion-alert"
-import { EVENT_ESTADOS, EVENT_TIPOS, type EventRecord } from "@/lib/events"
+import { EVENT_ESTADOS, EVENT_TIPOS, gdriveUrl, type EventRecord } from "@/lib/events"
 
-// Función auxiliar para optimizar imágenes de Google Drive
-const getDriveImage = (url: string) => {
-  if (!url) return "";
-  const match = url.match(/[-\w]{25,}/);
-  if (!match) return url;
-  return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w400`;
-};
+// Centralizado en lib/events (Drive o almacenamiento del backend).
+const getDriveImage = (url: string) => gdriveUrl(url, "w400");
 
 
 interface EventsTableProps {
@@ -240,7 +235,7 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
             <TableRow className="bg-gray-50 hover:bg-gray-50">
               <TableHead className="w-[70px]">Imagen</TableHead>
               <TableHead className="w-[200px]">Nombre</TableHead>
-              <TableHead className="hidden md:table-cell w-[140px]">Dirección</TableHead>
+              <TableHead className="hidden md:table-cell w-[160px]">Tipo</TableHead>
               <TableHead className="hidden lg:table-cell w-[180px]">Fechas</TableHead>
               <TableHead className="w-[120px]">Estado</TableHead>
               <TableHead className="w-[110px] text-center">Visible</TableHead>
@@ -316,10 +311,9 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
                     </TableCell>
 
                     <TableCell className="hidden md:table-cell">
-                      <div className="flex items-center gap-1 text-gray-500 mt-0.5">
-                        <MapPin className="h-3 w-3 text-[#d4a84b]" />
-                        <span className="text-xs truncate max-w-[180px] ">{event.direccion}</span>
-                      </div>
+                      <Badge variant="outline" className="bg-[#60150F]/5 text-[#60150F] border-[#60150F]/20 font-normal max-w-[150px] truncate" title={event.tipo || "General"}>
+                        {event.tipo || "General"}
+                      </Badge>
                     </TableCell>
 
                     <TableCell className="hidden lg:table-cell">

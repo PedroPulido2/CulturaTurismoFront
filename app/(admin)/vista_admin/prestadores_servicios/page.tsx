@@ -20,9 +20,10 @@ import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
-import { retryOnDuplicateId } from "@/lib/ids"
+import { retryOnDuplicateId } from "@/lib/ids"
+import { gdriveUrl } from "@/lib/events"
 import { useDebouncedValue } from "@/lib/list-query"
-import { bustQuery, cachedQuery } from "@/lib/query-cache"
+import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
 import { getTiposAgenciaCatalog, getEspecialidadesCatalog, getDisponibilidadesCatalog, getTiposPublicoCatalog, type CatalogItem } from "@/lib/catalogs"
 import { fetchTiposCocina } from "./controlador-general"
 import type { TipoCocina } from "../prestadores_servicios/types"
@@ -46,12 +47,7 @@ const PrestadorForm = dynamicImport(() => import("./prestadores-form").then((m) 
 })
 
 
-const getDriveImage = (url: string) => {
-    if (!url) return "";
-    const match = url.match(/[-\w]{25,}/);
-    if (!match) return url;
-    return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w2000`;
-};
+const getDriveImage = (url: string) => gdriveUrl(url, "w2000");
 
 export type AdminPrestadorTab = "Hotel" | "Restaurante" | "Agencia" | "Guia";
 
@@ -202,52 +198,63 @@ export default function AdminPrestadoresPage() {
         router.replace(`?${qs.toString()}`, { scroll: false })
     }, [router])
 
-    const currentFilters = { cocina: fCocina, agencia: fAgencia, esp: fEsp, disp: fDisp, pub: fPub }
-
-    // Contrato B: 1 sola petición a la ruta del tab activo (?search=&filtros=&page=&per_page=[&is_visible=]).
-    const loadData = useCallback(async (
-        tab: AdminPrestadorTab,
-        p: number,
-        pp: number,
-        vis: VisibilityFilter,
-        search?: string,
-        f?: { cocina?: string; agencia?: string; esp?: string; disp?: string; pub?: string },
-    ) => {
-        setIsLoading(true)
-        try {
-            const isVisible = vis === "all" ? undefined : vis === "visible"
-            const route = TAB_TO_ROUTE[tab]
-            const paged = await fetchPrestadoresPageAdmin(route, {
-                page: p,
-                perPage: pp,
-                isVisible,
-                search,
-                id_tipo_cocina: f?.cocina === "all" ? undefined : f?.cocina,
-                id_tipo_agencia: f?.agencia === "all" ? undefined : f?.agencia,
-                id_especialidad: f?.esp === "all" ? undefined : f?.esp,
-                id_disponibilidad: f?.disp === "all" ? undefined : f?.disp,
-                id_tipo_publico: f?.pub === "all" ? undefined : f?.pub,
-            })
-            if (tab === "Guia") {
-                setGuias((paged.data as unknown[]).map((g) => mapGuiaItem(g)))
-                setPrestadores([])
-            } else if (tab === "Hotel") {
-                setPrestadores((paged.data as unknown[]).map((h) => mapHotelItem(h)))
-                setGuias([])
-            } else if (tab === "Restaurante") {
-                setPrestadores((paged.data as unknown[]).map((r) => mapRestaurantItem(r)))
-                setGuias([])
-            } else {
-                setPrestadores((paged.data as unknown[]).map((a) => mapAgencyItem(a)))
-                setGuias([])
-            }
-            setMeta(paged.meta)
-        } catch (error) {
-            console.error("Error al cargar datos:", error)
-            showAlert("error", "Error de conexión", "No se pudieron cargar los prestadores y guías.")
-        } finally {
-            setIsLoading(false)
-        }
+    const currentFilters = { cocina: fCocina, agencia: fAgencia, esp: fEsp, disp: fDisp, pub: fPub }
+    // P0: token incremental para ignorar respuestas de consultas viejas.
+    const listRequestId = useRef(0)
+    // P1: marcado por el efecto de reseteo; el efecto de carga lo consume
+    // para no disparar la consulta con la página anterior.
+    const resetPending = useRef(false)
+
+    // Contrato B: 1 sola petición a la ruta del tab activo (?search=&filtros=&page=&per_page=[&is_visible=]).
+    // P3: listados cacheados 20s por combinación exacta (tab + filtros).
+    const loadData = useCallback(async (
+        tab: AdminPrestadorTab,
+        p: number,
+        pp: number,
+        vis: VisibilityFilter,
+        search?: string,
+        f?: { cocina?: string; agencia?: string; esp?: string; disp?: string; pub?: string },
+    ) => {
+        const reqId = ++listRequestId.current
+        setIsLoading(true)
+        try {
+            const isVisible = vis === "all" ? undefined : vis === "visible"
+            const route = TAB_TO_ROUTE[tab]
+            const key = `providers:list:tab=${route}&p=${p}&pp=${pp}&vis=${vis}&q=${search ?? ""}&coc=${f?.cocina ?? "all"}&age=${f?.agencia ?? "all"}&esp=${f?.esp ?? "all"}&disp=${f?.disp ?? "all"}&pub=${f?.pub ?? "all"}`
+            const paged = await cachedQuery(key, () => fetchPrestadoresPageAdmin(route, {
+                page: p,
+                perPage: pp,
+                isVisible,
+                search,
+                id_tipo_cocina: f?.cocina === "all" ? undefined : f?.cocina,
+                id_tipo_agencia: f?.agencia === "all" ? undefined : f?.agencia,
+                id_especialidad: f?.esp === "all" ? undefined : f?.esp,
+                id_disponibilidad: f?.disp === "all" ? undefined : f?.disp,
+                id_tipo_publico: f?.pub === "all" ? undefined : f?.pub,
+            }), 20_000)
+            // P0: si ya salió otra consulta después, esta respuesta se ignora.
+            if (listRequestId.current !== reqId) return
+            if (tab === "Guia") {
+                setGuias((paged.data as unknown[]).map((g) => mapGuiaItem(g)))
+                setPrestadores([])
+            } else if (tab === "Hotel") {
+                setPrestadores((paged.data as unknown[]).map((h) => mapHotelItem(h)))
+                setGuias([])
+            } else if (tab === "Restaurante") {
+                setPrestadores((paged.data as unknown[]).map((r) => mapRestaurantItem(r)))
+                setGuias([])
+            } else {
+                setPrestadores((paged.data as unknown[]).map((a) => mapAgencyItem(a)))
+                setGuias([])
+            }
+            setMeta(paged.meta)
+        } catch (error) {
+            if (listRequestId.current !== reqId) return
+            console.error("Error al cargar datos:", error)
+            showAlert("error", "Error de conexión", "No se pudieron cargar los prestadores y guías.")
+        } finally {
+            if (listRequestId.current === reqId) setIsLoading(false)
+        }
     }, [showAlert])
 
     // Catálogos públicos para los filtros exactos de cada tab.
@@ -274,9 +281,27 @@ export default function AdminPrestadoresPage() {
         return () => { cancelled = true }
     }, [])
 
-    useEffect(() => {
-        loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+    // P1: este efecto va ANTES que el de carga. Al cambiar filtros/tab marca
+    // el reseteo y baja a página 1; la carga con página vieja se omite.
+    // Se omite el primer render para no pisar ?page=/?tab= de un link compartido.
+    const firstReset = useRef(true)
+    useEffect(() => {
+        if (firstReset.current) { firstReset.current = false; return }
+        resetPending.current = true
+        setPage(1)
+        syncUrl(activeTab, 1, perPage, visibility, debouncedSearch, currentFilters)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debouncedSearch, activeTab, fCocina, fAgencia, fEsp, fDisp, fPub, visibility, perPage])
+
+    useEffect(() => {
+        if (resetPending.current) {
+            resetPending.current = false
+            // Si la página no era la 1, el render con page=1 hará la única consulta.
+            if (page !== 1) return
+        }
+        loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeTab, page, perPage, visibility, debouncedSearch, fCocina, fAgencia, fEsp, fDisp, fPub, loadData])
 
     // Estadísticas globales: una vez por sesión (caché 60s).
@@ -284,17 +309,6 @@ export default function AdminPrestadoresPage() {
         cachedQuery("stats:prestadores", fetchSummaries, 60_000).catch(() => {})
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
-
-    // Al cambiar search (debounced), tab, filtros, visibilidad o perPage → page=1 + URL + scroll.
-    // Se omite el primer render para no pisar ?page=/?tab= de un link compartido.
-    const firstReset = useRef(true)
-    useEffect(() => {
-        if (firstReset.current) { firstReset.current = false; return }
-        setPage(1)
-        syncUrl(activeTab, 1, perPage, visibility, debouncedSearch, currentFilters)
-        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [debouncedSearch, activeTab, fCocina, fAgencia, fEsp, fDisp, fPub, visibility, perPage])
 
     const handlePageChange = (p: number) => {
         setPage(p)
@@ -341,36 +355,52 @@ export default function AdminPrestadoresPage() {
         listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
     }
 
-    const handleToggleActivePrestador = async (id: string, is_visible: boolean) => {
-        const target = prestadores.find(p => p.id === id)
-        if (!target) return
-
-        setPrestadores(prev => prev.map(p => p.id === id ? { ...p, is_visible } : p))
-        try {
-            await togglePrestadorVisibilityService((target as any).rawId, target.categoria, is_visible)
-            showAlert("success", "Visibilidad actualizada", is_visible ? `"${target.nombre}" ahora es visible.` : `"${target.nombre}" ahora está oculto.`)
-            await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
-            loadSummaries()
-        } catch (error) {
-            setPrestadores(prev => prev.map(p => p.id === id ? { ...p, is_visible: !is_visible } : p))
-            showAlert("error", "Error de visibilidad", "No se pudo cambiar la visibilidad del prestador.")
-        }
-    }
-
-    const handleToggleActiveGuia = async (id: string, is_visible: boolean) => {
-        const target = guias.find(g => g.id === id)
-        if (!target) return
-
-        setGuias(prev => prev.map(g => g.id === id ? { ...g, isvisible: is_visible, is_visible } : g))
-        try {
-            await toggleGuiaVisibilityService((target as any).rawId || target.id, is_visible)
-            showAlert("success", "Visibilidad actualizada", is_visible ? `El guía "${target.nombre}" ahora es visible.` : `El guía "${target.nombre}" ahora está oculto.`)
-            await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
-            loadSummaries()
-        } catch (error) {
-            setGuias(prev => prev.map(g => g.id === id ? { ...g, isvisible: !is_visible, is_visible: !is_visible } : g))
-            showAlert("error", "Error de visibilidad", "No se pudo cambiar la visibilidad del guía.")
-        }
+    // Sin refetch: solo PATCH + ajuste optimista local (fila y resúmenes).
+    const adjustSummary = (is_visible: boolean) => {
+        setSummaries((prev) =>
+            prev
+                ? {
+                    ...prev,
+                    [activeTab]: {
+                        ...prev[activeTab],
+                        visible: prev[activeTab].visible + (is_visible ? 1 : -1),
+                        hidden: prev[activeTab].hidden + (is_visible ? -1 : 1),
+                    },
+                }
+                : prev
+        )
+    }
+
+    const handleToggleActivePrestador = async (id: string, is_visible: boolean) => {
+        const target = prestadores.find(p => p.id === id)
+        if (!target) return
+
+        setPrestadores(prev => prev.map(p => p.id === id ? { ...p, is_visible } : p))
+        try {
+            await togglePrestadorVisibilityService((target as any).rawId, target.categoria, is_visible)
+            showAlert("success", "Visibilidad actualizada", is_visible ? `"${target.nombre}" ahora es visible.` : `"${target.nombre}" ahora está oculto.`)
+            bustQueryPrefix("providers:list:")
+            adjustSummary(is_visible)
+        } catch (error) {
+            setPrestadores(prev => prev.map(p => p.id === id ? { ...p, is_visible: !is_visible } : p))
+            showAlert("error", "Error de visibilidad", "No se pudo cambiar la visibilidad del prestador.")
+        }
+    }
+
+    const handleToggleActiveGuia = async (id: string, is_visible: boolean) => {
+        const target = guias.find(g => g.id === id)
+        if (!target) return
+
+        setGuias(prev => prev.map(g => g.id === id ? { ...g, isvisible: is_visible, is_visible } : g))
+        try {
+            await toggleGuiaVisibilityService((target as any).rawId || target.id, is_visible)
+            showAlert("success", "Visibilidad actualizada", is_visible ? `El guía "${target.nombre}" ahora es visible.` : `El guía "${target.nombre}" ahora está oculto.`)
+            bustQueryPrefix("providers:list:")
+            adjustSummary(is_visible)
+        } catch (error) {
+            setGuias(prev => prev.map(g => g.id === id ? { ...g, isvisible: !is_visible, is_visible: !is_visible } : g))
+            showAlert("error", "Error de visibilidad", "No se pudo cambiar la visibilidad del guía.")
+        }
     }
 
     const handleDeletePrestador = async (id: string) => {
@@ -378,8 +408,9 @@ export default function AdminPrestadoresPage() {
         if (prestador) {
             try {
                 setPrestadores(prev => prev.filter(p => p.id !== id))
-                await deletePrestadorService(prestador)
-                showAlert("success", "Prestador eliminado", `El prestador "${prestador.nombre}" fue eliminado exitosamente.`)
+                await deletePrestadorService(prestador)
+                showAlert("success", "Prestador eliminado", `El prestador "${prestador.nombre}" fue eliminado exitosamente.`)
+                bustQueryPrefix("providers:list:")
                 loadSummaries()
             } catch (error) {
                 loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
@@ -393,8 +424,9 @@ export default function AdminPrestadoresPage() {
         if (guia) {
             try {
                 setGuias(prev => prev.filter(g => g.id !== id))
-                await deleteGuiaService(guia)
-                showAlert("success", "Guía eliminado", `El guía "${guia.nombre} ${guia.apellido}" fue eliminado exitosamente.`)
+                await deleteGuiaService(guia)
+                showAlert("success", "Guía eliminado", `El guía "${guia.nombre} ${guia.apellido}" fue eliminado exitosamente.`)
+                bustQueryPrefix("providers:list:")
                 loadSummaries()
             } catch (error) {
                 loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
@@ -479,17 +511,19 @@ export default function AdminPrestadoresPage() {
                 const { usedId, retried } = await retryOnDuplicateId(String((data as any).pkId || ""), (id) =>
                     savePrestadorService({ ...data, pkId: id }, currentPrestador)
                 )
-                if (retried) {
-                    showAlert("success", "Prestador registrado", `El ID estaba duplicado. Se registró con ${usedId}.`)
-                    await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
-                    loadSummaries()
-                    setView("table")
-                    setCurrentPrestador(null)
-                    return
-                }
-            } else {
-                await savePrestadorService(data, currentPrestador)
-            }
+                if (retried) {
+                    showAlert("success", "Prestador registrado", `El ID estaba duplicado. Se registró con ${usedId}.`)
+                    bustQueryPrefix("providers:list:")
+                    await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
+                    loadSummaries()
+                    setView("table")
+                    setCurrentPrestador(null)
+                    return
+                }
+            } else {
+                await savePrestadorService(data, currentPrestador)
+            }
+            bustQueryPrefix("providers:list:")
             await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
             loadSummaries()
             setView("table")
@@ -513,17 +547,19 @@ export default function AdminPrestadoresPage() {
                 const { usedId, retried } = await retryOnDuplicateId(String((data as any).pkId || ""), (id) =>
                     saveGuiaService({ ...data, pkId: id }, currentGuia)
                 )
-                if (retried) {
-                    showAlert("success", "Guía registrado", `El ID estaba duplicado. Se registró con ${usedId}.`)
-                    await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
-                    loadSummaries()
-                    setView("table")
-                    setCurrentGuia(null)
-                    return
-                }
-            } else {
-                await saveGuiaService(data, currentGuia)
-            }
+                if (retried) {
+                    showAlert("success", "Guía registrado", `El ID estaba duplicado. Se registró con ${usedId}.`)
+                    bustQueryPrefix("providers:list:")
+                    await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
+                    loadSummaries()
+                    setView("table")
+                    setCurrentGuia(null)
+                    return
+                }
+            } else {
+                await saveGuiaService(data, currentGuia)
+            }
+            bustQueryPrefix("providers:list:")
             await loadData(activeTab, page, perPage, visibility, debouncedSearch, currentFilters)
             loadSummaries()
             setView("table")

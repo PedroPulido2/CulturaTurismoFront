@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Home,
   UserCog,
+  ScrollText,
 } from "lucide-react"
 import { getProfileName, getProfileRole, type AuthProfile } from "@/lib/auth"
 import { cn } from "@/lib/utils"
@@ -56,6 +57,14 @@ const SECTIONS: WelcomeSection[] = [
     description: "Perfiles registrados y permisos por módulo",
     icon: UserCog,
     iconClass: "bg-sky-100 text-sky-700",
+    superadminOnly: true,
+  },
+  {
+    key: "logs",
+    title: "Logs de Auditoría",
+    description: "Acciones que modificaron datos del sistema",
+    icon: ScrollText,
+    iconClass: "bg-slate-100 text-slate-700",
     superadminOnly: true,
   },
 ]

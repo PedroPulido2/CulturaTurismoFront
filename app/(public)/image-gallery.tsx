@@ -20,9 +20,20 @@ interface ImageGalleryProps {
   }[]
   nombre: string
   autoPlayInterval?: number
+  /** Imagen local de respaldo si alguna foto falla (404/403). */
+  fallbackImage?: string
 }
 
-export function ImageGallery({ images, nombre, autoPlayInterval = 4000 }: ImageGalleryProps) {
+const DEFAULT_FALLBACK_IMAGE = "/images/hero-sogamoso.jpg"
+
+function withFallback(e: React.SyntheticEvent<HTMLImageElement>, fallback: string) {
+  const img = e.currentTarget
+  if (img.dataset.fbk || !fallback || img.src === fallback) return
+  img.dataset.fbk = "1"
+  img.src = fallback
+}
+
+export function ImageGallery({ images, nombre, autoPlayInterval = 7000, fallbackImage = DEFAULT_FALLBACK_IMAGE }: ImageGalleryProps) {
   const [api, setApi] = useState<CarouselApi>()
   const [current, setCurrent] = useState(0)
   const [count, setCount] = useState(0)
@@ -100,6 +111,7 @@ export function ImageGallery({ images, nombre, autoPlayInterval = 4000 }: ImageG
                     loading="lazy"
                     referrerPolicy="no-referrer"
                     draggable={false}
+                    onError={(e) => withFallback(e, fallbackImage)}
                     className="absolute inset-0 h-full w-full select-none object-cover"
                   />
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
@@ -188,6 +200,7 @@ export function ImageGallery({ images, nombre, autoPlayInterval = 4000 }: ImageG
                 loading="lazy"
                 referrerPolicy="no-referrer"
                 draggable={false}
+                onError={(e) => withFallback(e, fallbackImage)}
                 className="absolute inset-0 h-full w-full object-cover"
               />
             </button>

@@ -1,6 +1,6 @@
 "use client"
 
-import { Menu, MapPin, Users, Palette, CalendarDays, Home, UserCog } from "lucide-react"
+import { Menu, MapPin, Users, Palette, CalendarDays, Home, UserCog, ScrollText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -66,6 +66,12 @@ export function MobileSidebar({
       label: "Usuarios y Roles",
       icon: <UserCog className="size-5" />,
       href: "usuarios",
+      superadminOnly: true,
+    },
+    {
+      label: "Logs de Auditoría",
+      icon: <ScrollText className="size-5" />,
+      href: "logs",
       superadminOnly: true,
     },
   ]

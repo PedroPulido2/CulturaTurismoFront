@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label"
 import { Upload, X, ImageIcon, Star } from "lucide-react"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
+import { gdriveUrl } from "@/lib/events"
 
 export interface ImageFile {
     id: string
@@ -40,13 +41,8 @@ export function GaleriaForm({
     const { showAlert } = useAlert()
     const { confirm } = useConfirmation()
 
-    // 🛠️ Convierte URLs de Google Drive a miniaturas de alta calidad
-    const getDriveImage = (url: string) => {
-        if (!url) return "";
-        const match = url.match(/[-\w]{25,}/);
-        if (!match) return url;
-        return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w2000`;
-    };
+    // Centralizado en lib/events (Drive o almacenamiento del backend).
+    const getDriveImage = (url: string) => gdriveUrl(url, "w2000");
 
     // Extrae dinámicamente el ID real de la BD
     const getFotoId = (img: any): number | undefined => {

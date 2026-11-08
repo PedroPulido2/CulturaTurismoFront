@@ -11,10 +11,12 @@ import { AuthProfile, canAccessAdmin, clearSession, getAllowedAdminSections, get
 import { gdriveUrl } from "@/lib/events"
 import ServiciosCulturalesPage from "./vista_admin/servicios_culturales/page"
 import UsuariosPage from "./vista_admin/usuarios/page"
+import LogsAdminPage from "./vista_admin/logs/page"
 import AdminTourismPage from "./vista_admin/atracciones/controlador"
 import AdminPrestadoresPage from "./vista_admin/prestadores_servicios/page"
 import EventosAdmin from "./vista_admin/eventos/page"
 import { BienvenidaAdmin } from "./vista_admin/bienvenida"
+import { InactivityLogout } from "./vista_admin/inactivity-logout"
 
 
 import { useConfirmation } from "@/components/confirmacion-alert"
@@ -127,6 +129,8 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
                 return allowedSections.includes("providers") ? <AdminPrestadoresPage /> : <AccessDenied />;
             case "usuarios":
                 return canOpenUserManagement ? <UsuariosPage /> : <AccessDenied />
+            case "logs":
+                return canOpenUserManagement ? <LogsAdminPage /> : <AccessDenied />
             case "events":
                 return allowedSections.includes("events") ? <EventosAdmin /> : <AccessDenied />
             case "cultural-services":
@@ -148,6 +152,7 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
 
     return (
         <div className="flex h-screen w-full overflow-hidden bg-slate-50">
+            <InactivityLogout />
             <div className="hidden lg:block">
                 <AdminSidebar
                     isSuperadmin={canOpenUserManagement}

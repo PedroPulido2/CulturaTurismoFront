@@ -15,7 +15,7 @@ import { getTourismPage, fetchAllTourismIds } from "@/lib/tourism"
 import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
-import { bustQuery, cachedQuery } from "@/lib/query-cache"
+import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
 
 // El formulario (con mapa Leaflet y galería) pesa mucho: se carga bajo demanda
 // para no frenar la tabla ni la apertura.
@@ -115,9 +115,15 @@ export default function AdminTourismPage() {
     const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") ?? "")
     const debouncedSearch = useDebouncedValue(searchQuery, 400)
     const [activeTipo, setActiveTipo] = useState<string>(() => searchParams.get("tipo") ?? "all")
-    const [isLoading, setIsLoading] = useState(true)
-    const [fetchingId, setFetchingId] = useState<string | null>(null)
-    const listRef = useRef<HTMLDivElement>(null)
+    const [isLoading, setIsLoading] = useState(true)
+    const [fetchingId, setFetchingId] = useState<string | null>(null)
+    const listRef = useRef<HTMLDivElement>(null)
+    // P0: token incremental para ignorar respuestas de consultas viejas
+    // (evita que una petición lenta pise resultados más recientes).
+    const listRequestId = useRef(0)
+    // P1: marcado por el efecto de reseteo; el efecto de carga lo consume
+    // para no disparar la consulta con la página anterior.
+    const resetPending = useRef(false)
 
     // Consecutivo global (todos los IDs del servidor) + estadísticas globales
     // (no limitadas por la página actual ni por los filtros de búsqueda).
@@ -192,34 +198,46 @@ export default function AdminTourismPage() {
         }
     }
 
-    // 1. Modificar Visibilidad (PATCH /api/tourism/{id}/visibility)
-    const handleToggleActive = async (id: string, is_visible: boolean) => {
-        setAttractions((prev) =>
-            prev.map((attr) =>
-                attr.id === id ? { ...attr, is_visible: is_visible } : attr
-            )
-        );
-
-        try {
-            const response = await fetch(apiUrl(`tourism/${id}/visibility`), {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                    ...getAuthHeaders()
-                },
-                body: JSON.stringify({ is_visible: is_visible }),
-            });
-
-            const result = await response.json();
-
-            if (!response.ok || !result.success) {
-                throw new Error(result.message || "Error al actualizar en el servidor");
-            }
-
-            showAlert("success", "Visibilidad actualizada", is_visible ? "El atractivo ahora es visible al público." : "El atractivo ahora está oculto.")
-            await fetchAttractions(page, perPage, visibility, debouncedSearch, activeTipo)
-            loadStats()
+    // 1. Modificar Visibilidad (PATCH /api/tourism/{id}/visibility).
+    // Solo se envía el PATCH: NO se recarga la lista (optimista local + ajuste
+    // de estadísticas) para evitar la demora de una nueva consulta al servidor.
+    const handleToggleActive = async (id: string, is_visible: boolean) => {
+        setAttractions((prev) =>
+            prev.map((attr) =>
+                attr.id === id ? { ...attr, is_visible: is_visible } : attr
+            )
+        );
+
+        try {
+            const response = await fetch(apiUrl(`tourism/${id}/visibility`), {
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    ...getAuthHeaders()
+                },
+                body: JSON.stringify({ is_visible: is_visible }),
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(result.message || "Error al actualizar en el servidor");
+            }
+
+            showAlert("success", "Visibilidad actualizada", is_visible ? "El atractivo ahora es visible al público." : "El atractivo ahora está oculto.")
+            // Sin refetch: se invalida la caché para que la próxima consulta
+            // traiga datos frescos, sin pagar una consulta ahora.
+            bustQueryPrefix("tourism:list:")
+            setStats((prev) =>
+                prev
+                    ? {
+                        ...prev,
+                        visible: prev.visible + (is_visible ? 1 : -1),
+                        hidden: prev.hidden + (is_visible ? -1 : 1),
+                    }
+                    : prev
+            )
         } catch (error) {
             console.error("Error al cambiar visibilidad:", error);
 
@@ -233,49 +251,63 @@ export default function AdminTourismPage() {
         }
     };
 
-    // 2. Contrato B: GET /api/admin/tourism?search=&tipo=&page=&per_page=[&is_visible=]
-    const fetchAttractions = useCallback(async (p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string) => {
-        setIsLoading(true)
-        try {
-            const paged = await getTourismPage({
-                page: p,
-                perPage: pp,
-                isVisible: vis === "all" ? undefined : vis === "visible",
-                search,
-                tipo: !tipo || tipo === "all" ? undefined : tipo,
-                admin: true,
-            })
-            const mapped: Attraction[] = paged.data.map((item: unknown) => mapAttractionItem(item))
-            setAttractions(mapped)
-            setMeta(paged.meta)
-        } catch (error) {
-            console.error("Error al cargar atractivos:", error)
-            showAlert("error", "Error de conexión", "No se pudieron cargar los datos del servidor.")
-        } finally {
-            setIsLoading(false)
-        }
-    }, [showAlert])
-
-    useEffect(() => {
-        fetchAttractions(page, perPage, visibility, debouncedSearch, activeTipo)
+    // 2. Contrato B: GET /api/admin/tourism?search=&tipo=&page=&per_page=[&is_visible=]
+    // P3: listados cacheados 20s por combinación exacta de filtros (clave con
+    // todos los params). Las mutaciones invalidan con bustQueryPrefix.
+    const fetchAttractions = useCallback(async (p: number, pp: number, vis: VisibilityFilter, search?: string, tipo?: string) => {
+        const reqId = ++listRequestId.current
+        setIsLoading(true)
+        try {
+            const key = `tourism:list:p=${p}&pp=${pp}&vis=${vis}&q=${search ?? ""}&tipo=${tipo ?? "all"}`
+            const paged = await cachedQuery(key, () => getTourismPage({
+                page: p,
+                perPage: pp,
+                isVisible: vis === "all" ? undefined : vis === "visible",
+                search,
+                tipo: !tipo || tipo === "all" ? undefined : tipo,
+                admin: true,
+            }), 20_000)
+            // P0: si ya salió otra consulta después, esta respuesta se ignora.
+            if (listRequestId.current !== reqId) return
+            const mapped: Attraction[] = paged.data.map((item: unknown) => mapAttractionItem(item))
+            setAttractions(mapped)
+            setMeta(paged.meta)
+        } catch (error) {
+            if (listRequestId.current !== reqId) return
+            console.error("Error al cargar atractivos:", error)
+            showAlert("error", "Error de conexión", "No se pudieron cargar los datos del servidor.")
+        } finally {
+            if (listRequestId.current === reqId) setIsLoading(false)
+        }
+    }, [showAlert])
+
+    // P1: este efecto va ANTES que el de carga. Al cambiar filtros marca el
+    // reseteo y baja a página 1; la carga con página vieja se omite.
+    // Se omite el primer render para no pisar ?page= de un link compartido.
+    const firstReset = useRef(true)
+    useEffect(() => {
+        if (firstReset.current) { firstReset.current = false; return }
+        resetPending.current = true
+        setPage(1)
+        syncUrl(1, perPage, visibility, debouncedSearch, activeTipo)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }, [debouncedSearch, activeTipo, visibility, perPage, syncUrl])
+
+    useEffect(() => {
+        if (resetPending.current) {
+            resetPending.current = false
+            // Si la página no era la 1, el render con page=1 hará la única consulta.
+            if (page !== 1) return
+        }
+        fetchAttractions(page, perPage, visibility, debouncedSearch, activeTipo)
     }, [page, perPage, visibility, debouncedSearch, activeTipo, fetchAttractions])
 
     // Estadísticas globales: una vez por sesión (caché 60s).
     useEffect(() => {
         cachedQuery("stats:atractivos", fetchStats, 60_000).catch(() => {})
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
-
-    // Al cambiar search (debounced), filtro, visibilidad o perPage → page=1 + URL + scroll.
-    // Se omite el primer render para no pisar ?page= de un link compartido.
-    const firstReset = useRef(true)
-    useEffect(() => {
-        if (firstReset.current) { firstReset.current = false; return }
-        setPage(1)
-        syncUrl(1, perPage, visibility, debouncedSearch, activeTipo)
-        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-    }, [debouncedSearch, activeTipo, visibility, perPage, syncUrl])
-
+    }, [])
+
     const handlePageChange = (p: number) => {
         setPage(p)
         syncUrl(p, perPage, visibility, debouncedSearch, activeTipo)
@@ -447,9 +479,11 @@ export default function AdminTourismPage() {
                 throw new Error(errorData?.message || "Error al guardar en el servidor")
             }
 
-            const result = await response.json()
-            if (result.success) {
-                await fetchAttractions(page, perPage, visibility, debouncedSearch, activeTipo)
+            const result = await response.json()
+            if (result.success) {
+                // Invalida listados para que la recarga tras guardar sea fresca.
+                bustQueryPrefix("tourism:list:")
+                await fetchAttractions(page, perPage, visibility, debouncedSearch, activeTipo)
                 loadStats()
                 setView("table")
                 showAlert(
@@ -485,8 +519,10 @@ export default function AdminTourismPage() {
 
             const result = await response.json();
 
-            if (result.success) {
-                setAttractions((prev) => prev.filter((item) => item.id !== id));
+            if (result.success) {
+                setAttractions((prev) => prev.filter((item) => item.id !== id));
+                // Sin refetch: se invalida la caché para futuras consultas.
+                bustQueryPrefix("tourism:list:")
                 showAlert("success", "Eliminado", "El atractivo fue eliminado por completo.")
                 loadStats()
             } else {
@@ -533,13 +569,14 @@ export default function AdminTourismPage() {
                         metaTotal={meta.total}
                         stats={stats}
                         toolbar={
-                            <TableToolbar
-                                perPage={perPage}
-                                onPerPage={handlePerPageChange}
-                                visibility={visibility}
-                                onVisibility={handleVisibilityChange}
-                                showVisibility
-                                disabled={isLoading}
+                            <TableToolbar
+                                perPage={perPage}
+                                onPerPage={handlePerPageChange}
+                                visibility={visibility}
+                                onVisibility={handleVisibilityChange}
+                                showVisibility
+                                disabled={isLoading}
+                                compactSecondary
                             />
                         }
                         onAddClick={() => {

@@ -176,8 +176,46 @@ export function isCanceladoFlag(value: unknown): boolean {
   return value === true || value === 1 || value === "1" || String(value).toLowerCase() === "true";
 }
 
-export function gdriveUrl(url: string): string {
+/**
+ * Prefijo público para nombres sueltos del gestor de archivos
+ * (formato slug_uuid.ext). Ajustar si el backend expone otra ruta pública.
+ */
+export const ARCHIVOS_PUBLIC_PREFIX = "/storage/archivos";
+
+/**
+ * Resuelve una ruta de archivo del backend a URL absoluta:
+ * - http(s), data:, blob: -> tal cual.
+ * - rutas relativas (/storage/..., archivos/...) -> origen de la API + ruta.
+ * - nombre suelto (slug_uuid.ext) -> origen + ARCHIVOS_PUBLIC_PREFIX + nombre.
+ */
+export function backendFileUrl(path: string): string {
+  if (!path) return "";
+  const raw = path.trim();
+  if (/^(https?:)?\/\//i.test(raw) || raw.startsWith("data:") || raw.startsWith("blob:")) {
+    return raw;
+  }
+  if (raw.startsWith("/")) {
+    return `${API_ORIGIN}${raw}`;
+  }
+  return `${API_ORIGIN}${ARCHIVOS_PUBLIC_PREFIX}/${raw.replace(/^\/+/, "")}`;
+}
+
+function isDriveUrl(url: string): boolean {
+  return /drive\.google\.com|docs\.google\.com|googleusercontent\.com/i.test(url);
+}
+
+/**
+ * Normaliza la URL de una imagen para <img>:
+ * - URLs reales de Drive -> thumbnail de Drive (tamaño `size`).
+ * - URLs del backend / rutas relativas / nombres del gestor -> URL absoluta
+ *   sin transformar (ya no todo vive en Drive).
+ */
+export function gdriveUrl(url: string, size = "w1000"): string {
   if (!url) return "";
+
+  if (!isDriveUrl(url)) {
+    return backendFileUrl(url);
+  }
 
   let fileId: string | null = null;
 
@@ -195,10 +233,10 @@ export function gdriveUrl(url: string): string {
   }
 
   if (fileId) {
-    return `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`;
+    return `https://drive.google.com/thumbnail?id=${fileId}&sz=${size}`;
   }
 
-  return url;
+  return backendFileUrl(url);
 }
 
 function apiUrl(path: string) {

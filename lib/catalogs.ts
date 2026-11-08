@@ -56,6 +56,25 @@ async function fetchCatalog(route: string): Promise<CatalogItem[]> {
   );
 }
 
+function primerNumero(nombre: string): number | null {
+  const m = String(nombre ?? "").match(/\d+/)
+  return m ? parseInt(m[0], 10) : null
+}
+
+/**
+ * Orden para el filtro de público dirigido: primero los que traen rango de
+ * edad ("Niños y niñas (6 a 12 años)", ...) de menor a mayor, y después los
+ * que no traen número en el orden en que vienen.
+ */
+export function ordenarPublicoDirigido<T extends { nombre: string }>(items: T[]): T[] {
+  const conIndice = items.map((item, i) => ({ item, i, n: primerNumero(item.nombre) }))
+  const conNumero = conIndice
+    .filter((x): x is { item: T; i: number; n: number } => x.n !== null)
+    .sort((a, b) => a.n - b.n || a.i - b.i)
+  const sinNumero = conIndice.filter((x) => x.n === null)
+  return [...conNumero.map((x) => x.item), ...sinNumero.map((x) => x.item)]
+}
+
 /** Invalida el caché de un catálogo (o todos si no se indica ruta). */
 export function bustCatalog(route?: string): void {
   if (route) bustQuery(`cat:${route}`)

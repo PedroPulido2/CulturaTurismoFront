@@ -20,7 +20,11 @@ export interface RedesMapeadas {
 
 /**
  * Mapeo de IDs de redes sociales a sus nombres
- * Basado en la tabla redes_sociales de la base de datos
+ * Basado en la tabla redes_sociales de la base de datos (solo existen 1-8):
+ * 1 Facebook, 2 Instagram, 3 Otro, 4 Sitio web, 5 Spotify, 6 TikTok, 7 X, 8 YouTube.
+ * NO existe fila de WhatsApp: se reutiliza el slot genérico "Otro" (3) para
+ * no romper la regla exists del backend. Si el back agrega WhatsApp (id 9),
+ * basta con cambiar WHATSAPP a 9 (las lecturas ya aceptan [9, 3]).
  */
 export const RED_SOCIAL_IDS = {
   FACEBOOK: 1,
@@ -31,7 +35,7 @@ export const RED_SOCIAL_IDS = {
   TIKTOK: 6,
   X: 7,
   YOUTUBE: 8,
-  WHATSAPP: 9,
+  WHATSAPP: 3,
 } as const;
 
 /**

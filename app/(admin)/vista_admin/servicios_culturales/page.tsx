@@ -30,7 +30,7 @@ import {
 import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
-import { bustQuery, cachedQuery } from "@/lib/query-cache"
+import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
 import { getPublicoDirigidoCatalog, type CatalogItem } from "@/lib/catalogs"
 
 import { CulturalServicesTable } from "../servicios_culturales/cultural-services-table"
@@ -59,6 +59,11 @@ export default function CulturalServicesPage() {
   const [serverTipo, setServerTipo] = useState<string>(() => searchParams.get("id_tipo_servicio") ?? "all")
   const [serverPublico, setServerPublico] = useState<string>(() => searchParams.get("id_publico_dirigido") ?? "all")
   const listRef = useRef<HTMLDivElement>(null)
+  // P0: token incremental para ignorar respuestas de consultas viejas.
+  const listRequestId = useRef(0)
+  // P1: marcado por el efecto de reseteo; el efecto de carga lo consume
+  // para no disparar la consulta con la página anterior.
+  const resetPending = useRef(false)
 
   const [isLoading, setIsLoading] = useState(true)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -115,6 +120,7 @@ export default function CulturalServicesPage() {
   }, [router])
 
   // Contrato B: GET /api/admin/cultural-services?search=&ids=&page=&per_page=[&is_visible=]
+  // P3: listado cacheado 20s por combinación exacta de filtros.
   const loadAllData = useCallback(async (
     showMainSpinner = true,
     p = page,
@@ -125,10 +131,12 @@ export default function CulturalServicesPage() {
     tipo: string = serverTipo,
     publico: string = serverPublico,
   ) => {
+    const reqId = ++listRequestId.current
     try {
       if (showMainSpinner) setIsLoading(true)
+      const listKey = `cultural:list:p=${p}&pp=${pp}&vis=${vis}&q=${search}&area=${area}&tipo=${tipo}&pub=${publico}`
       const [servicesPaged, areasData, profilesData, publicosData] = await Promise.all([
-        getCulturalServicesPage({
+        cachedQuery(listKey, () => getCulturalServicesPage({
           page: p,
           perPage: pp,
           isVisible: vis === "all" ? undefined : vis === "visible",
@@ -137,24 +145,45 @@ export default function CulturalServicesPage() {
           id_tipo_servicio: tipo === "all" ? undefined : tipo,
           id_publico_dirigido: publico === "all" ? undefined : publico,
           admin: true,
-        }),
+        }), 20_000),
         getArtisticAreas(),
         getProfileTypesSc(),
         getPublicoDirigidoCatalog(),
       ])
+      // P0: si ya salió otra consulta después, esta respuesta se ignora.
+      if (listRequestId.current !== reqId) return
       setServices(servicesPaged.data)
       setMeta(servicesPaged.meta)
       setAreas(areasData)
       setProfiles(profilesData)
       setPublicos(publicosData)
     } catch (err: unknown) {
+      if (listRequestId.current !== reqId) return
       showAlert("error", "Error de red", err instanceof Error ? err.message : "No se pudieron obtener los datos.")
     } finally {
-      if (showMainSpinner) setIsLoading(false)
+      if (listRequestId.current === reqId && showMainSpinner) setIsLoading(false)
     }
   }, [page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico, showAlert])
 
+  // P1: este efecto va ANTES que el de carga. Al cambiar filtros marca el
+  // reseteo y baja a página 1; la carga con página vieja se omite.
+  // Se omite el primer render para no pisar ?page= de un link compartido.
+  const firstReset = useRef(true)
   useEffect(() => {
+    if (firstReset.current) { firstReset.current = false; return }
+    resetPending.current = true
+    setPage(1)
+    syncUrl(1, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
+    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, serverArea, serverTipo, serverPublico, visibility, perPage])
+
+  useEffect(() => {
+    if (resetPending.current) {
+      resetPending.current = false
+      // Si la página no era la 1, el render con page=1 hará la única consulta.
+      if (page !== 1) return
+    }
     loadAllData(true, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
   }, [page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico, loadAllData])
 
@@ -162,17 +191,6 @@ export default function CulturalServicesPage() {
   useEffect(() => {
     cachedQuery("stats:culturales", fetchStats, 60_000).catch(() => {})
   }, [fetchStats])
-
-  // Al cambiar search (debounced) o filtros exactos → page=1 + URL + scroll.
-  // Se omite el primer render para no pisar ?page= de un link compartido.
-  const firstReset = useRef(true)
-  useEffect(() => {
-    if (firstReset.current) { firstReset.current = false; return }
-    setPage(1)
-    syncUrl(1, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
-    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch, serverArea, serverTipo, serverPublico, visibility, perPage])
 
   const handleServerFilter = (kind: "area" | "tipo" | "publico", v: string) => {
     if (kind === "area") setServerArea(v)
@@ -270,6 +288,7 @@ export default function CulturalServicesPage() {
         )
       }
       setView("table")
+      bustQueryPrefix("cultural:list:")
       await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
       loadStats()
     } catch (err: any) {
@@ -278,6 +297,7 @@ export default function CulturalServicesPage() {
   }
 
   const handleToggleVisibility = async (service: CulturalService, isVisible: boolean) => {
+    // Sin refetch: solo PATCH + ajuste optimista local (fila y estadísticas).
     setServices((prev) => prev.map((s) => (s.id === service.id ? { ...s, is_visible: isVisible } : s)))
     setTogglingServiceId(service.id)
     try {
@@ -287,8 +307,16 @@ export default function CulturalServicesPage() {
         "Visibilidad actualizada",
         isVisible ? "El servicio ahora es visible en la vitrina." : "El servicio ahora está oculto en la vitrina."
       )
-      await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
-      loadStats()
+      setStats((prev) =>
+        prev
+          ? {
+              ...prev,
+              visible: prev.visible + (isVisible ? 1 : -1),
+              hidden: prev.hidden + (isVisible ? -1 : 1),
+            }
+          : prev
+      )
+      bustQueryPrefix("cultural:list:")
     } catch (err: unknown) {
       setServices((prev) => prev.map((s) => (s.id === service.id ? { ...s, is_visible: !isVisible } : s)))
       showAlert("error", "Error de visibilidad", err instanceof Error ? err.message : "No se pudo cambiar la visibilidad.")
@@ -311,6 +339,7 @@ export default function CulturalServicesPage() {
     try {
       await deleteCulturalService(service.id)
       showAlert("success", "Eliminado", "El registro cultural ha sido eliminado permanentemente.")
+      bustQueryPrefix("cultural:list:")
       await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
       loadStats()
     } catch (err: any) {
@@ -401,6 +430,7 @@ export default function CulturalServicesPage() {
                 onVisibility={handleVisibilityChange}
                 showVisibility
                 disabled={isLoading}
+                compactSecondary
               />
             }
             onEdit={openEditDialog}

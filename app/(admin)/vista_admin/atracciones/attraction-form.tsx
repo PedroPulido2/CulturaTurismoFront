@@ -13,6 +13,7 @@ import { Attraction } from "./page"
 import { Coordinates, InteractiveMapPicker } from "../components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
 import { mapearRedesSociales, redesMapeadasToBackend, RED_SOCIAL_IDS } from "@/lib/redes-sociales"
+import { gdriveUrl } from "@/lib/events"
 
 
 // Ajustamos la interfaz para recibir fotos previas, redes sociales y el array de eliminación
@@ -299,11 +300,8 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
     }
   }
 
-  const getDriveImage = (url: string) => {
-    const match = url.match(/[-\w]{25,}/);
-    if (!match) return url;
-    return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w2000`;
-  };
+  // Centralizado en lib/events (Drive o almacenamiento del backend).
+  const getDriveImage = (url: string) => gdriveUrl(url, "w2000");
 
 
   return (

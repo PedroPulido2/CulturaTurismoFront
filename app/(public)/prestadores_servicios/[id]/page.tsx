@@ -15,6 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ImageGallery } from "../../image-gallery"
+import { DetailSkeleton } from "../../detail-skeleton"
 import ShareModal from "@/components/share-section"
 import { ProviderCard, type Provider, type ProviderCategory } from "@/app/(public)/prestadores_servicios/provider-card"
 import { cn } from "@/lib/utils"
@@ -233,14 +234,7 @@ export default function PrestadorDetailPage() {
     return [...same, ...others].slice(0, 4)
   }, [prestador, allPrestadores, id])
 
-  if (cargando) return (
-    <div className="min-h-screen bg-white flex items-center justify-center pt-20">
-      <div className="flex flex-col items-center gap-4 text-black">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#e1bd45] border-t-transparent" />
-        <p className="text-sm font-medium tracking-wide text-black/80">Cargando informacion del prestador...</p>
-      </div>
-    </div>
-  )
+  if (cargando) return <DetailSkeleton />
 
   if (!prestador) return (
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6 pt-24 text-center">
@@ -258,7 +252,14 @@ export default function PrestadorDetailPage() {
   const config = categoriaConfig[prestador.categoria] || categoriaConfig.hotel
   const CategoriaIcon = config.icon
   const portadaFoto = prestador.fotos.find((f: any) => f.is_portada) || prestador.fotos[0]
-  const posterImage = portadaFoto?.url || "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1200"
+  const FALLBACK_POSTER = "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1200"
+  const posterImage = portadaFoto?.url || FALLBACK_POSTER
+  const handlePosterError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget
+    if (img.dataset.fbk || img.src === FALLBACK_POSTER) return
+    img.dataset.fbk = "1"
+    img.src = FALLBACK_POSTER
+  }
 
   const formatPhone = (phone: any) => {
     if (!phone) return ""
@@ -633,6 +634,7 @@ export default function PrestadorDetailPage() {
             src={posterImage}
             alt=""
             aria-hidden="true"
+            onError={handlePosterError}
             className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-100"
           />
 
@@ -665,6 +667,7 @@ export default function PrestadorDetailPage() {
                 <img
                   src={posterImage}
                   alt={prestador.nombre}
+                  onError={handlePosterError}
                   className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />

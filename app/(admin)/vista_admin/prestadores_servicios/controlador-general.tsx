@@ -4,6 +4,7 @@ import { useAlert } from "@/components/global-alert"
 import { extractCoords, extractDireccionTexto } from "@/lib/coordenadas"
 import { apiUrl, API_BASE as API_URL, getAuthHeaders } from "@/lib/api"
 import { cachedQuery } from "@/lib/query-cache"
+import { RED_SOCIAL_IDS } from "@/lib/redes-sociales"
 import { parseMeta, type PageMeta, type Paged } from "@/lib/pagination"
 import { buildListQuery } from "@/lib/list-query"
 
@@ -425,17 +426,19 @@ export async function savePrestadorService(
             }
         })
     } else if (data.facebook || data.instagram || data.web || data.whatsapp) {
-        // Compat: campos individuales del form legacy
-        const legacy: Array<{ id: string; url: unknown }> = [
-            { id: "facebook", url: data.facebook },
-            { id: "instagram", url: data.instagram },
-            { id: "web", url: data.web },
-            { id: "whatsapp", url: data.whatsapp },
+        // Compat: campos individuales del form legacy. Se usan IDs reales de la
+        // tabla redes_sociales (1-8; WhatsApp reutiliza el slot genérico "Otro"=3)
+        // porque el backend valida exists y rechaza IDs vacíos/inexistentes (400).
+        const legacy: Array<{ id: number; url: unknown }> = [
+            { id: RED_SOCIAL_IDS.FACEBOOK, url: data.facebook },
+            { id: RED_SOCIAL_IDS.INSTAGRAM, url: data.instagram },
+            { id: RED_SOCIAL_IDS.WEBSITE, url: data.web },
+            { id: RED_SOCIAL_IDS.WHATSAPP, url: data.whatsapp },
         ]
         let idx = 0
         for (const item of legacy) {
             if (item.url) {
-                formData.append(`redes_sociales[${idx}][id_redes_sociales]`, "")
+                formData.append(`redes_sociales[${idx}][id_redes_sociales]`, String(item.id))
                 formData.append(`redes_sociales[${idx}][url]`, String(item.url))
                 idx += 1
             }

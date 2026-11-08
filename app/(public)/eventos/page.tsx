@@ -147,11 +147,13 @@ export default function EventsPage() {
   // Tipos canonizados (verbatim ?tipo= exacto). Sin derivar de la página.
   const categories = EVENT_TIPOS
 
-  // Carrusel: los 7 eventos con fecha de inicio más reciente (catálogo completo)
+  // Carrusel: los 7 eventos con fecha de inicio más reciente (catálogo completo).
+  // Solo Programados o En curso.
   const carouselEvents = useMemo(() => {
     if (!allEvents || allEvents.length === 0) return []
 
     return [...allEvents]
+      .filter((e) => e.estado === "Programado" || e.estado === "En curso")
       .sort((a, b) => {
         const timeA = new Date(`${a.fechaInicio}T00:00:00`).getTime()
         const timeB = new Date(`${b.fechaInicio}T00:00:00`).getTime()
@@ -162,7 +164,8 @@ export default function EventsPage() {
       .slice(0, 7)
   }, [allEvents])
 
-  // Eventos para el banner: Hoy, Mañana y los más próximos a la fecha actual (catálogo completo)
+  // Eventos para el banner: Hoy, Mañana y los más próximos a la fecha actual
+  // (catálogo completo). Solo Programados o En curso.
   const upcomingEventsSummary = useMemo(() => {
     if (!allEvents || allEvents.length === 0) return []
 
@@ -174,7 +177,9 @@ export default function EventsPage() {
     const tomorrowStr = tom.toISOString().split("T")[0]
 
     // Ordenar eventos por fecha más cercana a la actual
-    const sorted = [...allEvents].sort((a, b) => {
+    const sorted = [...allEvents]
+      .filter((e) => e.estado === "Programado" || e.estado === "En curso")
+      .sort((a, b) => {
       const dateA = new Date(`${a.fechaInicio}T00:00:00`).getTime() || 0
       const dateB = new Date(`${b.fechaInicio}T00:00:00`).getTime() || 0
       return Math.abs(dateA - now.getTime()) - Math.abs(dateB - now.getTime())
@@ -214,7 +219,7 @@ export default function EventsPage() {
 
   return (
     <section
-      className="relative min-h-screen bg-white py-28"
+      className="relative min-h-screen overflow-x-clip bg-white py-28"
       aria-labelledby="events-title"
     >
       {/* =====================================================
@@ -271,47 +276,45 @@ export default function EventsPage() {
 
         {/* =====================================================
             BANNER DEGRADADO EN EXTREMOS (Hoy, Mañana y Próximos)
+            Full-bleed: ocupa todo el ancho de la pantalla.
         ====================================================== */}
         {!allLoading && upcomingEventsSummary.length > 0 && (
-          <div className="my-8 w-full overflow-hidden rounded-2xl py-3 px-4 sm:px-6 shadow-sm border-y border-[#6b1d1d]/10 bg-[#6b1d1d]">
-            <div className="mx-auto flex flex-col items-center justify-between gap-3 text-white lg:flex-row">
+          <section className="relative left-1/2 my-6 w-screen -translate-x-1/2 border-y border-[#6b1d1d]/10 bg-[#6b1d1d] shadow-sm">
+            <div className="mx-auto flex max-w-[1650px] flex-col gap-2 px-4 py-2 text-white sm:px-6 lg:flex-row lg:items-center">
               {/* Etiqueta / Icono */}
-              <div className="flex items-center gap-2.5 shrink-0">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 backdrop-blur-sm border border-white/20">
-                  <CalendarDays className="h-4 w-4 text-[#e1bd45]" />
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15 backdrop-blur-sm border border-white/20">
+                  <CalendarDays className="h-3.5 w-3.5 text-[#e1bd45]" />
                 </div>
-                <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#e1bd45]">
+                <div className="leading-tight">
+                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-[#e1bd45]">
                     En Cartelera
                   </span>
-                  <h3 className="text-xs sm:text-sm font-bold text-white">
+                  <h3 className="text-xs font-bold text-white">
                     Próximos Eventos
                   </h3>
                 </div>
               </div>
 
-              {/* Lista de eventos con nombre y categoría */}
-              <div className="flex flex-wrap items-center justify-center gap-2.5 lg:justify-end">
-                {upcomingEventsSummary.map((item) => (
+              {/* Lista de eventos: mismo tamaño, pegados a la derecha; en móvil solo los 2 más próximos */}
+              <div className="grid w-full flex-1 grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:justify-end">
+                {upcomingEventsSummary.map((item, idx) => (
                   <Link
                     key={item.id}
                     href={`/eventos/${item.id}`}
-                    className="group flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 backdrop-blur-md transition-all duration-300 hover:bg-white hover:text-[#6b1d1d] hover:scale-105"
+                    className={`group flex h-8 w-full min-w-0 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 backdrop-blur-md transition-all duration-300 hover:bg-white hover:text-[#6b1d1d] hover:scale-[1.02] lg:w-72 lg:shrink-0 ${idx >= 2 ? "hidden lg:flex" : ""}`}
                   >
-                    <span className="rounded-full bg-[#e1bd45] px-2 py-0.5 text-[9px] font-bold text-[#6b1d1d] uppercase tracking-wide">
+                    <span className="shrink-0 rounded-full bg-[#e1bd45] px-1.5 py-px text-[8px] font-bold text-[#6b1d1d] uppercase tracking-wide">
                       {item.timeLabel}
                     </span>
-                    <span className="text-xs font-semibold text-white group-hover:text-[#6b1d1d] max-w-[150px] sm:max-w-[200px] truncate">
+                    <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-white group-hover:text-[#6b1d1d]">
                       {item.nombre}
-                    </span>
-                    <span className="text-[10px] text-white/75 group-hover:text-[#6b1d1d]/80 border-l border-white/25 group-hover:border-[#6b1d1d]/30 pl-2">
-                      {item.tipo}
                     </span>
                   </Link>
                 ))}
               </div>
             </div>
-          </div>
+          </section>
         )}
 
         {/* ===================================================

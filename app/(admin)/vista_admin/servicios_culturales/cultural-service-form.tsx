@@ -11,6 +11,7 @@ import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import type { CulturalService, ArtisticArea, ProfileTypeSc } from "@/lib/cultural-services"
 import type { CatalogItem } from "@/lib/catalogs"
+import { gdriveUrl } from "@/lib/events"
 
 type FormState = {
   id_servicio_cultural: string
@@ -224,12 +225,8 @@ export function CulturalServiceForm({
     }
   }
 
-  const getDriveImage = (url: string) => {
-    if (!url) return ""
-    const match = url.match(/[-\w]{25,}/)
-    if (!match) return url
-    return `https://drive.google.com/thumbnail?id=${match[0]}&sz=w800`
-  }
+  // Centralizado en lib/events (Drive o almacenamiento del backend).
+  const getDriveImage = (url: string) => gdriveUrl(url, "w800")
 
   return (
     <div className="bg-slate-50 rounded-2xl border shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">

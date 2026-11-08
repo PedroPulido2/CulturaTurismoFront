@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { EventCard, type EventStatus } from "@/app/(public)/eventos/event-card"
 import { ImageGallery } from "@/app/(public)/image-gallery"
+import { DetailSkeleton } from "@/app/(public)/detail-skeleton"
 import ShareModal from "@/components/share-section"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 import {
@@ -226,16 +227,7 @@ export default function EventDetailPage() {
   }, [event])
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center pt-20">
-        <div className="flex flex-col items-center gap-4 text-black">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#e1bd45] border-t-transparent" />
-          <p className="text-sm font-medium tracking-wide text-black">
-            Cargando experiencia del evento...
-          </p>
-        </div>
-      </div>
-    )
+    return <DetailSkeleton />
   }
 
   if (error || !event) {
@@ -268,6 +260,12 @@ export default function EventDetailPage() {
   )
   const impactFormatted = formatCurrency(event.impactoEconomico)
   const posterImage = gdriveUrl(event.imageUrl) || EVENT_FALLBACK_IMAGE
+  const handlePosterError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget
+    if (img.dataset.fbk || img.src === EVENT_FALLBACK_IMAGE) return
+    img.dataset.fbk = "1"
+    img.src = EVENT_FALLBACK_IMAGE
+  }
 
   return (
     <div className="min-h-screen bg-white">
@@ -301,6 +299,7 @@ export default function EventDetailPage() {
             src={posterImage}
             alt=""
             aria-hidden="true"
+            onError={handlePosterError}
             className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl opacity-100"
           />
 
@@ -333,6 +332,7 @@ export default function EventDetailPage() {
                 <img
                   src={posterImage}
                   alt={event.nombre}
+                  onError={handlePosterError}
                   className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
@@ -720,6 +720,7 @@ export default function EventDetailPage() {
             src={posterImage}
             alt={event.nombre}
             referrerPolicy="no-referrer"
+            onError={handlePosterError}
             onClick={(e) => e.stopPropagation()}
             className="max-h-[85vh] w-auto max-w-full rounded-2xl object-contain shadow-2xl"
           />
