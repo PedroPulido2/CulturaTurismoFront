@@ -11,6 +11,7 @@ import type { Hotel } from "../types"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
+import { aplicarErroresBackend } from "@/lib/form-errors"
 
 interface HotelFormProps {
     hotel?: Hotel & { fotosOriginales?: any[] } | null
@@ -113,11 +114,17 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
         if (!getString("celular").trim()) newErrors.celular = true
         if (!getString("rnt").trim()) newErrors.rnt = true
         if (!getString("direccion").trim()) newErrors.direccion = true
+        if (!coords) newErrors.ubicacion = true
 
         setErrors(newErrors)
         const isValid = Object.keys(newErrors).length === 0
         if (!isValid) {
-            showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados en rojo.")
+            showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados en rojo, incluida la ubicación en el mapa.")
+            if (newErrors.ubicacion) {
+                requestAnimationFrame(() => {
+                    document.getElementById("mapa-ubicacion-hotel")?.scrollIntoView({ behavior: "smooth", block: "center" })
+                })
+            }
         }
         return isValid
     }
@@ -155,6 +162,32 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                 fotosAEliminar,
                 ...resolvePortada(),
             } as any)
+        } catch (err) {
+            const aplicado = aplicarErroresBackend(err, {
+                setErrors,
+                showAlert,
+                mapaClaves: {
+                    nombre: "nombre", celular: "celular", correo: "correo", rnt: "rnt",
+                    direccion: "direccion", nombre_contacto: "nombre_contacto",
+                    n_habitaciones_totales: "n_habitaciones_totales",
+                    calificacion_salud: "calificacion_salud",
+                    fotos: "__galeria__", "fotos.0": "__galeria__",
+                    redes_sociales: "web", latitud: "ubicacion", longitud: "ubicacion",
+                },
+                etiquetas: {
+                    nombre: "Nombre", celular: "Celular", correo: "Correo", rnt: "RNT",
+                    direccion: "Dirección", nombre_contacto: "Contacto",
+                    n_habitaciones_totales: "Habitaciones",
+                    calificacion_salud: "Concepto sanitario", fotos: "Galería",
+                    redes_sociales: "Redes sociales", latitud: "Ubicación en el mapa", longitud: "Ubicación en el mapa",
+                },
+                elementos: {
+                    ubicacion: "mapa-ubicacion-hotel",
+                    facebook: "hotel-facebook", instagram: "hotel-instagram",
+                    web: "hotel-web", whatsapp: "hotel-whatsapp",
+                },
+            })
+            if (!aplicado) showAlert("error", "Error al guardar", (err as Error)?.message || "Ocurrió un error al guardar el hotel.")
         } finally {
             setIsSubmitting(false)
         }
@@ -441,12 +474,13 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><MessageCircle className="h-4 w-4 text-[#6b1d1d]" /> WhatsApp</Label>
                             <Input
+                                id="hotel-whatsapp"
                                 value={getString("whatsapp")}
                                 onChange={(e) => {
                                     const value = e.target.value.replace(/\D/g, "")
                                     setField("whatsapp" as DataKeys, value)
                                 }}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
+                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.whatsapp ? "border-red-500" : ""}`}
                                 placeholder="3001234567"
                             />
                         </div>
@@ -454,36 +488,39 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Instagram className="h-4 w-4 text-[#6b1d1d]" /> Instagram</Label>
                             <Input
+                                id="hotel-instagram"
                                 placeholder="@hotel_ejemplo"
                                 value={getString("instagram" as DataKeys)}
                                 onChange={(e) =>
                                     setField("instagram" as DataKeys, e.target.value)
                                 }
-                                className="h-11 rounded-xl placeholder:text-gray-300"
+                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.instagram ? "border-red-500" : ""}`}
                             />
                         </div>
 
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Facebook className="h-4 w-4 text-[#6b1d1d]" /> Facebook</Label>
                             <Input
+                                id="hotel-facebook"
                                 placeholder="Https://facebook.com/hotel.ejemplo"
                                 value={getString("facebook" as DataKeys)}
                                 onChange={(e) =>
                                     setField("facebook" as DataKeys, e.target.value)
                                 }
-                                className="h-11 rounded-xl placeholder:text-gray-300"
+                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.facebook ? "border-red-500" : ""}`}
                             />
                         </div>
 
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Globe className="h-4 w-4 text-[#6b1d1d]" /> Sitio Web</Label>
                             <Input
+                                id="hotel-web"
                                 placeholder="https://hotel-ejemplo.com"
                                 value={getString("web" as DataKeys)}
                                 onChange={(e) =>
                                     setField("web" as DataKeys, e.target.value)
                                 }
-                                className="h-11 rounded-xl placeholder:text-gray-300"
+                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.web ? "border-red-500" : ""}`}
                             />
                         </div>
 
@@ -525,17 +562,25 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
                         <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">7</span>
                         <h3 className="text-lg font-semibold flex items-center gap-2">
                             <MapPin className="h-5 w-5 text-[#6b1d1d]" />
-                            Ubicación en el mapa
+                            Ubicación en el mapa <span className="text-red-500">*</span>
                         </h3>
                     </div>
                     <p className="text-sm text-gray-500 mb-5">
                         Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
                     </p>
-                    <InteractiveMapPicker
-                        value={coords}
-                        onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
-                        addressHint={(data as any).direccion || (data as any).nombre}
-                    />
+                    <div id="mapa-ubicacion-hotel" className={errors.ubicacion ? "rounded-2xl ring-2 ring-red-500 ring-offset-2" : "rounded-2xl"}>
+                        <InteractiveMapPicker
+                            value={coords}
+                            onChange={(c) => {
+                                setCoords(c.lat === 0 && c.lng === 0 ? null : c)
+                                if (errors.ubicacion) setErrors((prev) => ({ ...prev, ubicacion: false }))
+                            }}
+                            addressHint={(data as any).direccion || (data as any).nombre}
+                        />
+                    </div>
+                    {errors.ubicacion && (
+                        <p className="text-red-500 text-xs mt-2">Selecciona la ubicación del hotel en el mapa.</p>
+                    )}
                 </section>
 
                 {/* 8. GALERÍA */}

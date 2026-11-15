@@ -155,14 +155,110 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
     });
   }
 
+  // Mensaje de error por campo devuelto por el servidor (para mostrarlo bajo el campo).
+  const [fieldMessages, setFieldMessages] = useState<Record<string, string>>({})
+
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: false }))
     }
+    setFieldMessages((prev) => {
+      if (!(field in prev)) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
     if (field === "description") {
       setCharCount(value.length)
     }
+  }
+
+  type BackendFieldTarget = { formKey?: string; label: string; elementId?: string }
+
+  // Laravel devuelve claves como "nombre" o "redes_sociales.2.url".
+  // Se traducen al campo del formulario para marcarlo en rojo.
+  const mapearErrorBackend = (clave: string): BackendFieldTarget => {
+    const k = clave.toLowerCase()
+    if (k === "id_atractivo_turistico") return { label: "Identificador" }
+    if (k === "nombre") return { formKey: "name", label: "Nombre", elementId: "name" }
+    if (k === "tipo") return { formKey: "category", label: "Categoría", elementId: "category" }
+    if (k === "descripcion") return { formKey: "description", label: "Descripción", elementId: "description" }
+    if (k === "telefono") return { formKey: "phone", label: "Teléfono", elementId: "phone" }
+    if (k === "horario") return { formKey: "schedule", label: "Horario", elementId: "schedule" }
+    if (k === "precio") return { formKey: "price", label: "Precio", elementId: "price" }
+    if (k === "direccion") return { formKey: "address", label: "Dirección", elementId: "address" }
+    if (k === "latitud" || k === "longitud") return { label: "Ubicación en el mapa", elementId: "seccion-mapa" }
+    if (k === "is_visible") return { label: "Visibilidad" }
+    if (k === "redes_sociales" || k.startsWith("redes_sociales.")) return { formKey: "__redes__", label: "Redes sociales", elementId: "seccion-redes" }
+    if (k === "fotos" || k.startsWith("fotos.") || k === "nuevas_fotos" || k.startsWith("nuevas_fotos.") || k.startsWith("fotos_a_eliminar") || k === "id_foto_portada") {
+      return { formKey: "__galeria__", label: "Galería de imágenes", elementId: "seccion-galeria" }
+    }
+    return { label: clave }
+  }
+
+  // Los mensajes de Laravel vienen en inglés: se traducen a algo legible.
+  const traducirMensajeLaravel = (mensaje: string): string => {
+    const m = mensaje || ""
+    let m2: RegExpMatchArray | null
+    if (/is required\.?$/i.test(m) || /\bfield is required\.?$/i.test(m)) return "es obligatorio"
+    if ((m2 = m.match(/must not be greater than (\d+) characters/i))) return `supera el máximo permitido de ${m2[1]} caracteres`
+    if ((m2 = m.match(/may not be greater than (\d+) kilobytes/i))) return `supera el tamaño máximo de ${m2[1]} KB`
+    if (/must be an integer|must be numeric|must be a number/i.test(m)) return "debe ser un valor numérico"
+    if (/has already been taken/i.test(m)) return "ya está en uso, elige otro valor"
+    if (/must be a valid email/i.test(m)) return "no es un correo válido"
+    if (/the selected .* is invalid/i.test(m)) return "tiene un valor no válido"
+    if (/must be an image|must be a file/i.test(m)) return "el archivo no es una imagen válida"
+    if (/must be one of the following types|must be a file of type/i.test(m)) return "el formato no está permitido (usa jpg, png o webp)"
+    return m
+  }
+
+  // Marca en rojo los campos que rechazó el backend y avisa con global-alert.
+  const aplicarErroresServidor = (fields: Record<string, string[] | string>) => {
+    const nuevosErrores: Record<string, boolean> = {}
+    const mensajes: Record<string, string> = {}
+    const detalles: string[] = []
+    let primerElementoId: string | null = null
+
+    for (const [clave, valor] of Object.entries(fields)) {
+      const lista = Array.isArray(valor) ? valor : [String(valor)]
+      const target = mapearErrorBackend(clave)
+      const texto = traducirMensajeLaravel(lista[0] ?? "")
+      detalles.push(`${target.label}: ${texto}`)
+      if (target.formKey) {
+        nuevosErrores[target.formKey] = true
+        mensajes[target.formKey] = mensajes[target.formKey] ? `${mensajes[target.formKey]} • ${texto}` : texto
+      }
+      if (!primerElementoId && target.elementId) primerElementoId = target.elementId
+    }
+
+    setErrors((prev) => ({ ...prev, ...nuevosErrores }))
+    setFieldMessages((prev) => ({ ...prev, ...mensajes }))
+
+    const resumen = detalles.slice(0, 4).join(" • ")
+    showAlert(
+      "error",
+      "Revisa los campos marcados",
+      detalles.length > 4 ? `${resumen} • (+${detalles.length - 4} más)` : resumen || "El servidor rechazó los datos enviados."
+    )
+
+    if (primerElementoId) {
+      const id = primerElementoId
+      requestAnimationFrame(() => {
+        const el = document.getElementById(id)
+        el?.scrollIntoView({ behavior: "smooth", block: "center" })
+        if (el instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(el.tagName)) {
+          el.focus({ preventScroll: true })
+        }
+      })
+    }
+  }
+
+  // Texto de error bajo cada campo: prioriza el mensaje devuelto por el servidor.
+  const FieldError = ({ name, fallback = "Este campo es obligatorio" }: { name: string; fallback?: string }) => {
+    const msg = fieldMessages[name] ?? (errors[name] ? fallback : null)
+    if (!msg) return null
+    return <p className="text-red-500 text-xs">{msg}</p>
   }
 
   // --- LÓGICA DE DRAG & DROP ---
@@ -245,16 +341,29 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
     if (!formData.category) newErrors.category = true
     if (!formData.address.trim()) newErrors.address = true
     if (!String(formData.phone || "").trim()) newErrors.phone = true
+    // La ubicación en el mapa es obligatoria: sin punto marcado no se guarda.
+    if (!coords) newErrors.mapa = true
 
     setErrors(newErrors)
 
     const isValid = Object.keys(newErrors).length === 0
 
     if (!isValid) {
-      showAlert("warning", "Campos obligatorios", "Por favor, completa todos los campos marcados en rojo antes de guardar.")
+      showAlert("warning", "Campos obligatorios", "Por favor, completa todos los campos marcados en rojo, incluida la ubicación en el mapa.")
     }
 
     return isValid
+  }
+
+  const handleCoordsChange = (c: Coordinates) => {
+    setCoords(c.lat === 0 && c.lng === 0 ? null : c)
+    if (errors.mapa) {
+      setErrors((prev) => {
+        const next = { ...prev }
+        delete next.mapa
+        return next
+      })
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -294,7 +403,13 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
       })
     } catch (error) {
       console.error("Error al guardar el atractivo:", error)
-      showAlert("error", "Error de conexión", "Ocurrió un problema al intentar guardar los datos. Inténtalo nuevamente.")
+      const fields = (error as any)?.fields as Record<string, string[] | string> | undefined
+      if (fields && typeof fields === "object" && Object.keys(fields).length > 0) {
+        // El backend indicó exactamente qué campos fallaron: se marcan en rojo.
+        aplicarErroresServidor(fields)
+      } else {
+        showAlert("error", "Error de conexión", (error as Error)?.message || "Ocurrió un problema al intentar guardar los datos. Inténtalo nuevamente.")
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -353,11 +468,13 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 value={formData.name}
                 onChange={(e) => handleInputChange("name", e.target.value)}
                 placeholder="Ej: Museo Arqueológico de Sogamoso"
-                className={errors.name ? "border-red-500 focus-visible:ring-red-500" : ""}
+                maxLength={255}
+                className={errors.name || fieldMessages.name ? "border-red-500 focus-visible:ring-red-500" : ""}
               />
-              {errors.name && (
-                <p className="text-red-500 text-xs">Este campo es obligatorio</p>
-              )}
+              <div className="flex items-center justify-between gap-2">
+                <FieldError name="name" />
+                <span className="ml-auto text-xs text-gray-500">{formData.name.length}/255</span>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -370,11 +487,17 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 onValueChange={(value) => handleInputChange("category", value)}
               >
                 <SelectTrigger
-                  className={errors.category ? "border-red-500 focus:ring-red-500" : ""}
+                id="category"
+                  className={errors.category || fieldMessages.category ? "border-red-500 focus:ring-red-500" : ""}
                 >
                   <SelectValue placeholder="Selecciona una categoría" />
                 </SelectTrigger>
                 <SelectContent>
+                  {formData.category && !categories.includes(formData.category) && (
+                    <SelectItem key={`actual-${formData.category}`} value={formData.category}>
+                      {formData.category} (actual)
+                    </SelectItem>
+                  )}
                   {categories.map((cat) => (
                     <SelectItem key={cat} value={cat}>
                       {cat}
@@ -382,9 +505,13 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                   ))}
                 </SelectContent>
               </Select>
-              {errors.category && (
+              {formData.category && !categories.includes(formData.category) && (
+                <p className="text-xs font-medium text-amber-600">Este registro trae una categoría antigua (“{formData.category}”). Elige una del listado para normalizarla.</p>
+              )}
+              {errors.category && !fieldMessages.category && (
                 <p className="text-red-500 text-xs">Selecciona una categoría</p>
               )}
+              <FieldError name="category" fallback="" />
             </div>
 
             <div className="space-y-2 md:col-span-2">
@@ -402,7 +529,9 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 className={errors.description ? "border-red-500 focus-visible:ring-red-500" : ""}
               />
               <div className="flex justify-between text-xs">
-                {errors.description ? (
+                {fieldMessages.description ? (
+                  <p className="text-red-500">{fieldMessages.description}</p>
+                ) : errors.description ? (
                   <p className="text-red-500">Este campo es obligatorio</p>
                 ) : (
                   <span />
@@ -421,7 +550,9 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 value={formData.schedule}
                 onChange={(e) => handleInputChange("schedule", e.target.value)}
                 placeholder="Ej: Lunes a Viernes 8:00 AM - 5:00 PM"
+                className={fieldMessages.schedule ? "border-red-500 focus-visible:ring-red-500" : ""}
               />
+              <FieldError name="schedule" fallback="" />
             </div>
 
             <div className="space-y-2">
@@ -434,13 +565,15 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 value={formData.price}
                 onChange={(e) => handleInputChange("price", e.target.value)}
                 placeholder="Ej: Entrada general $10.000 COP"
+                className={fieldMessages.price ? "border-red-500 focus-visible:ring-red-500" : ""}
               />
+              <FieldError name="price" fallback="" />
             </div>
           </div>
         </section>
 
         {/* Section 2: Contact & Social */}
-        <section>
+        <section id="seccion-redes" className="scroll-mt-24">
           <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">
               2
@@ -461,11 +594,9 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                   handleInputChange("phone", limpio)
                 }}
                 placeholder="Ej: 6087700000"
-                className={errors.phone ? "border-red-500 focus-visible:ring-red-500" : ""}
+                className={errors.phone || fieldMessages.phone ? "border-red-500 focus-visible:ring-red-500" : ""}
               />
-              {errors.phone && (
-                <p className="text-red-500 text-xs">Este campo es obligatorio</p>
-              )}
+              <FieldError name="phone" />
             </div>
 
             <div className="space-y-2">
@@ -494,6 +625,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 value={formData.instagram}
                 onChange={(e) => handleInputChange("instagram", e.target.value)}
                 placeholder="@usuario"
+                maxLength={255}
               />
             </div>
 
@@ -507,6 +639,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 value={formData.facebook}
                 onChange={(e) => handleInputChange("facebook", e.target.value)}
                 placeholder="https://www.facebook.com/pagina"
+                maxLength={255}
               />
             </div>
 
@@ -520,9 +653,13 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 value={formData.website}
                 onChange={(e) => handleInputChange("website", e.target.value)}
                 placeholder="https://www.ejemplo.com"
+                maxLength={255}
               />
             </div>
           </div>
+        <div className="mt-3">
+          <FieldError name="__redes__" fallback="" />
+        </div>
         </section>
 
         {/* Section 3: Location */}
@@ -545,32 +682,33 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 value={formData.address}
                 onChange={(e) => handleInputChange("address", e.target.value)}
                 placeholder="Ej: Carrera 9 # 6-45, Centro, Sogamoso"
-                className={errors.address ? "border-red-500 focus-visible:ring-red-500" : ""}
+                className={errors.address || fieldMessages.address ? "border-red-500 focus-visible:ring-red-500" : ""}
               />
-              {errors.address && (
-                <p className="text-red-500 text-xs">Este campo es obligatorio</p>
-              )}
+              <FieldError name="address" />
             </div>
           </div>
         </section>
 
-        <section className="bg-white p-6 rounded-2xl border shadow-sm">
+        <section id="seccion-mapa" className={`bg-white p-6 rounded-2xl border shadow-sm scroll-mt-24 ${errors.mapa ? "border-red-500" : ""}`}>
           <h3 className="text-lg font-semibold mb-1 flex items-center gap-2">
             <MapPin className="h-5 w-5 text-[#6b1d1d]" />
-            Ubicación en el mapa
+            Ubicación en el mapa <span className="text-red-500 text-sm font-medium">*</span>
           </h3>
           <p className="text-sm text-gray-500 mb-5">
             Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
           </p>
           <InteractiveMapPicker
             value={coords}
-            onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
+            onChange={handleCoordsChange}
             addressHint={(formData as any).direccion || (formData as any).nombre}
           />
+          {errors.mapa && (
+            <p className="text-red-500 text-xs mt-3">Debes marcar un punto en el mapa antes de guardar.</p>
+          )}
         </section>
 
         {/* Section 4: Image Gallery */}
-        <section>
+        <section id="seccion-galeria" className="scroll-mt-24">
           <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
             Galería de Imágenes
@@ -665,6 +803,9 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
               })}
             </div>
           )}
+          <div className="mt-1">
+            <FieldError name="__galeria__" fallback="" />
+          </div>
         </section>
 
         {/* Form Actions */}

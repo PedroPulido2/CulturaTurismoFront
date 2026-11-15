@@ -8,12 +8,12 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Loader2, ArrowLeft, Save, Briefcase, MapPin, Phone, Mail, User, Users, Award, Building2, IdCard, Globe, MessageCircle, Instagram, Facebook } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
-import { InteractiveMapPicker, type Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
-import { extractCoords } from "@/lib/coordenadas"
 import type { Agencia } from "../types"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
+import { getTiposAgenciaCatalog, type CatalogItem } from "@/lib/catalogs"
+import { aplicarErroresBackend } from "@/lib/form-errors"
 
 interface AgenciaFormProps {
     agencia?: Agencia & { fotosOriginales?: any[] } | null
@@ -24,8 +24,6 @@ interface AgenciaFormProps {
         imageFiles?: File[]
         fotosAEliminar?: number[]
         id_foto_portada?: number | null
-        latitud?: number | null
-        longitud?: number | null
         pkId?: string
     }) => Promise<void>
 }
@@ -43,17 +41,20 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
     const [portadaId, setPortadaId] = useState<number | null>(null)
     const [idNum, setIdNum] = useState(nextIdNum || "")
 
+    // Catálogo de tipos de agencia (requerido por el backend: id_tipo_agencia)
+    const [tiposAgenciaCat, setTiposAgenciaCat] = useState<CatalogItem[]>([])
+
+    useEffect(() => {
+        let cancelled = false
+        getTiposAgenciaCatalog()
+            .then((tipos) => { if (!cancelled) setTiposAgenciaCat(Array.isArray(tipos) ? tipos : []) })
+            .catch(() => { /* opcional; la validación avisa si falta */ })
+        return () => { cancelled = true }
+    }, [])
+
     useEffect(() => {
         if (!agencia && nextIdNum) setIdNum(nextIdNum)
     }, [nextIdNum, agencia])
-
-    const [coords, setCoords] = useState<Coordinates | null>(
-        () => extractCoords(agencia) as Coordinates | null
-    )
-
-    useEffect(() => {
-        setCoords(extractCoords(agencia) as Coordinates | null)
-    }, [agencia])
 
     useEffect(() => {
         if (agencia?.fotosOriginales) {
@@ -74,6 +75,10 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
         nit: agencia?.nit || "",
         rnt: agencia?.rnt || "",
         tipo: agencia?.tipo || "",
+        // FK requerido por el backend (catálogo tipos-agencia)
+        id_tipo_agencia: (agencia as any)?.id_tipo_agencia != null && (agencia as any)?.id_tipo_agencia !== ""
+            ? String((agencia as any).id_tipo_agencia)
+            : "",
         representante_legal: agencia?.representante_legal || "",
         n_empleados_asociados: agencia?.n_empleados_asociados || 0,
         especialidad_turistica: agencia?.especialidad_turistica || "",
@@ -103,6 +108,7 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
         if (!getString("rnt").trim()) newErrors.rnt = true
         if (!getString("celular").trim()) newErrors.celular = true
         if (!getString("tipo")) newErrors.tipo = true
+        if (!getString("id_tipo_agencia").trim()) newErrors.id_tipo_agencia = true
 
         setErrors(newErrors)
         const isValid = Object.keys(newErrors).length === 0
@@ -139,12 +145,40 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                 ...data,
                 categoria: "Agencia" as const,
                 ...(agencia ? {} : { pkId: `AGE-${(idNum || nextIdNum || "001").trim().padStart(3, "0")}` }),
-                latitud: coords?.lat ?? null,
-                longitud: coords?.lng ?? null,
                 imageFiles: newImages.map((img) => img.file),
                 fotosAEliminar,
                 ...resolvePortada(),
             } as any)
+        } catch (err) {
+            // Errores 400 de Laravel: marcar el campo exacto (réplica de Atracciones).
+            // La página re-lanza `fields`; si los hay, se consumen aquí sin duplicar alerta.
+            const aplicado = aplicarErroresBackend(err, {
+                setErrors,
+                showAlert,
+                mapaClaves: {
+                    nombre: "nombre", nit: "nit", rnt: "rnt", celular: "celular", correo: "correo",
+                    direccion: "direccion", representante_legal: "representante_legal",
+                    n_empleados_asociados: "n_empleados_asociados",
+                    destinos_principales: "destinos_principales", observaciones: "observaciones",
+                    id_tipo_agencia: "id_tipo_agencia", especialidades: "especialidad_turistica",
+                    "especialidades.0": "especialidad_turistica",
+                    fotos: "__galeria__", "fotos.0": "__galeria__",
+                    redes_sociales: "web",
+                },
+                etiquetas: {
+                    nombre: "Nombre", nit: "NIT", rnt: "RNT", celular: "Celular", correo: "Correo",
+                    direccion: "Dirección", representante_legal: "Representante legal",
+                    n_empleados_asociados: "N.º empleados", destinos_principales: "Destinos principales",
+                    observaciones: "Descripción", id_tipo_agencia: "Tipo de agencia",
+                    especialidades: "Especialidad turística", fotos: "Galería",
+                    redes_sociales: "Redes sociales",
+                },
+                elementos: {
+                    facebook: "agencia-facebook", instagram: "agencia-instagram",
+                    web: "agencia-web", whatsapp: "agencia-whatsapp",
+                },
+            })
+            if (!aplicado) showAlert("error", "Error al guardar", (err as Error)?.message || "Ocurrió un error al guardar la agencia.")
         } finally {
             setIsSubmitting(false)
         }
@@ -262,8 +296,27 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                                     <SelectItem value="Operadora">Agencia Operadora</SelectItem>
                                     <SelectItem value="Viajes">Agencia de Viajes y Turismo</SelectItem>
                                     <SelectItem value="Mayorista">Agencia Mayorista</SelectItem>
+                                    {getString("tipo") && !["Operadora", "Viajes", "Mayorista"].includes(getString("tipo")) && (
+                                        <SelectItem value={getString("tipo")}>{getString("tipo")} (actual)</SelectItem>
+                                    )}
                                 </SelectContent>
                             </Select>
+                        </motion.div>
+
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Award className="h-4 w-4 text-[#6b1d1d]" /> Tipo de Agencia (catálogo) <span className="text-red-500">*</span></Label>
+                            <Select value={getString("id_tipo_agencia") || undefined} onValueChange={(value) => setField("id_tipo_agencia", value)}>
+                                <SelectTrigger className={`h-11 rounded-xl bg-white ${errors.id_tipo_agencia ? "border-red-500" : ""}`}>
+                                    <SelectValue placeholder="Seleccione el tipo" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {tiposAgenciaCat.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.nombre}</SelectItem>)}
+                                    {getString("id_tipo_agencia") && !tiposAgenciaCat.some((t) => String(t.id) === getString("id_tipo_agencia")) && (
+                                        <SelectItem value={getString("id_tipo_agencia")}>Actual: {getString("id_tipo_agencia")}</SelectItem>
+                                    )}
+                                </SelectContent>
+                            </Select>
+                            {errors.id_tipo_agencia && <p className="text-red-500 text-xs">Seleccione un tipo de agencia</p>}
                         </motion.div>
 
                         <motion.div variants={item} className="space-y-2">
@@ -362,12 +415,13 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><MessageCircle className="h-4 w-4 text-[#6b1d1d]" /> WhatsApp</Label>
                             <Input
+                                id="agencia-whatsapp"
                                 value={getString("whatsapp")}
                                 onChange={(e) => {
                                     const value = e.target.value.replace(/\D/g, "")
                                     setField("whatsapp", value)
                                 }}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
+                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.whatsapp ? "border-red-500" : ""}`}
                                 placeholder="3001234567"
                             />
                         </div>
@@ -375,30 +429,33 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Instagram className="h-4 w-4 text-[#6b1d1d]" /> Instagram</Label>
                             <Input
+                                id="agencia-instagram"
                                 placeholder="@agencia_ejemplo"
                                 value={getString("instagram")}
                                 onChange={(e) => setField("instagram", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
+                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.instagram ? "border-red-500" : ""}`}
                             />
                         </div>
 
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Facebook className="h-4 w-4 text-[#6b1d1d]" /> Facebook</Label>
                             <Input
+                                id="agencia-facebook"
                                 placeholder="https://facebook.com/agencia"
                                 value={getString("facebook")}
                                 onChange={(e) => setField("facebook", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
+                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.facebook ? "border-red-500" : ""}`}
                             />
                         </div>
 
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Globe className="h-4 w-4 text-[#6b1d1d]" /> Sitio Web</Label>
                             <Input
+                                id="agencia-web"
                                 placeholder="https://agencia-ejemplo.com"
                                 value={getString("web")}
                                 onChange={(e) => setField("web", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
+                                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.web ? "border-red-500" : ""}`}
                             />
                         </div>
 
@@ -433,23 +490,7 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                     </motion.div>
                 </motion.section>
 
-                {/* 5. UBICACIÓN EN MAPA */}
-                <section className="bg-white p-6 rounded-2xl border shadow-sm">
-                    <div className="flex items-center gap-3 mb-4">
-                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">5</span>
-                        <h3 className="text-lg font-semibold">Ubicación en el mapa</h3>
-                    </div>
-                    <p className="text-sm text-gray-500 mb-5">
-                        Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
-                    </p>
-                    <InteractiveMapPicker
-                        value={coords}
-                        onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
-                        addressHint={getString("direccion" as DataKeys) || getString("nombre")}
-                    />
-                </section>
-
-                {/* 6. GALERÍA */}
+                {/* 5. GALERÍA (las agencias no manejan ubicación: la BD no tiene campos de mapa) */}
                 <GaleriaForm
                     newImages={newImages}
                     setNewImages={setNewImages}

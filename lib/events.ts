@@ -396,6 +396,15 @@ export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
 
   const rawVisible = (event as Record<string, unknown>).is_visible ?? (event as Record<string, unknown>).isvisible;
 
+  // La ubicación vive en la relación `direccion` (DireccionGoogle): el detalle
+  // GET /event/{id} la trae anidada y sin top-level. Se eleva aquí para que el
+  // formulario de edición (y el mapa público) reciban el pin existente.
+  const dirObj = event.direccion && typeof event.direccion === "object"
+    ? (event.direccion as Record<string, unknown>)
+    : null;
+  const latitud = String(event.latitud ?? dirObj?.latitud ?? dirObj?.lat ?? "");
+  const longitud = String(event.longitud ?? dirObj?.longitud ?? dirObj?.lng ?? dirObj?.lon ?? "");
+
   return {
     id: String(event.id_evento || event.id || ""),
     nombre: String(event.nombre || "Evento sin nombre"),
@@ -410,8 +419,8 @@ export function mapBackendEvent(event: BackendEvent, index = 0): EventRecord {
     estado: normalizeStatus(event.estado, fechaInicio, fechaFin, cancelado),
     observaciones: String(event.observaciones || ""),
     direccion: getAddress(event.direccion),
-    latitud: String(event.latitud ?? ""),
-    longitud: String(event.longitud ?? ""),
+    latitud,
+    longitud,
     googlePlaceId: String(event.google_place_id || ""),
     imageUrl,
     fotos,
@@ -654,6 +663,10 @@ export async function createEvent(payload: EventPayload) {
     const err = new Error(response.status === 400 ? `400 ${msg}` : msg) as Error & { status?: number; data?: unknown };
     err.status = response.status;
     (err as any).data = data;
+    const fields = (data as any)?.errors;
+    if (fields && typeof fields === "object" && Object.keys(fields).length > 0) {
+      (err as any).fields = fields;
+    }
     throw err;
   }
 
@@ -674,7 +687,15 @@ export async function updateEvent(id: string, payload: EventPayload) {
   const data = await readJsonResponse(response);
 
   if (!response.ok) {
-    throw new Error(getResponseMessage(data, "No se pudo actualizar el evento."));
+    const msg = getResponseMessage(data, "No se pudo actualizar el evento.");
+    const err = new Error(response.status === 400 ? `400 ${msg}` : msg) as Error & { status?: number; data?: unknown };
+    (err as any).status = response.status;
+    (err as any).data = data;
+    const fields = (data as any)?.errors;
+    if (fields && typeof fields === "object" && Object.keys(fields).length > 0) {
+      (err as any).fields = fields;
+    }
+    throw err;
   }
 
   return data;

@@ -891,6 +891,8 @@ export default function PrestadorDetailPage() {
 
             {renderCategoryContent()}
 
+            {/* Las agencias no manejan ubicación (la BD no tiene campos de mapa): se oculta la sección. */}
+            {prestador.categoria !== "agencia" && (
             <section className="rounded-3xl border border-gray-100 bg-white p-8 shadow-sm">
               <div className="mb-4 flex items-center justify-between">
                 <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
@@ -927,6 +929,7 @@ export default function PrestadorDetailPage() {
                 />
               </div>
             </section>
+            )}
           </div>
 
           {/* FICHA TÉCNICA LATERAL (SIDEBAR) */}

@@ -5,6 +5,7 @@ import { extractCoords, extractDireccionTexto } from "@/lib/coordenadas"
 import { apiUrl, API_BASE as API_URL, getAuthHeaders } from "@/lib/api"
 import { cachedQuery } from "@/lib/query-cache"
 import { RED_SOCIAL_IDS } from "@/lib/redes-sociales"
+import type { OrdenRedes } from "@/lib/form-errors"
 import { parseMeta, type PageMeta, type Paged } from "@/lib/pagination"
 import { buildListQuery } from "@/lib/list-query"
 
@@ -133,10 +134,16 @@ export function mapGuiaItem(g: any): Guia {
         imageUrl: String(g.url_foto || g.fotos?.find((f: any) => f.is_portada)?.url_foto || g.fotos?.[0]?.url_foto || ""),
         fotosOriginales: withSyntheticFotos(g.fotos, String(g.url_foto || "")),
         isvisible: parseBoolean(g.is_visible ?? g.isvisible),
-        idiomas: typeof g.idiomas === 'string' ? g.idiomas.split(',').map((s: string) => s.trim()) : [],
-        especialidades: typeof g.especialidad === 'string' ? g.especialidad.split(',').map((s: string) => s.trim()) : [],
+        idiomas: typeof g.idiomas === 'string' ? g.idiomas.split(',').map((s: string) => s.trim()).filter(Boolean) : (Array.isArray(g.idiomas) ? g.idiomas : []),
+        // El backend no tiene columna de texto: la especialidad viene como
+        // relación {id_especialidad, nombre} del detalle.
+        especialidades: Array.isArray(g.especialidades)
+            ? g.especialidades
+            : (typeof g.especialidad === 'string'
+                ? g.especialidad.split(',').map((s: string) => s.trim()).filter(Boolean)
+                : (g.especialidad?.nombre ? [g.especialidad.nombre] : [])),
         fecha_registro: g.created_at || new Date().toISOString(),
-        numero_tarjeta: g.rnt || "",
+        numero_tarjeta: g.num_tarjeta_profesional ?? g.rnt ?? "",
     } as Guia;
 }
 
@@ -415,6 +422,9 @@ export async function savePrestadorService(
     }
 
     // Redes sociales: redes_sociales[{id_redes_sociales, url}]
+    // Se registra qué campo del form se envió en cada posición para que los
+    // errores `redes_sociales.N.url` marquen el input exacto (Facebook, ...).
+    let ordenRedes: OrdenRedes | undefined
     const redes = data.redes_sociales || data.redesSociales
     if (Array.isArray(redes)) {
         redes.forEach((rs: any, index: number) => {
@@ -429,17 +439,19 @@ export async function savePrestadorService(
         // Compat: campos individuales del form legacy. Se usan IDs reales de la
         // tabla redes_sociales (1-8; WhatsApp reutiliza el slot genérico "Otro"=3)
         // porque el backend valida exists y rechaza IDs vacíos/inexistentes (400).
-        const legacy: Array<{ id: number; url: unknown }> = [
-            { id: RED_SOCIAL_IDS.FACEBOOK, url: data.facebook },
-            { id: RED_SOCIAL_IDS.INSTAGRAM, url: data.instagram },
-            { id: RED_SOCIAL_IDS.WEBSITE, url: data.web },
-            { id: RED_SOCIAL_IDS.WHATSAPP, url: data.whatsapp },
+        const legacy: Array<{ id: number; url: unknown; formKey: string; etiqueta: string }> = [
+            { id: RED_SOCIAL_IDS.FACEBOOK, url: data.facebook, formKey: "facebook", etiqueta: "Facebook" },
+            { id: RED_SOCIAL_IDS.INSTAGRAM, url: data.instagram, formKey: "instagram", etiqueta: "Instagram" },
+            { id: RED_SOCIAL_IDS.WEBSITE, url: data.web, formKey: "web", etiqueta: "Sitio web" },
+            { id: RED_SOCIAL_IDS.WHATSAPP, url: data.whatsapp, formKey: "whatsapp", etiqueta: "WhatsApp" },
         ]
         let idx = 0
+        ordenRedes = []
         for (const item of legacy) {
             if (item.url) {
                 formData.append(`redes_sociales[${idx}][id_redes_sociales]`, String(item.id))
                 formData.append(`redes_sociales[${idx}][url]`, String(item.url))
+                ordenRedes.push({ formKey: item.formKey, etiqueta: item.etiqueta })
                 idx += 1
             }
         }
@@ -457,6 +469,21 @@ export async function savePrestadorService(
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         console.error("Detalles del error de Laravel:", errorData);
+        const fields = (errorData as any)?.errors;
+        if (fields && typeof fields === "object" && Object.keys(fields).length > 0) {
+            // Validación de Laravel: se adjuntan por campo para que el formulario
+            // marque en rojo el campo exacto que falló (réplica de Atracciones).
+            // Se conserva el prefijo "400" para no romper retryOnDuplicateId.
+            const firstKey = Object.keys(fields)[0];
+            const rawFirst = (fields as Record<string, unknown>)[firstKey];
+            const firstMsg = Array.isArray(rawFirst) ? rawFirst[0] : String(rawFirst ?? "");
+            const msg = (errorData as any)?.message || "Error al guardar prestador en el servidor";
+            const err = new Error(response.status === 400 ? `400 ${firstMsg || msg}` : (firstMsg || msg));
+            (err as any).fields = fields;
+            (err as any).status = response.status;
+            if (ordenRedes && ordenRedes.length > 0) (err as any).ordenRedes = ordenRedes;
+            throw err;
+        }
         const msg = (errorData as any)?.message || "Error al guardar prestador en el servidor";
         throw new Error(response.status === 400 ? `400 ${msg}` : msg);
     }
@@ -535,6 +562,17 @@ export async function saveGuiaService(data: any, editingGuia: any | null) {
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         console.error("Error de validación en Laravel (Guías):", errorData);
+        const fields = (errorData as any)?.errors;
+        if (fields && typeof fields === "object" && Object.keys(fields).length > 0) {
+            const firstKey = Object.keys(fields)[0];
+            const rawFirst = (fields as Record<string, unknown>)[firstKey];
+            const firstMsg = Array.isArray(rawFirst) ? rawFirst[0] : String(rawFirst ?? "");
+            const msg = (errorData as any)?.message || "Error al guardar el guía en el servidor";
+            const err = new Error(response.status === 400 ? `400 ${firstMsg || msg}` : (firstMsg || msg));
+            (err as any).fields = fields;
+            (err as any).status = response.status;
+            throw err;
+        }
         const msg = (errorData as any)?.message || "Error al guardar el guía en el servidor";
         throw new Error(response.status === 400 ? `400 ${msg}` : msg);
     }

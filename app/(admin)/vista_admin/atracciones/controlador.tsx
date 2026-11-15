@@ -462,21 +462,34 @@ export default function AdminTourismPage() {
 
             if (!response) throw new Error("Sin respuesta del servidor")
 
-            if (!response.ok) {
-                console.error("Detalles del error devuelto por Laravel:", errorData)
-
-                if (errorData?.errors) {
-                    const tieneErrorDeSubida = Object.values(errorData.errors).some((mensajes: any) =>
-                        mensajes.some((msg: string) => msg.toLowerCase().includes("failed to upload"))
-                    );
-
-                    if (tieneErrorDeSubida) {
-                        throw new Error("Una o más imágenes superan el límite permitido. El tamaño máximo por foto es de 5 MB.");
-                    }
-                }
-
-                // El reintento por ID duplicado ya ocurrió en el bucle de creación.
-                throw new Error(errorData?.message || "Error al guardar en el servidor")
+            if (!response.ok) {
+                console.error("Detalles del error devuelto por Laravel:", errorData)
+
+                if (errorData?.errors) {
+                    const tieneErrorDeSubida = Object.values(errorData.errors).some((mensajes: any) =>
+                        mensajes.some((msg: string) => msg.toLowerCase().includes("failed to upload"))
+                    );
+
+                    if (tieneErrorDeSubida) {
+                        throw new Error("Una o más imágenes superan el límite permitido. El tamaño máximo por foto es de 5 MB.");
+                    }
+                }
+
+                // Errores de validación de Laravel: se adjuntan por campo para
+                // que el formulario marque en rojo el campo exacto que falló.
+                if (errorData?.errors && typeof errorData.errors === "object") {
+                    const fields = errorData.errors as Record<string, string[]>;
+                    const firstKey = Object.keys(fields)[0];
+                    const rawFirst = fields[firstKey];
+                    const firstMsg = Array.isArray(rawFirst) ? rawFirst[0] : String(rawFirst ?? "");
+                    const err = new Error(firstMsg || "Revisa los campos marcados en el formulario.");
+                    (err as any).fields = fields;
+                    (err as any).status = response.status;
+                    throw err;
+                }
+
+                // El reintento por ID duplicado ya ocurrió en el bucle de creación.
+                throw new Error(errorData?.message || "Error al guardar en el servidor")
             }
 
             const result = await response.json()

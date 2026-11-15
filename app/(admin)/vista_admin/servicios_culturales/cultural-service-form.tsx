@@ -1,14 +1,17 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Loader2, Settings, Globe, Instagram, Facebook, Youtube, Upload, X, ArrowLeft, ImageIcon, Palette } from "lucide-react"
+import { Loader2, Save, Settings, Hash, Upload, X, ArrowLeft, ImageIcon, Palette, User, Phone, Mail, Star, FileText, Award, Briefcase, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
+import { ordenarPublicoDirigido } from "@/lib/catalogs"
+import { aplicarErroresBackend } from "@/lib/form-errors"
 import type { CulturalService, ArtisticArea, ProfileTypeSc } from "@/lib/cultural-services"
 import type { CatalogItem } from "@/lib/catalogs"
 import { gdriveUrl } from "@/lib/events"
@@ -25,14 +28,7 @@ type FormState = {
   tipo_servicio: string
   id_publico_dirigido: string
   reconocimientos: string
-  correo_publicar: string
-  telefono_publicar: string
-  sitio_web: string
-  instagram: string
-  facebook: string
-  youtube: string
-  tiktok: string
-  otra_red: string
+  nit: string
   fotoFile: File | null
   fotoUrlExistente: string
   previewUrl: string | null
@@ -41,8 +37,37 @@ type FormState = {
 const emptyForm: FormState = {
   id_servicio_cultural: "", id_area_artistica: "", id_tipo_perfil_sc: "", nombre_artistico: "", telefono: "", correo: "",
   contacto: "", biografia: "", tipo_servicio: "", id_publico_dirigido: "", reconocimientos: "",
-  correo_publicar: "", telefono_publicar: "", sitio_web: "", instagram: "", facebook: "",
-  youtube: "", tiktok: "", otra_red: "", fotoFile: null, fotoUrlExistente: "", previewUrl: null
+  nit: "", fotoFile: null, fotoUrlExistente: "", previewUrl: null
+}
+
+/** Construye el estado inicial del formulario desde el detalle (edición) o vacío (nuevo). */
+function toFormState(initialData: CulturalService | null, nextId?: number): FormState {
+  if (!initialData) {
+    return { ...emptyForm, id_servicio_cultural: nextId !== undefined ? String(nextId) : "" }
+  }
+  const areaId =
+    initialData.id_area_artistica ?? initialData.area_artistica?.id_area_artistica ?? null
+  const perfilId =
+    initialData.id_tipo_perfil_sc ?? initialData.id_tipo_servicio ?? initialData.tipo_servicio?.id_tipo_servicio ?? null
+  const publicoId =
+    initialData.id_publico_dirigido ?? initialData.publico_dirigido?.id_publico_dirigido ?? null
+  return {
+    id_servicio_cultural: String(initialData.id_servicio_cultural ?? ""),
+    id_area_artistica: areaId !== null && areaId !== undefined ? String(areaId) : "",
+    id_tipo_perfil_sc: perfilId !== null && perfilId !== undefined ? String(perfilId) : "",
+    nombre_artistico: initialData.nombre_artistico ?? initialData.nombre ?? "",
+    telefono: initialData.telefono !== null && initialData.telefono !== undefined ? String(initialData.telefono) : "",
+    correo: initialData.correo ?? "",
+    contacto: initialData.contacto ?? "",
+    biografia: initialData.biografia ?? "",
+    tipo_servicio: initialData.tipo_servicio_nombre || "",
+    id_publico_dirigido: publicoId !== null && publicoId !== undefined ? String(publicoId) : "",
+    reconocimientos: initialData.reconocimientos || "",
+    nit: initialData.nit !== null && initialData.nit !== undefined ? String(initialData.nit) : "",
+    fotoFile: null,
+    fotoUrlExistente: initialData.url_foto || "",
+    previewUrl: null,
+  }
 }
 
 interface CulturalServiceFormProps {
@@ -70,56 +95,35 @@ export function CulturalServiceForm({
   onManageAreas,
   onManageProfiles,
 }: CulturalServiceFormProps) {
-  const [form, setForm] = useState<FormState>(emptyForm)
+  // El formulario se monta ya con el registro a editar (o null al crear):
+  // inicializar el estado en el montaje para que los selects muestren el
+  // valor guardado desde la primera pintura. El efecto re-sincroniza si
+  // cambian los props.
+  const [form, setForm] = useState<FormState>(() => toFormState(initialData, nextId))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errors, setErrors] = useState<Record<string, boolean>>({})
   const [dragActive, setDragActive] = useState(false)
-  const [charCount, setCharCount] = useState(0)
+  const [charCount, setCharCount] = useState(() => initialData?.biografia?.length ?? 0)
 
   const { showAlert } = useAlert()
   const { confirm } = useConfirmation()
 
   const isEditing = !!initialData
 
+  // El form se monta con key por registro (ver page.tsx): initialData no
+  // cambia sin remontar. Cuando el barrido de IDs termina y llega un nuevo
+  // `nextId`, solo se actualiza el consecutivo sin borrar lo digitado.
   useEffect(() => {
-    if (initialData) {
-      const areaId =
-        initialData.id_area_artistica ?? initialData.area_artistica?.id_area_artistica ?? null
-      const perfilId =
-        initialData.id_tipo_perfil_sc ?? initialData.id_tipo_servicio ?? initialData.tipo_servicio?.id_tipo_servicio ?? null
-      const publicoId =
-        initialData.id_publico_dirigido ?? initialData.publico_dirigido?.id_publico_dirigido ?? null
-      const biografia = initialData.biografia ?? ""
-      setForm({
-        id_servicio_cultural: String(initialData.id_servicio_cultural ?? ""),
-        id_area_artistica: areaId !== null && areaId !== undefined ? String(areaId) : "",
-        id_tipo_perfil_sc: perfilId !== null && perfilId !== undefined ? String(perfilId) : "",
-        nombre_artistico: initialData.nombre_artistico ?? initialData.nombre ?? "",
-        telefono: initialData.telefono !== null && initialData.telefono !== undefined ? String(initialData.telefono) : "",
-        correo: initialData.correo ?? "",
-        contacto: initialData.contacto ?? "",
-        biografia,
-        tipo_servicio: initialData.tipo_servicio_nombre || "",
-        id_publico_dirigido: publicoId !== null && publicoId !== undefined ? String(publicoId) : "",
-        reconocimientos: initialData.reconocimientos || "",
-        correo_publicar: initialData.correo_publicar || "",
-        telefono_publicar: initialData.telefono_publicar ? String(initialData.telefono_publicar) : "",
-        sitio_web: initialData.sitio_web || "",
-        instagram: initialData.instagram || "",
-        facebook: initialData.facebook || "",
-        youtube: initialData.youtube || "",
-        tiktok: initialData.tiktok || "",
-        otra_red: initialData.otra_red || "",
-        fotoFile: null,
-        fotoUrlExistente: initialData.url_foto || "",
-        previewUrl: null,
-      })
-      setCharCount(biografia.length)
-    } else {
-      setForm({ ...emptyForm, id_servicio_cultural: nextId !== undefined ? String(nextId) : "" })
-      setCharCount(0)
+    if (!initialData && nextId !== undefined) {
+      setForm((prev) => ({ ...prev, id_servicio_cultural: String(nextId) }))
     }
-  }, [initialData, nextId])
+  }, [nextId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Si el valor guardado no está en el catálogo (dato antiguo), se muestra
+  // igual para no dejar el campo aparentemente vacío al editar.
+  const areaFueraDeLista = form.id_area_artistica !== "" && !areas.some((a) => String(a.id) === form.id_area_artistica)
+  const perfilFueraDeLista = form.id_tipo_perfil_sc !== "" && !profiles.some((p) => String(p.id) === form.id_tipo_perfil_sc)
+  const publicoFueraDeLista = form.id_publico_dirigido !== "" && !(publicos ?? []).some((p) => String(p.id) === form.id_publico_dirigido)
 
   const updateField = (field: keyof FormState, value: any) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -154,6 +158,10 @@ export function CulturalServiceForm({
   }
 
   const handleImageSelection = (file: File) => {
+    if (file.size > 5 * 1024 * 1024) {
+      showAlert("warning", "Imagen muy pesada", "La foto del artista no puede superar los 5 MB.")
+      return
+    }
     if (form.previewUrl) URL.revokeObjectURL(form.previewUrl)
     setForm(prev => ({
       ...prev,
@@ -170,21 +178,30 @@ export function CulturalServiceForm({
   // --- VALIDACIÓN Y ENVÍO ---
   const validateForm = () => {
     const newErrors: Record<string, boolean> = {}
-    if (!form.nombre_artistico.trim()) newErrors.nombre_artistico = true
-    if (!form.id_area_artistica) newErrors.id_area_artistica = true
-    if (!form.id_tipo_perfil_sc) newErrors.id_tipo_perfil_sc = true
-    if (!form.contacto.trim()) newErrors.contacto = true
-    if (!form.telefono.trim()) newErrors.telefono = true
-    if (!form.correo.trim()) newErrors.correo = true
-    if (!form.biografia.trim()) newErrors.biografia = true
-    if (!form.tipo_servicio.trim()) newErrors.tipo_servicio = true
-    if (!form.id_publico_dirigido) newErrors.id_publico_dirigido = true
+    const detalle: string[] = []
+    const marcar = (key: string, etiqueta: string) => {
+      newErrors[key] = true
+      detalle.push(etiqueta)
+    }
+    if (!form.nombre_artistico.trim()) marcar("nombre_artistico", "Nombre artístico")
+    if (!form.id_area_artistica) marcar("id_area_artistica", "Área artística")
+    if (!form.id_tipo_perfil_sc) marcar("id_tipo_perfil_sc", "Tipo de perfil")
+    if (!form.contacto.trim()) marcar("contacto", "Nombre de contacto")
+    if (!form.telefono.trim()) marcar("telefono", "Teléfono")
+    if (!form.correo.trim()) {
+      marcar("correo", "Correo electrónico")
+    } else if (!/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(form.correo.trim())) {
+      marcar("correo", "Correo electrónico (formato inválido)")
+    }
+    if (!form.biografia.trim()) marcar("biografia", "Biografía")
+    if (!form.tipo_servicio.trim()) marcar("tipo_servicio", "Tipo de servicio")
+    if (!form.id_publico_dirigido) marcar("id_publico_dirigido", "Público objetivo")
 
     setErrors(newErrors)
 
     const isValid = Object.keys(newErrors).length === 0
     if (!isValid) {
-      showAlert("warning", "Campos obligatorios", "Por favor, completa todos los campos marcados en rojo.")
+      showAlert("warning", "Campos obligatorios", `Completa o corrige: ${detalle.join(" • ")}.`)
     }
     return isValid
   }
@@ -220,6 +237,42 @@ export function CulturalServiceForm({
 
     try {
       await onSave(formData)
+    } catch (err) {
+      // Errores 400 de Laravel: marcar el campo exacto (réplica de Prestadores/Eventos).
+      // La página re-lanza `fields`; si los hay, se consumen aquí sin duplicar alerta.
+      const aplicado = aplicarErroresBackend(err, {
+        setErrors,
+        showAlert,
+        mapaClaves: {
+          id_servicio_cultural: "id_servicio_cultural",
+          id_tipo_servicio: "id_tipo_perfil_sc",
+          nombre: "nombre_artistico",
+          telefono: "telefono", correo: "correo", contacto: "contacto",
+          biografia: "biografia", reconocimientos: "reconocimientos",
+          id_area_artistica: "id_area_artistica",
+          id_publico_dirigido: "id_publico_dirigido",
+          nit: "nit",
+        },
+        etiquetas: {
+          id_servicio_cultural: "ID",
+          id_tipo_servicio: "Tipo de perfil", nombre: "Nombre artístico",
+          telefono: "Teléfono", correo: "Correo", contacto: "Contacto",
+          biografia: "Biografía", reconocimientos: "Reconocimientos",
+          id_area_artistica: "Área artística",
+          id_publico_dirigido: "Público objetivo",
+          fotos: "Foto", nit: "NIT",
+        },
+        elementos: {
+          nombre_artistico: "nombre_artistico",
+          id_area_artistica: "campo-area-artistica",
+          id_tipo_perfil_sc: "campo-tipo-perfil",
+          id_publico_dirigido: "campo-publico-objetivo",
+          contacto: "contacto", telefono: "telefono", correo: "correo",
+          tipo_servicio: "tipo_servicio", biografia: "biografia",
+          reconocimientos: "reconocimientos", nit: "nit",
+        },
+      })
+      if (!aplicado) showAlert("error", "Error al guardar", (err as Error)?.message || "Ocurrió un error al guardar el servicio cultural.")
     } finally {
       setIsSubmitting(false)
     }
@@ -228,9 +281,19 @@ export function CulturalServiceForm({
   // Centralizado en lib/events (Drive o almacenamiento del backend).
   const getDriveImage = (url: string) => gdriveUrl(url, "w800")
 
+  const container = {
+    hidden: { opacity: 0 },
+    show: { opacity: 1, transition: { staggerChildren: 0.08 } }
+  }
+
+  const item = {
+    hidden: { opacity: 0, y: 15 },
+    show: { opacity: 1, y: 0 }
+  }
+
   return (
-    <div className="bg-slate-50 rounded-2xl border shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-      {/* Form Header */}
+    <div className="bg-slate-50 rounded-2xl border shadow-lg overflow-hidden">
+      {/* HEADER */}
       <div className="relative bg-gradient-to-br from-[#651b1b] via-[#842828] to-[#b83d3d] p-6 overflow-hidden">
         <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
         <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
@@ -240,7 +303,7 @@ export function CulturalServiceForm({
               <Palette className="h-7 w-7" />
               {initialData ? "Editar Ficha Cultural" : "Nuevo Servicio Cultural"}
             </h2>
-            <p className="text-white/80 mt-1">
+            <p className="text-white/80">
               {initialData
                 ? "Modifica la información artística y de contacto"
                 : "Registra un nuevo actor cultural en el directorio"}
@@ -253,17 +316,26 @@ export function CulturalServiceForm({
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-6 space-y-8">
+      <form onSubmit={handleSubmit} noValidate className="p-6 space-y-8">
 
-        {/* Section 1: Basic Info */}
-        <section>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+        {/* 1. INFORMACIÓN ARTÍSTICA */}
+        <motion.section
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="bg-white p-6 rounded-2xl border shadow-sm"
+        >
+          <div className="flex items-center gap-3 mb-4">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">1</span>
-            Información Artística
-          </h3>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="nombre_artistico" className="text-gray-700">
+            <h3 className="text-lg font-semibold">Información Artística</h3>
+          </div>
+          <p className="text-sm text-gray-500 mb-6">
+            Completa la información artística del actor cultural
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <motion.div variants={item} className="space-y-2 md:col-span-2">
+              <Label htmlFor="nombre_artistico" className="flex items-center gap-1.5 text-sm font-medium">
+                <Star className="h-4 w-4 text-[#6b1d1d]" />
                 Nombre Artístico / Colectivo <span className="text-red-500">*</span>
               </Label>
               <Input
@@ -271,122 +343,234 @@ export function CulturalServiceForm({
                 value={form.nombre_artistico}
                 onChange={(e) => updateField("nombre_artistico", e.target.value)}
                 placeholder="Ej: Colectivo Teatral Sogamoso"
-                className={errors.nombre_artistico ? "border-red-500" : ""}
+                className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.nombre_artistico ? "border-red-500" : ""}`}
               />
-            </div>
+            </motion.div>
 
-            <div className="space-y-2">
-              <Label htmlFor="id_area_artistica" className="text-gray-700">Área Artística <span className="text-red-500">*</span></Label>
-              <div className="flex gap-1.5">
-                <Select value={form.id_area_artistica || undefined} onValueChange={(val) => updateField("id_area_artistica", val)}>
-                  <SelectTrigger className={errors.id_area_artistica ? "border-red-500 w-full" : "w-full"}>
-                    <SelectValue placeholder="Seleccione..." />
+
+            {/* Área Artística */}
+            <motion.div variants={item} className="w-full min-w-0 space-y-2" id="campo-area-artistica">
+              <Label htmlFor="id_area_artistica" className="flex items-center gap-1.5 text-sm font-medium">
+                <Palette className="h-4 w-4 text-[#6b1d1d]" />
+                Área Artística <span className="text-red-500">*</span>
+              </Label>
+
+              <div className="flex w-full gap-2">
+                <Select
+                  value={form.id_area_artistica || undefined}
+                  onValueChange={(val) => updateField("id_area_artistica", val)}
+                >
+                  <SelectTrigger className={`h-12 w-full flex-1 min-w-0 rounded-xl bg-white ${errors.id_area_artistica ? "border-red-500" : ""}`}>
+                    <SelectValue placeholder="Seleccione un área artística" />
                   </SelectTrigger>
+
                   <SelectContent>
-                    {areas.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.nombre}</SelectItem>)}
+                    {areaFueraDeLista && (
+                      <SelectItem value={form.id_area_artistica}>
+                        Actual: {form.id_area_artistica}
+                      </SelectItem>
+                    )}
+                    {areas.map((a) => (
+                      <SelectItem key={a.id} value={String(a.id)}>
+                        {a.nombre}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-                <Button type="button" variant="outline" size="icon" onClick={onManageAreas} className="shrink-0 cursor-pointer">
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={onManageAreas}
+                  className="h-9 w-9 shrink-0 rounded-xl cursor-pointer"
+                >
                   <Settings className="size-4 text-gray-500" />
                 </Button>
               </div>
-            </div>
+            </motion.div>
 
-            <div className="space-y-2">
-              <Label htmlFor="id_tipo_perfil_sc" className="text-gray-700">Tipo de Perfil <span className="text-red-500">*</span></Label>
-              <div className="flex gap-1.5">
-                <Select value={form.id_tipo_perfil_sc || undefined} onValueChange={(val) => updateField("id_tipo_perfil_sc", val)}>
-                  <SelectTrigger className={errors.id_tipo_perfil_sc ? "border-red-500 w-full" : "w-full"}>
-                    <SelectValue placeholder="Seleccione..." />
+            {/* Tipo de Perfil */}
+            <motion.div variants={item} className="w-full min-w-0 space-y-2" id="campo-tipo-perfil">
+              <Label htmlFor="id_tipo_perfil_sc" className="flex items-center gap-1.5 text-sm font-medium">
+                <Briefcase className="h-4 w-4 text-[#6b1d1d]" />
+                Tipo de Perfil <span className="text-red-500">*</span>
+              </Label>
+
+              <div className="flex w-full gap-2">
+                <Select
+                  value={form.id_tipo_perfil_sc || undefined}
+                  onValueChange={(val) => updateField("id_tipo_perfil_sc", val)}
+                >
+                  <SelectTrigger className={`h-12 w-full flex-1 min-w-0 rounded-xl bg-white ${errors.id_tipo_perfil_sc ? "border-red-500" : ""}`}>
+                    <SelectValue placeholder="Seleccione un tipo de perfil" />
                   </SelectTrigger>
+
                   <SelectContent>
-                    {profiles.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.nombre}</SelectItem>)}
+                    {perfilFueraDeLista && (
+                      <SelectItem value={form.id_tipo_perfil_sc}>
+                        Actual: {form.id_tipo_perfil_sc}
+                      </SelectItem>
+                    )}
+                    {profiles.map((p) => (
+                      <SelectItem key={p.id} value={String(p.id)}>
+                        {p.nombre}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-                <Button type="button" variant="outline" size="icon" onClick={onManageProfiles} className="shrink-0 cursor-pointer">
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={onManageProfiles}
+                  className="h-9 w-9 shrink-0 rounded-xl cursor-pointer"
+                >
                   <Settings className="size-4 text-gray-500" />
                 </Button>
               </div>
-            </div>
+            </motion.div>
 
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="biografia" className="text-gray-700">Biografía / Trayectoria <span className="text-red-500">*</span></Label>
+
+            <motion.div variants={item} className="space-y-2 md:col-span-2">
+              <Label htmlFor="biografia" className="flex items-center gap-1.5 text-sm font-medium">
+                <FileText className="h-4 w-4 text-[#6b1d1d]" /> Biografía / Trayectoria <span className="text-red-500">*</span>
+              </Label>
               <Textarea
                 id="biografia"
                 value={form.biografia}
                 onChange={(e) => updateField("biografia", e.target.value)}
                 placeholder="Describe los años de experiencia, influencia artística, etc."
                 rows={4}
-                className={errors.biografia ? "border-red-500" : ""}
+                className={`rounded-xl resize-none placeholder:text-gray-300 ${errors.biografia ? "border-red-500" : ""}`}
               />
-            </div>
+            </motion.div>
           </div>
-        </section>
+        </motion.section>
 
-        {/* Section 2: Contacto Administrativo */}
-        <section>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+        {/* 2. CONTACTO ADMINISTRATIVO */}
+        <motion.section
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="bg-white p-6 rounded-2xl border shadow-sm"
+        >
+          <div className="flex items-center gap-3 mb-4">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">2</span>
-            Contacto Administrativo
-          </h3>
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="contacto" className="text-gray-700">Nombre de Contacto <span className="text-red-500">*</span></Label>
-              <Input id="contacto" value={form.contacto} onChange={(e) => updateField("contacto", e.target.value)} className={errors.contacto ? "border-red-500" : ""} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="telefono" className="text-gray-700">Teléfono (Solo números) <span className="text-red-500">*</span></Label>
-              <Input id="telefono" value={form.telefono} onChange={(e) => updateField("telefono", e.target.value.replace(/\D/g, ""))} className={errors.telefono ? "border-red-500" : ""} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="correo" className="text-gray-700">Correo Electrónico <span className="text-red-500">*</span></Label>
-              <Input id="correo" type="email" value={form.correo} onChange={(e) => updateField("correo", e.target.value)} className={errors.correo ? "border-red-500" : ""} />
-            </div>
+            <h3 className="text-lg font-semibold">Contacto Administrativo</h3>
           </div>
-        </section>
+          <p className="text-sm text-gray-500 mb-6">
+            Datos de contacto administrativo del artista o colectivo
+          </p>
+          <div className="grid md:grid-cols-3 gap-4">
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="contacto" className="flex items-center gap-1.5 text-sm font-medium">
+                <User className="h-4 w-4 text-[#6b1d1d]" /> Nombre de Contacto <span className="text-red-500">*</span>
+              </Label>
+              <Input id="contacto" value={form.contacto} onChange={(e) => updateField("contacto", e.target.value)} placeholder="Nombre del representante" className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.contacto ? "border-red-500" : ""}`} />
+            </motion.div>
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="telefono" className="flex items-center gap-1.5 text-sm font-medium">
+                <Phone className="h-4 w-4 text-[#6b1d1d]" /> Teléfono (Solo números) <span className="text-red-500">*</span>
+              </Label>
+              <Input id="telefono" value={form.telefono} onChange={(e) => updateField("telefono", e.target.value.replace(/\D/g, ""))} placeholder="3001234567" className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.telefono ? "border-red-500" : ""}`} />
+            </motion.div>
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="correo" className="flex items-center gap-1.5 text-sm font-medium">
+                <Mail className="h-4 w-4 text-[#6b1d1d]" /> Correo Electrónico <span className="text-red-500">*</span>
+              </Label>
+              <Input id="correo" type="email" value={form.correo} onChange={(e) => updateField("correo", e.target.value)} placeholder="correo@ejemplo.com" className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.correo ? "border-red-500" : ""}`} />
+            </motion.div>
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="nit" className="flex items-center gap-1.5 text-sm font-medium">
+                <Hash className="h-4 w-4 text-[#6b1d1d]" /> NIT
+              </Label>
+              <Input id="nit" value={form.nit} onChange={(e) => updateField("nit", e.target.value.replace(/\D/g, ""))} placeholder="Ej: 900123456" className="h-11 rounded-xl placeholder:text-gray-300" />
+            </motion.div>
+          </div>
+        </motion.section>
 
-        {/* Section 3: Servicios y Públicos */}
-        <section>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+        {/* 3. SERVICIOS Y REDES */}
+        <motion.section
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="bg-white p-6 rounded-2xl border shadow-sm"
+        >
+          <div className="flex items-center gap-3 mb-4">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">3</span>
-            Servicios y Redes
-          </h3>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="tipo_servicio" className="text-gray-700">Tipo de Servicio Ofrecido <span className="text-red-500">*</span></Label>
-              <Input id="tipo_servicio" value={form.tipo_servicio} onChange={(e) => updateField("tipo_servicio", e.target.value)} placeholder="Ej: Muralismo, Talleres, Conciertos" className={errors.tipo_servicio ? "border-red-500" : ""} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="id_publico_dirigido" className="text-gray-700">Público Objetivo <span className="text-red-500">*</span></Label>
-              <Select value={form.id_publico_dirigido || undefined} onValueChange={(val) => updateField("id_publico_dirigido", val)}>
-                <SelectTrigger className={errors.id_publico_dirigido ? "border-red-500 w-full" : "w-full"}>
-                  <SelectValue placeholder="Seleccione..." />
+            <h3 className="text-lg font-semibold">Servicios y Reconocimientos</h3>
+          </div>
+          <p className="text-sm text-gray-500 mb-6">
+            Servicios ofrecidos, público objetivo y reconocimientos
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="tipo_servicio" className="flex items-center gap-1.5 text-sm font-medium">
+                <Briefcase className="h-4 w-4 text-[#6b1d1d]" /> Tipo de Servicio Ofrecido
+                <span className="text-red-500">*</span>
+              </Label>
+              <Input id="tipo_servicio" value={form.tipo_servicio}
+                onChange={(e) => updateField("tipo_servicio", e.target.value)}
+                placeholder="Ej: Muralismo, Talleres, Conciertos"
+                className={`h-9 rounded-xl placeholder:text-gray-300 ${errors.tipo_servicio ? "border-red-500" : ""}`} />
+            </motion.div>
+
+            <motion.div variants={item} className="w-full min-w-0 space-y-2" id="campo-publico-objetivo">
+              <Label htmlFor="id_publico_dirigido" className="flex items-center gap-1.5 text-sm font-medium">
+                <Users className="h-4 w-4 text-[#6b1d1d]" />
+                Público Objetivo
+                <span className="text-red-500">*</span>
+              </Label>
+
+              <Select
+                value={form.id_publico_dirigido || undefined}
+                onValueChange={(val) => updateField("id_publico_dirigido", val)}
+              >
+                <SelectTrigger className={`h-12 w-full rounded-xl bg-white ${errors.id_publico_dirigido ? "border-red-500" : ""}`}>
+                  <SelectValue placeholder="Seleccione el público objetivo" />
                 </SelectTrigger>
+
                 <SelectContent>
-                  {publicos.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.nombre}</SelectItem>)}
+                  {publicoFueraDeLista && (
+                    <SelectItem value={form.id_publico_dirigido}>
+                      Actual: {form.id_publico_dirigido}
+                    </SelectItem>
+                  )}
+
+                  {ordenarPublicoDirigido(publicos).map((p) => (
+                    <SelectItem key={p.id} value={String(p.id)}>
+                      {p.nombre}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="reconocimientos" className="text-gray-700">Reconocimientos (Opcional)</Label>
-              <Textarea id="reconocimientos" value={form.reconocimientos} onChange={(e) => updateField("reconocimientos", e.target.value)} rows={2} placeholder="Premios ganados, becas..." />
-            </div>
+            </motion.div>
 
-            {/* Redes */}
-            <div className="space-y-2"><Label className="flex items-center gap-1.5"><Globe className="size-4 text-blue-500"/> Sitio Web</Label><Input value={form.sitio_web} onChange={(e) => updateField("sitio_web", e.target.value)} /></div>
-            <div className="space-y-2"><Label className="flex items-center gap-1.5"><Instagram className="size-4 text-pink-500"/> Instagram</Label><Input value={form.instagram} onChange={(e) => updateField("instagram", e.target.value)} /></div>
-            <div className="space-y-2"><Label className="flex items-center gap-1.5"><Facebook className="size-4 text-blue-600"/> Facebook</Label><Input value={form.facebook} onChange={(e) => updateField("facebook", e.target.value)} /></div>
-            <div className="space-y-2"><Label className="flex items-center gap-1.5"><Youtube className="size-4 text-red-600"/> Youtube</Label><Input value={form.youtube} onChange={(e) => updateField("youtube", e.target.value)} /></div>
+            <motion.div variants={item} className="space-y-2 md:col-span-2">
+              <Label htmlFor="reconocimientos" className="flex items-center gap-1.5 text-sm font-medium">
+                <Award className="h-4 w-4 text-[#6b1d1d]" /> Reconocimientos (Opcional)
+              </Label>
+              <Textarea id="reconocimientos" value={form.reconocimientos} onChange={(e) => updateField("reconocimientos", e.target.value)} rows={2} placeholder="Premios ganados, becas..." className="rounded-xl resize-none placeholder:text-gray-300" />
+            </motion.div>
           </div>
-        </section>
+        </motion.section>
 
-        {/* Section 4: Imagen */}
-        <section>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+        {/* 4. FOTO DEL ARTISTA O LOGO */}
+        <motion.section
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="bg-white p-6 rounded-2xl border shadow-sm"
+        >
+          <div className="flex items-center gap-3 mb-4">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
-            Foto del Artista o Logo
-          </h3>
-          
+            <h3 className="text-lg font-semibold">Foto del Artista o Logo</h3>
+          </div>
+          <p className="text-sm text-gray-500 mb-5">
+            Sube la foto del artista o el logo del colectivo. Solo imágenes de máx 5 MB.
+          </p>
           <div className="grid gap-6 md:grid-cols-2">
             {/* Dropzone */}
             <div
@@ -429,17 +613,24 @@ export function CulturalServiceForm({
               )}
             </div>
           </div>
-        </section>
+        </motion.section>
 
-        {/* Form Actions */}
-        <div className="flex items-center justify-end gap-4 pt-6 border-t border-gray-200">
-          <Button type="button" variant="outline" onClick={onBack} className="cursor-pointer">Cancelar</Button>
-          <Button type="submit" disabled={isSubmitting} className="bg-[#10b981] hover:bg-[#059669] text-white min-w-[140px] cursor-pointer">
+        {/* ACCIONES */}
+        <div className="flex justify-end gap-4">
+          <Button type="button" variant="outline" onClick={onBack}>
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="bg-green-600 hover:bg-green-700 text-white rounded-xl px-6"
+          >
             {isSubmitting ? (
-              <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Guardando...</>
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <><ImageIcon className="mr-2 h-4 w-4" /> {initialData ? "Actualizar" : "Crear Registro"}</>
+              <Save className="w-4 h-4 mr-2" />
             )}
+            {initialData ? "Actualizar" : "Guardar"}
           </Button>
         </div>
       </form>

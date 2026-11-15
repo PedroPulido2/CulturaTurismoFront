@@ -177,11 +177,11 @@ export function Footer() {
                 </a>
                 <a href="mailto:turismo@sogamoso.gov.co" className="flex items-center gap-2 text-sm text-background/70 transition-colors hover:text-gold">
                   <Mail className="h-4 w-4" />
-                  turismo@sogamoso.gov.co
+                  culturaypatrimomio@sogamoso-boyaca.gov.co
                 </a>
                 <div className="flex items-start gap-2 text-sm text-background/70">
                   <MapPin className="h-4 w-4 shrink-0" />
-                  Calle 11 No. 10-61, Sogamoso, Boyacá
+                  Calle 11 No. 11-11, Sogamoso, Boyacá
                 </div>
               </div>
 
@@ -256,12 +256,6 @@ export function Footer() {
                 © {new Date().getFullYear()} Alcaldía de Sogamoso. {t("footer.rights")}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 text-xs text-background/50">
-                <Link href="/privacidad" className="transition-colors hover:text-gold">
-                  {t("footer.privacy")}
-                </Link>
-                <Link href="/terminos" className="transition-colors hover:text-gold">
-                  {t("footer.terms")}
-                </Link>
                 <a
                   href="https://www.gov.co"
                   target="_blank"

@@ -69,14 +69,6 @@ export type CulturalService = {
   tipo_perfil_sc?: { nombre: string }
   tipo_servicio_nombre?: string
   publico_objetivo: string
-  correo_publicar: string
-  telefono_publicar: string
-  sitio_web: string
-  instagram: string
-  facebook: string
-  youtube: string
-  tiktok: string
-  otra_red: string
 }
 
 async function readJson(response: Response) {
@@ -201,14 +193,6 @@ export function mapService(raw: Record<string, unknown>): CulturalService {
     tipo_perfil_sc: tipoNombre ? { nombre: tipoNombre } : undefined,
     tipo_servicio_nombre: tipoNombre,
     publico_objetivo: publicoNombre,
-    correo_publicar: "",
-    telefono_publicar: "",
-    sitio_web: "",
-    instagram: "",
-    facebook: "",
-    youtube: "",
-    tiktok: "",
-    otra_red: "",
   }
 }
 
@@ -421,7 +405,7 @@ export async function getProfileTypesSc(): Promise<ProfileTypeSc[]> {
 /**
  * Traduce las claves legacy del formulario al esquema real del backend.
  * Fotos al crear: fotos[] ; al editar: nuevas_fotos[] + fotos_a_eliminar[] +
- * id_foto_portada. Redes: redes_sociales[{id_redes_sociales, url}].
+ * id_foto_portada.
  */
 function translateServiceForm(formData: FormData, isUpdate = false): FormData {
   const out = new FormData()
@@ -479,27 +463,6 @@ function translateServiceForm(formData: FormData, isUpdate = false): FormData {
   const portada = get("id_foto_portada")
   if (portada !== undefined && String(portada) !== "") out.append("id_foto_portada", String(portada))
 
-  // Redes sociales [{id_redes_sociales, url}]
-  formData.forEach((value, key) => {
-    if (key.startsWith("redes_sociales[")) out.append(key, value as string)
-  })
-  try {
-    const redesRaw = formData.get("redes_sociales_json")
-    if (typeof redesRaw === "string" && redesRaw.trim()) {
-      const redes = JSON.parse(redesRaw)
-      if (Array.isArray(redes)) {
-        redes.forEach((rs: { id_redes_sociales?: number | string; url?: string }, i: number) => {
-          if (rs?.url) {
-            out.append(`redes_sociales[${i}][id_redes_sociales]`, String(rs.id_redes_sociales ?? ""))
-            out.append(`redes_sociales[${i}][url]`, String(rs.url))
-          }
-        })
-      }
-    }
-  } catch {
-    // redes opcionales
-  }
-
   return out
 }
 
@@ -522,7 +485,13 @@ export async function createCulturalService(formData: FormData) {
   const data = await readJson(response)
   if (!response.ok) {
     const msg = getMessage(data, "No se pudo crear el servicio cultural.")
-    throw new Error(response.status === 400 ? `400 ${msg}` : msg)
+    const err = new Error(response.status === 400 ? `400 ${msg}` : msg) as Error & { status?: number }
+    err.status = response.status
+    const fields = (data as any)?.errors
+    if (fields && typeof fields === "object" && Object.keys(fields).length > 0) {
+      (err as any).fields = fields
+    }
+    throw err
   }
   return data
 }
@@ -538,7 +507,14 @@ export async function updateCulturalService(id: number | string, formData: FormD
   })
   const data = await readJson(response)
   if (!response.ok) {
-    throw new Error(getMessage(data, "No se pudo actualizar el servicio cultural."))
+    const msg = getMessage(data, "No se pudo actualizar el servicio cultural.")
+    const err = new Error(response.status === 400 ? `400 ${msg}` : msg) as Error & { status?: number }
+    err.status = response.status
+    const fields = (data as any)?.errors
+    if (fields && typeof fields === "object" && Object.keys(fields).length > 0) {
+      (err as any).fields = fields
+    }
+    throw err
   }
   return data
 }

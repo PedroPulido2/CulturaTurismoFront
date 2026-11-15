@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react"
 import dynamic from "next/dynamic"
-import { CheckCircle2, Loader2, X, ArrowLeft, Upload, CalendarDays, MapPin, User, Phone, Users, Landmark, FileText, ClipboardList, Images, Star } from "lucide-react"
+import { CheckCircle2, Loader2, X, ArrowLeft, Save, Upload, CalendarDays, MapPin, User, Phone, Users, Landmark, FileText, ClipboardList, Images, Star } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -10,9 +10,11 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { gdriveUrl, normalizeStatus, normalizeTipo, EVENT_TIPOS, type EventPayload, type EventRecord } from "@/lib/events"
+import { extraerCamposError, traducirMensajeLaravel } from "@/lib/form-errors"
 import type { Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
 
@@ -63,13 +65,19 @@ function normalizeTipoToList(tipo: unknown): string {
   return normalizeTipo(tipo)
 }
 
+function resolverTipoEvento(event: Record<string, unknown>): unknown {
+  // El registro ya normalizado trae `tipo`; se aceptan claves crudas por si el
+  // detalle llega sin mapear (tipo_evento, categoria...), para no perder el valor.
+  return event.tipo ?? event.tipo_evento ?? event.type ?? event.categoria ?? event.category ?? event.nombre_tipo ?? ""
+}
+
 function toFormState(event: EventRecord): EventFormState {
   const { imageUrl: _imageUrl, urlFotoOriginal: _urlFotoOriginal, estado: _estado, isVisible: _isVisible, cancelado: _cancelado, motivoCancelacion: _motivo, ...rest } = event as EventRecord & Record<string, unknown>
   void _imageUrl; void _urlFotoOriginal; void _estado; void _isVisible; void _cancelado; void _motivo
   const base = rest as unknown as EventFormState
   return {
     ...base,
-    tipo: normalizeTipoToList((base as { tipo?: unknown }).tipo),
+    tipo: normalizeTipoToList(resolverTipoEvento(base as unknown as Record<string, unknown>)),
     fotos: [],
     fotosAEliminar: [],
     idFotoPortada: null,
@@ -86,13 +94,17 @@ interface EventFormProps {
 }
 
 export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSaving, onBack }: EventFormProps) {
-  const [form, setForm] = useState<EventFormState>(emptyForm)
+  // El formulario siempre se monta con el evento ya cargado (edición) o null
+  // (nuevo): inicializar el estado directamente evita depender del efecto para
+  // la primera pintura y garantiza que el tipo/fecha/dirección se vean de inicio.
+  const [form, setForm] = useState<EventFormState>(() => editingEvent ? toFormState(editingEvent) : emptyForm)
   const [dragActive, setDragActive] = useState(false)
   const [idNum, setIdNum] = useState(nextIdNum || "")
   const isEditing = !!editingEvent
 
-  // Estado para coordenadas del mapa
+  // Estado para coordenadas del mapa (obligatorio: sin pin no se guarda)
   const [coords, setCoords] = useState<Coordinates | null>(null)
+  const [mapError, setMapError] = useState(false)
 
   // Alertas y Confirmaciones
   const { showAlert } = useAlert()
@@ -245,6 +257,14 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
       showAlert("warning", "Fechas inválidas", "La fecha fin no puede ser anterior a la fecha inicio.")
       return
     }
+    if (!coords) {
+      setMapError(true)
+      showAlert("warning", "Ubicación obligatoria", "Selecciona la ubicación del evento en el mapa.")
+      requestAnimationFrame(() => {
+        document.getElementById("mapa-ubicacion-evento")?.scrollIntoView({ behavior: "smooth", block: "center" })
+      })
+      return
+    }
 
     // Confirmación al editar
     if (editingEvent) {
@@ -271,12 +291,42 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
       latitud: coords?.lat !== null && coords?.lat !== undefined ? String(coords.lat) : "",
       longitud: coords?.lng !== null && coords?.lng !== undefined ? String(coords.lng) : "",
     }
-    await onSave(payload)
+    try {
+      await onSave(payload)
+    } catch (err) {
+      // Errores 400 de Laravel: resumen en español (réplica de Atracciones).
+      const fields = extraerCamposError(err)
+      if (fields) {
+        const etiquetaEvento = (k: string) =>
+          k === "latitud" || k === "longitud" ? "Ubicación en el mapa" : k.replace(/_/g, " ")
+        const detalles = Object.entries(fields).map(([k, lista]) => {
+          return `${etiquetaEvento(k)}: ${traducirMensajeLaravel(lista[0] ?? "")}`
+        })
+        const resumen = detalles.slice(0, 4).join(" • ")
+        showAlert(
+          "error",
+          "Revisa los campos marcados",
+          detalles.length > 4 ? `${resumen} • (+${detalles.length - 4} más)` : resumen,
+        )
+        return
+      }
+      showAlert("error", "Error al guardar", (err as Error)?.message || "Ocurrió un error al guardar el evento.")
+    }
+  }
+
+  const container = {
+    hidden: { opacity: 0 },
+    show: { opacity: 1, transition: { staggerChildren: 0.08 } }
+  }
+
+  const item = {
+    hidden: { opacity: 0, y: 15 },
+    show: { opacity: 1, y: 0 }
   }
 
   return (
-    <div className="bg-slate-50 rounded-2xl border shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-      {/* Header Institucional */}
+    <div className="bg-slate-50 rounded-2xl border shadow-lg overflow-hidden">
+      {/* HEADER */}
       <div className="relative bg-gradient-to-br from-[#651b1b] via-[#842828] to-[#b83d3d] p-6 overflow-hidden">
         <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
         <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
@@ -286,7 +336,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
               <CalendarDays className="h-7 w-7" />
               {editingEvent ? "Editar Evento" : "Nuevo Evento"}
             </h2>
-            <p className="text-white/80 mt-1">
+            <p className="text-white/80">
               {editingEvent
                 ? "Modifica la información y multimedia del evento"
                 : "Registra un nuevo evento en la agenda municipal"}
@@ -302,49 +352,75 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
       <form onSubmit={handleSubmit} className="p-6 space-y-8">
 
 
-        {/* Section 1: Información Básica */}
-        <section>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+        {/* 1. INFORMACIÓN PRINCIPAL */}
+        <motion.section
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="bg-white p-6 rounded-2xl border shadow-sm"
+        >
+          <div className="flex items-center gap-3 mb-4">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">1</span>
-            Información Principal
-          </h3>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="nombre" className="text-gray-700">Nombre del Evento <span className="text-red-500">*</span></Label>
-              <Input id="nombre" required value={form.nombre} onChange={(e) => updateField("nombre", e.target.value)} placeholder="Ej: Festival del Sol y del Acero" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="tipo" className="text-gray-700">Tipo de Evento <span className="text-red-500">*</span></Label>
-              <Select key={`tipo-${editingEvent?.id ?? "nuevo"}`} value={form.tipo ?? ""} onValueChange={(value) => updateField("tipo", value)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Selecciona un tipo" />
+            <h3 className="text-lg font-semibold">Información Principal</h3>
+          </div>
+          <p className="text-sm text-gray-500 mb-6">
+            Completa la información básica del evento
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <motion.div variants={item} className="space-y-2 md:col-span-2">
+              <Label htmlFor="nombre" className="flex items-center gap-1.5 text-sm font-medium">
+                <CalendarDays className="h-4 w-4 text-[#6b1d1d]" />
+                Nombre del Evento
+                <span className="text-red-500">*</span></Label>
+              <Input id="nombre" required value={form.nombre} onChange={(e) => updateField("nombre", e.target.value)} placeholder="Ej: Festival del Sol y del Acero" className="h-11 rounded-xl placeholder:text-gray-300" />
+            </motion.div>
+
+            <motion.div variants={item} className="w-full min-w-0 space-y-2">
+              <Label htmlFor="tipo" className="flex items-center gap-1.5 text-sm font-medium">
+                <Star className="h-4 w-4 text-[#6b1d1d]" />
+                Tipo de Evento
+                <span className="text-red-500">*</span>
+              </Label>
+
+              <Select
+                key={`tipo-${editingEvent?.id ?? "nuevo"}`}
+                value={form.tipo ?? ""}
+                onValueChange={(value) => updateField("tipo", value)}
+              >
+                <SelectTrigger className="h-12 w-full rounded-xl bg-white">
+                  <SelectValue placeholder="Selecciona un tipo de evento" />
                 </SelectTrigger>
+
                 <SelectContent>
                   {tipoFueraDeLista && (
                     <SelectItem key={`actual-${form.tipo}`} value={form.tipo}>
                       {form.tipo} (actual)
                     </SelectItem>
                   )}
+
                   {EVENT_TIPOS.map((t) => (
-                    <SelectItem key={t} value={t}>{t}</SelectItem>
+                    <SelectItem key={t} value={t}>
+                      {t}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               {tipoFueraDeLista && (
                 <p className="text-xs font-medium text-amber-600">Este evento trae un tipo antiguo (“{form.tipo}”). Elige uno del listado para normalizarlo.</p>
               )}
-              <p className="text-xs text-gray-500">Se manda verbatim (?tipo= exacto, máx 50).</p>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-gray-700">Estado (automático por fechas)</Label>
-              <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-slate-50 px-3 py-2.5">
+            </motion.div>
+
+            <motion.div variants={item} className="space-y-2">
+              <Label className="flex items-center gap-1.5 text-sm font-medium">
+                <CheckCircle2 className="h-4 w-4 text-[#6b1d1d]" /> Estado (automático por fechas)</Label>
+              <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-slate-50 px-3 py-2.5 h-11">
                 <Badge className={cn(
                   "border-0",
                   derivedEstado === "Cancelado" ? "bg-red-600 text-white" :
-                  derivedEstado === "En curso" ? "bg-emerald-600 text-white" :
-                  derivedEstado === "Finalizado" ? "bg-gray-500 text-white" :
-                  derivedEstado === "Sin fecha" ? "bg-gray-300 text-gray-700" :
-                  "bg-sky-600 text-white",
+                    derivedEstado === "En curso" ? "bg-emerald-600 text-white" :
+                      derivedEstado === "Finalizado" ? "bg-gray-500 text-white" :
+                        derivedEstado === "Sin fecha" ? "bg-gray-300 text-gray-700" :
+                          "bg-sky-600 text-white",
                 )}>
                   {derivedEstado === "Sin fecha" ? "Fecha por confirmar" : derivedEstado}
                 </Badge>
@@ -354,109 +430,226 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
                   </span>
                 )}
               </div>
-            </div>
+            </motion.div>
           </div>
-        </section>
+        </motion.section>
 
-        {/* Section 2: Fechas y Ubicación */}
-        <section>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+        {/* 2. FECHAS Y DIRECCIÓN */}
+        <motion.section
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="bg-white p-6 rounded-2xl border shadow-sm"
+        >
+          <div className="flex items-center gap-3 mb-4">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">2</span>
-            Fechas y Ubicación
-          </h3>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="fechaInicio" className="flex items-center gap-1.5 text-gray-700"><CalendarDays className="size-4 text-blue-500" /> Fecha Inicio <span className="text-red-500">*</span></Label>
-              <Input id="fechaInicio" required type="date" value={form.fechaInicio} onChange={(e) => updateField("fechaInicio", e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="fechaFin" className="flex items-center gap-1.5 text-gray-700"><CalendarDays className="size-4 text-red-500" /> Fecha Fin <span className="text-red-500">*</span></Label>
-              <Input id="fechaFin" required type="date" value={form.fechaFin} onChange={(e) => updateField("fechaFin", e.target.value)} />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="direccion" className="flex items-center gap-1.5 text-gray-700"><MapPin className="size-4 text-green-500" /> Dirección / Lugar <span className="text-red-500">*</span></Label>
-              <Input id="direccion" required value={form.direccion} onChange={(e) => updateField("direccion", e.target.value)} placeholder="Ej: Plaza de la Villa" />
-            </div>
+            <h3 className="text-lg font-semibold">Fechas y Dirección</h3>
           </div>
-
-          {/* Mapa interactivo para seleccionar ubicación */}
-          <div className="mt-4 pt-4 border-t border-gray-200">
-            <p className="text-sm text-gray-600 mb-3">
-              Selecciona la ubicación exacta en el mapa (opcional):
-            </p>
-            <InteractiveMapPicker
-              value={coords}
-              onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
-              addressHint={form.direccion || form.nombre}
-            />
+          <p className="text-sm text-gray-500 mb-6">
+            Define cuándo y dónde se realizará el evento
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="fechaInicio" className="flex items-center gap-1.5 text-sm font-medium">
+                <CalendarDays className="h-4 w-4 text-[#6b1d1d]" /> Fecha Inicio <span className="text-red-500">*</span></Label>
+              <Input id="fechaInicio" required type="date"
+                value={form.fechaInicio}
+                max={form.fechaFin || undefined}
+                onChange={(e) => updateField("fechaInicio", e.target.value)}
+                className="h-11 rounded-xl" />
+            </motion.div>
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="fechaFin" className="flex items-center gap-1.5 text-sm font-medium">
+                <CalendarDays className="h-4 w-4 text-[#6b1d1d]" /> Fecha Fin <span className="text-red-500">*</span></Label>
+              <Input id="fechaFin" required type="date"
+                value={form.fechaFin}
+                min={form.fechaInicio || undefined}
+                onChange={(e) => updateField("fechaFin", e.target.value)}
+                className="h-11 rounded-xl" />
+            </motion.div>
+            <motion.div variants={item} className="space-y-2 md:col-span-2">
+              <Label htmlFor="direccion" className="flex items-center gap-1.5 text-sm font-medium">
+                <MapPin className="h-4 w-4 text-[#6b1d1d]" /> Dirección / Lugar <span className="text-red-500">*</span></Label>
+              <Input id="direccion" required value={form.direccion}
+                onChange={(e) => updateField("direccion", e.target.value)}
+                placeholder="Ej: Plaza de la Villa" className="h-11 rounded-xl placeholder:text-gray-300" />
+            </motion.div>
           </div>
-        </section>
+        </motion.section>
 
-        {/* Section 3: Detalles y Datos Administrativos */}
-        <section className="space-y-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+        {/* 3. DETALLES Y CONTACTO */}
+        <motion.section
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="bg-white p-6 rounded-2xl border shadow-sm"
+        >
+          <div className="flex items-center gap-3 mb-4">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">3</span>
-            Detalles y Contacto
-          </h3>
-          <div className="grid gap-5 md:grid-cols-2">
+            <h3 className="text-lg font-semibold">Detalles y Contacto</h3>
+          </div>
+          <p className="text-sm text-gray-500 mb-6">
+            Información administrativa y de contacto del evento
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+
             {/* Organizador */}
-            <div className="rounded-xl border bg-white p-4 shadow-sm hover:shadow-md transition-all">
-              <Label htmlFor="organizador" className="flex items-center gap-2 mb-2"><User className="w-4 h-4 text-[#d4a84b]" />Organizador</Label>
-              <Input id="organizador" placeholder="Secretaría de Cultura" value={form.organizador} onChange={(e) => updateField("organizador", e.target.value)} className="focus-visible:ring-[#d4a84b]" />
-            </div>
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="organizador" className="flex items-center gap-1.5 text-sm font-medium">
+                <User className="h-4 w-4 text-[#6b1d1d]" />Organizador</Label>
+              <Input id="organizador" placeholder="Secretaría de Cultura" value={form.organizador}
+                onChange={(e) => updateField("organizador", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
+            </motion.div>
+
             {/* Contacto */}
-            <div className="rounded-xl border bg-white p-4 shadow-sm hover:shadow-md transition-all">
-              <Label htmlFor="contacto" className="flex items-center gap-2 mb-2"><Phone className="w-4 h-4 text-green-600" />Número de Contacto</Label>
-              <Input id="contacto" inputMode="numeric" maxLength={10} placeholder="3001234567" value={form.contacto} onChange={(e) => updateField("contacto", e.target.value.replace(/\D/g, ""))} className="focus-visible:ring-green-500" />
-              <p className="text-xs text-gray-500 mt-1">Solo números.</p>
-            </div>
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="contacto" className="flex items-center gap-1.5 text-sm font-medium">
+                <Phone className="h-4 w-4 text-[#6b1d1d]" />Número de Contacto</Label>
+              <Input id="contacto" inputMode="numeric" maxLength={10}
+                placeholder="3001234567" value={form.contacto}
+                onChange={(e) => updateField("contacto", e.target.value.replace(/\D/g, ""))}
+                className="h-11 rounded-xl placeholder:text-gray-300" />
+            </motion.div>
+
             {/* Asistentes */}
-            <div className="rounded-xl border bg-white p-4 shadow-sm hover:shadow-md transition-all">
-              <Label htmlFor="asistentes" className="flex items-center gap-2 mb-2"><Users className="w-4 h-4 text-blue-500" />Asistentes Estimados</Label>
-              <Input id="asistentes" type="number" min={0} step={1} value={form.asistentesEstimados} onChange={(e) => updateField("asistentesEstimados", Math.max(0, Number(e.target.value)))} className="focus-visible:ring-blue-500" />
-            </div>
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="asistentes" className="flex items-center gap-1.5 text-sm font-medium">
+                <Users className="h-4 w-4 text-[#6b1d1d]" />
+                Asistentes Estimados
+              </Label>
+
+              <Input
+                id="asistentes"
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                value={
+                  form.asistentesEstimados
+                    ? Number(form.asistentesEstimados).toLocaleString("es-CO")
+                    : ""
+                }
+                onChange={(e) => {
+                  const value = e.target.value.replace(/\D/g, "");
+                  updateField("asistentesEstimados", Number(value));
+                }}
+                className="h-11 rounded-xl"
+              />
+            </motion.div>
+
             {/* Impacto */}
-            <div className="rounded-xl border bg-white p-4 shadow-sm hover:shadow-md transition-all">
-              <Label htmlFor="impacto" className="flex items-center gap-2 mb-2"><Landmark className="w-4 h-4 text-emerald-600" />Impacto Económico</Label>
+            <motion.div variants={item} className="space-y-2">
+              <Label htmlFor="impacto" className="flex items-center gap-1.5 text-sm font-medium">
+                <Landmark className="h-4 w-4 text-[#6b1d1d]" />
+                Impacto Económico
+              </Label>
+
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
-                <Input id="impacto" type="number" min={0} className="pl-7 focus-visible:ring-emerald-500" value={form.impactoEconomico} onChange={(e) => updateField("impactoEconomico", Math.max(0, Number(e.target.value)))} />
+
+                <Input
+                  id="impacto"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  className="h-11 rounded-xl pl-7"
+                  value={
+                    form.impactoEconomico
+                      ? Number(form.impactoEconomico).toLocaleString("es-CO")
+                      : ""
+                  }
+                  onChange={(e) => {
+                    const value = e.target.value.replace(/\D/g, "");
+                    updateField("impactoEconomico", Number(value));
+                  }}
+                />
               </div>
-            </div>
+            </motion.div>
+
             {/* Descripción */}
-            <div className="md:col-span-2 rounded-xl border bg-white p-4 shadow-sm hover:shadow-md transition-all">
-              <Label htmlFor="descripcion" className="flex items-center gap-2 mb-2"><FileText className="w-4 h-4 text-[#d4a84b]" />Descripción del Evento <span className="text-red-500">*</span></Label>
-              <Textarea id="descripcion" rows={4} maxLength={500} required value={form.descripcion} onChange={(e) => updateField("descripcion", e.target.value)} className="resize-none focus-visible:ring-[#d4a84b]" />
+            <motion.div variants={item} className="md:col-span-2 space-y-2">
+              <Label htmlFor="descripcion" className="flex items-center gap-1.5 text-sm font-medium">
+                <FileText className="h-4 w-4 text-[#6b1d1d]" />Descripción del Evento
+                <span className="text-red-500">*</span>
+              </Label>
+              <Textarea id="descripcion" rows={4} maxLength={500} required
+                placeholder="Describe brevemente el evento, su propósito, las actividades que se realizarán y los aspectos más importantes que los asistentes deben conocer."
+                value={form.descripcion}
+                onChange={(e) => updateField("descripcion", e.target.value)}
+                className="rounded-xl resize-none placeholder:text-gray-300" />
               <div className="flex justify-between mt-2 text-xs text-gray-500">
                 <span>Describe brevemente el evento.</span>
                 <span>{form.descripcion.length}/500</span>
               </div>
-            </div>
-            {/* Observaciones */}
-            <div className="md:col-span-2 rounded-xl border bg-white p-4 shadow-sm hover:shadow-md transition-all">
-              <Label htmlFor="observaciones" className="flex items-center gap-2 mb-2"><ClipboardList className="w-4 h-4 text-indigo-500" />Observaciones Adicionales</Label>
-              <Textarea id="observaciones" rows={3} maxLength={300} value={form.observaciones} onChange={(e) => updateField("observaciones", e.target.value)} className="resize-none focus-visible:ring-indigo-500" />
-            </div>
-          </div>
-        </section>
+            </motion.div>
 
-        {/* Section 4: Multimedia unificada (como Atractivos): una subida + portada seleccionable */}
-        <section>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            {/* Observaciones */}
+            <motion.div variants={item} className="md:col-span-2 space-y-2">
+              <Label htmlFor="observaciones" className="flex items-center gap-1.5 text-sm font-medium"><ClipboardList className="h-4 w-4 text-[#6b1d1d]" />Observaciones Adicionales</Label>
+              <Textarea id="observaciones" rows={3} maxLength={300}
+                placeholder="Agrega información complementaria sobre la organización, recomendaciones para los asistentes, requisitos de participación o cualquier detalle que consideres importante."
+                value={form.observaciones}
+                onChange={(e) => updateField("observaciones", e.target.value)}
+                className="rounded-xl resize-none placeholder:text-gray-300" />
+            </motion.div>
+          </div>
+        </motion.section>
+
+        {/* 4. UBICACIÓN EN MAPA */}
+        <motion.section
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="bg-white p-6 rounded-2xl border shadow-sm"
+        >
+          <div className="flex items-center gap-3 mb-4">
             <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
-            Multimedia del Evento
-          </h3>
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <MapPin className="h-5 w-5 text-[#6b1d1d]" />
+              Ubicación en el mapa <span className="text-red-500">*</span>
+            </h3>
+          </div>
+          <p className="text-sm text-gray-500 mb-5">
+            Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
+          </p>
+          <div id="mapa-ubicacion-evento" className={mapError ? "rounded-2xl ring-2 ring-red-500 ring-offset-2" : "rounded-2xl"}>
+            <InteractiveMapPicker
+              value={coords}
+              onChange={(c) => {
+                setCoords(c.lat === 0 && c.lng === 0 ? null : c)
+                if (mapError) setMapError(false)
+              }}
+              addressHint={form.direccion || form.nombre}
+            />
+          </div>
+          {mapError && (
+            <p className="text-red-500 text-xs mt-2">Selecciona la ubicación del evento en el mapa.</p>
+          )}
+        </motion.section>
+
+        {/* 5. MULTIMEDIA DEL EVENTO */}
+        <motion.section
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="bg-white p-6 rounded-2xl border shadow-sm"
+        >
+          <div className="flex items-center gap-3 mb-4">
+            <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">5</span>
+            <h3 className="text-lg font-semibold">Multimedia del Evento</h3>
+          </div>
+          <p className="text-sm text-gray-500 mb-5">
+            Sube las imágenes del evento. Solo jpeg/png/jpg/webp de máx 5 MB c/u.
+          </p>
 
           <div>
-            <Label className="flex items-center gap-2 text-base font-semibold text-gray-800 mb-4">
-              <Images className="w-5 h-5 text-indigo-500" />
+            <Label className="flex items-center gap-1.5 text-sm font-medium mb-4">
+              <Images className="h-4 w-4 text-[#6b1d1d]" />
               Galería de Imágenes
             </Label>
             <p className="text-xs text-gray-500 mb-3">
               {isEditing
                 ? "Sube nuevas fotos y elige la principal con “Hacer portada”. La portada viaja como id_foto_portada; las bajas como fotos_a_eliminar[]."
                 : "Al crear, todas viajan como fotos[] y la primera queda como portada. Sube primero la que será portada."}
-              {" "}Solo jpeg/png/jpg/webp de máx 5 MB c/u.
             </p>
 
             <div
@@ -546,19 +739,24 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
               </div>
             )}
           </div>
-        </section>
+        </motion.section>
 
-        {/* Acciones Finales */}
-        <div className="flex items-center justify-end gap-4 pt-6 border-t border-gray-200">
-          <Button type="button" variant="outline" onClick={onBack} className="cursor-pointer">
+        {/* ACCIONES */}
+        <div className="flex justify-end gap-4">
+          <Button type="button" variant="outline" onClick={onBack}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={isSaving} className="bg-[#10b981] hover:bg-[#059669] text-white min-w-[140px] cursor-pointer">
+          <Button
+            type="submit"
+            disabled={isSaving}
+            className="bg-green-600 hover:bg-green-700 text-white rounded-xl px-6"
+          >
             {isSaving ? (
-              <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Guardando...</>
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <><CheckCircle2 className="mr-2 h-4 w-4" /> {editingEvent ? "Actualizar Evento" : "Crear Registro"}</>
+              <Save className="w-4 h-4 mr-2" />
             )}
+            {editingEvent ? "Actualizar" : "Guardar"}
           </Button>
         </div>
       </form>

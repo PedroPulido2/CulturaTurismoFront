@@ -534,13 +534,16 @@ export default function AdminPrestadoresPage() {
                     ? `El prestador "${data.nombre || currentPrestador.nombre}" fue actualizado correctamente.`
                     : `El prestador "${data.nombre}" fue registrado exitosamente.`
             )
-            setCurrentPrestador(null)
-        } catch (error: any) {
-            console.error(error)
-            showAlert("error", "Error al guardar", error.message || "Ocurrió un error al guardar el prestador.")
-        }
-    }
-
+            setCurrentPrestador(null)
+        } catch (error: any) {
+            // Con errores por campo, el formulario ya marcó los campos y avisó:
+            // se re-lanza para que lo consuma sin duplicar la alerta genérica.
+            if ((error as any)?.fields) throw error
+            console.error(error)
+            showAlert("error", "Error al guardar", error.message || "Ocurrió un error al guardar el prestador.")
+        }
+    }
+
     const handleSaveGuia = async (data: Partial<Guia>) => {
         try {
             if (!currentGuia) {
@@ -570,11 +573,12 @@ export default function AdminPrestadoresPage() {
                     ? `El perfil de "${data.nombre || currentGuia.nombre}" fue actualizado correctamente.`
                     : `El guía "${data.nombre}" fue registrado exitosamente.`
             )
-            setCurrentGuia(null)
-        } catch (error: any) {
-            console.error(error)
-            showAlert("error", "Error al guardar", error.message || "Ocurrió un error al guardar el guía.")
-        }
+            setCurrentGuia(null)
+        } catch (error: any) {
+            if ((error as any)?.fields) throw error
+            console.error(error)
+            showAlert("error", "Error al guardar", error.message || "Ocurrió un error al guardar el guía.")
+        }
     }
 
     // Los consecutivos globales ya vienen de los resúmenes cargados al montar.

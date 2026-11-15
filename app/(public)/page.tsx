@@ -352,34 +352,30 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* COLLAGE Atractivos */}
-      <section className="bg-[#6b1d1d] text-white pt-[112px] pb-[120px]">
-        <div className="w-[min(1280px,calc(100%-64px))] mx-auto grid grid-cols-1 gap-10 lg:grid-cols-[.8fr_1.4fr] lg:gap-[60px] items-start">
-          <div className="lg:sticky lg:top-[100px] pt-[28px]">
-            <p className="text-[#e1bd45] uppercase tracking-[0.18em] text-xs font-semibold mt-0 mb-[18px]">{t("home.collageKicker")}</p>
-            <h2 className="text-3xl sm:text-4xl font-bold leading-tight tracking-tight m-0 max-w-[430px] text-white">
-              {t("home.collageTitleA")} <span className="block text-[#e1bd45]">{t("home.collageTitleB")}</span>
-            </h2>
-            <p className="max-w-[390px] text-sm sm:text-base text-white/80 leading-relaxed mt-[22px]">{t("home.collageDesc")}</p>
-            <Link href={ROUTES.atractivos} className="inline-flex items-center gap-[10px] text-[#e1bd45] font-bold text-[.9rem] mt-[25px]">{t("home.collageLink")} <ArrowRight size={18} /></Link>
+      {/* ATRACTIVOS  */}
+      <section className="bg-[#6b1d1d] text-white py-[100px] pb-[115px]">
+        <div className="w-[min(1280px,calc(100%-64px))] mx-auto">
+          <div className="max-w-[760px] mb-[50px]">
+            <p className="text-[#e1bd45] uppercase tracking-[0.18em] text-xs font-semibold m-0 mb-[18px]">{t("home.storiesKicker")}</p>
+            <h2 className="text-3xl sm:text-4xl font-bold leading-tight tracking-tight m-0 text-white">{t("home.storiesTitleA")} <span className="block text-[#e1bd45]">{t("home.storiesTitleB")}</span></h2>
           </div>
-          <div className="grid grid-cols-1 gap-[14px] sm:grid-cols-[1.12fr_.88fr] sm:grid-rows-[230px_230px_200px]">
-            {collage.map((item, index) => (
-              <Link
-                href={ROUTES.atractivos}
-                key={t(item.titleKey)}
-                className={`relative min-h-[180px] overflow-hidden rounded-2xl text-white bg-black/30 isolate ${item.size === "bento-main" ? "sm:row-span-2" : ""} ${item.size === "bento-wide" ? "col-span-full" : ""}`}
-              >
-                <ImageWithFallback src={item.image} alt={t(item.titleKey)} className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 hover:scale-105" />
-                <div className="absolute inset-0 w-full h-full bg-[linear-gradient(0deg,rgba(13,28,22,0.82),transparent_75%)]" />
-                <div className="absolute left-[24px] right-[24px] bottom-[23px]">
-                  <span className="text-[#e1bd45] text-[.65rem] uppercase tracking-[.17em] font-bold">{t(item.tagKey)}</span>
-                  <h3 className={`font-bold tracking-tight mt-[8px] mb-[4px] leading-tight ${item.size === "bento-main" ? "text-2xl sm:text-3xl" : "text-xl"}`}>{t(item.titleKey)}</h3>
-                  <p className="m-0 text-[.8rem] text-[rgba(255,255,255,.78)]">{t("home.collageCardDesc")}</p>
-                </div>
-                <span className="absolute right-[17px] top-[17px] border border-[rgba(255,255,255,.55)] text-white rounded-[50%] w-[34px] h-[34px] grid place-items-center text-[.7rem]">0{index + 1}</span>
-              </Link>
-            ))}
+          <div className="grid gap-[65px]">
+            {stories.map((story, index) => {
+              const Icon = story.icon
+              return (
+                <article key={t(story.titleKey)} className={`grid grid-cols-1 gap-[clamp(35px,7vw,100px)] items-center ${index % 2 ? "lg:grid-cols-[.9fr_1.1fr]" : "lg:grid-cols-[1.1fr_.9fr]"}`}>
+                  <Link href={story.href} className={`block relative min-h-[260px] lg:min-h-[350px] overflow-hidden rounded-2xl bg-black/25 ${index % 2 ? "lg:order-2" : ""}`}>
+                    <ImageWithFallback src={story.image} alt={t(story.titleKey)} className="absolute inset-0 w-full h-full object-cover" />
+                  </Link>
+                  <div className="max-w-[500px]">
+                    <p className="flex items-center gap-[9px] text-[#e1bd45] uppercase text-[.68rem] font-bold tracking-[.13em] m-0 mb-[20px]"><Icon size={16} /> {t(story.eyebrowKey)}</p>
+                    <h3 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight m-0 mb-[20px]">{t(story.titleKey)}</h3>
+                    <p className="text-white/80 leading-relaxed m-0 mb-[25px]">{t(story.textKey)}</p>
+                    <Link href={story.href} className="inline-flex items-center gap-[10px] text-[#e1bd45] font-bold text-[.9rem]">{t("home.storiesLink")} <ArrowRight size={17} /></Link>
+                  </div>
+                </article>
+              )
+            })}
           </div>
         </div>
       </section>
@@ -504,33 +500,15 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* HISTORIAS EDITORIALES  */}
-      <section className="bg-[#6b1d1d] text-white py-[100px] pb-[115px]">
-        <div className="w-[min(1280px,calc(100%-64px))] mx-auto">
-          <div className="max-w-[760px] mb-[50px]">
-            <p className="text-[#e1bd45] uppercase tracking-[0.18em] text-xs font-semibold m-0 mb-[18px]">{t("home.storiesKicker")}</p>
-            <h2 className="text-3xl sm:text-4xl font-bold leading-tight tracking-tight m-0 text-white">{t("home.storiesTitleA")} <span className="block text-[#e1bd45]">{t("home.storiesTitleB")}</span></h2>
-          </div>
-          <div className="grid gap-[65px]">
-            {stories.map((story, index) => {
-              const Icon = story.icon
-              return (
-                <article key={t(story.titleKey)} className={`grid grid-cols-1 gap-[clamp(35px,7vw,100px)] items-center ${index % 2 ? "lg:grid-cols-[.9fr_1.1fr]" : "lg:grid-cols-[1.1fr_.9fr]"}`}>
-                  <Link href={story.href} className={`block relative min-h-[260px] lg:min-h-[350px] overflow-hidden rounded-2xl bg-black/25 ${index % 2 ? "lg:order-2" : ""}`}>
-                    <ImageWithFallback src={story.image} alt={t(story.titleKey)} className="absolute inset-0 w-full h-full object-cover" />
-                  </Link>
-                  <div className="max-w-[500px]">
-                    <p className="flex items-center gap-[9px] text-[#e1bd45] uppercase text-[.68rem] font-bold tracking-[.13em] m-0 mb-[20px]"><Icon size={16} /> {t(story.eyebrowKey)}</p>
-                    <h3 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight m-0 mb-[20px]">{t(story.titleKey)}</h3>
-                    <p className="text-white/80 leading-relaxed m-0 mb-[25px]">{t(story.textKey)}</p>
-                    <Link href={story.href} className="inline-flex items-center gap-[10px] text-[#e1bd45] font-bold text-[.9rem]">{t("home.storiesLink")} <ArrowRight size={17} /></Link>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        </div>
-      </section>
+
+      {/* INVITACION */}
+      <footer className="bg-[#6b1d1d] text-white text-center py-[75px] px-[24px]">
+        <MuiscaSunIcon className="mx-auto mb-[18px] h-[42px] w-[42px] text-[#e1bd45]" />
+        <p className="text-[#e1bd45] uppercase tracking-[.2em] text-[.68rem] font-bold m-0">{t("home.footerKicker")}</p>
+        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight my-[15px] mb-[25px]">{t("home.footerTitleA")} <span className="text-[#e1bd45]">{t("home.footerTitleB")}</span></h2>
+        <Link href={ROUTES.atractivos} className="inline-flex items-center gap-[10px] text-white font-bold text-[.9rem]">{t("home.footerCta")} <ArrowRight size={17} /></Link>
+      </footer>
+
 
       {/* EXPLORA EL PORTAL */}
       <section className="bg-white text-gray-900 pt-[110px] pb-[120px] border-t border-gray-200">
@@ -560,13 +538,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* FOOTER */}
-      <footer className="bg-[#6b1d1d] text-white text-center py-[75px] px-[24px]">
-        <MuiscaSunIcon className="mx-auto mb-[18px] h-[42px] w-[42px] text-[#e1bd45]" />
-        <p className="text-[#e1bd45] uppercase tracking-[.2em] text-[.68rem] font-bold m-0">{t("home.footerKicker")}</p>
-        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight my-[15px] mb-[25px]">{t("home.footerTitleA")} <span className="text-[#e1bd45]">{t("home.footerTitleB")}</span></h2>
-        <Link href={ROUTES.atractivos} className="inline-flex items-center gap-[10px] text-white font-bold text-[.9rem]">{t("home.footerCta")} <ArrowRight size={17} /></Link>
-      </footer>
+
     </main>
   )
 }

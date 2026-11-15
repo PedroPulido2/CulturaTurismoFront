@@ -224,15 +224,18 @@ export default function CulturalServicesPage() {
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
-  const openCreateDialog = useCallback(async () => {
+  const openCreateDialog = useCallback(() => {
     setEditingService(null)
-    try {
-      const ids = await fetchAllCulturalServiceIds()
-      if (ids.length > 0) setAllServiceIds(ids)
-    } catch {
-      // Sin red para el barrido: se usa la página actual como respaldo.
-    }
+    // El formulario se abre de inmediato; el consecutivo global se refresca en
+    // segundo plano (el guardado reintenta ante 400 por duplicado).
     setView("form")
+    void fetchAllCulturalServiceIds()
+      .then((ids) => {
+        if (ids.length > 0) setAllServiceIds(ids)
+      })
+      .catch(() => {
+        // Sin red para el barrido: se usa la página actual como respaldo.
+      })
   }, [])
 
   const openEditDialog = async (service: CulturalService) => {
@@ -292,6 +295,9 @@ export default function CulturalServicesPage() {
       await loadAllData(false, page, perPage, visibility, debouncedSearch, serverArea, serverTipo, serverPublico)
       loadStats()
     } catch (err: any) {
+      // Con errores por campo, el formulario ya marcó los campos y avisó:
+      // se re-lanza para que lo consuma sin duplicar la alerta genérica.
+      if ((err as any)?.fields) throw err
       showAlert("error", "Error al guardar", err.message || "Hubo un problema procesando la solicitud.")
     }
   }

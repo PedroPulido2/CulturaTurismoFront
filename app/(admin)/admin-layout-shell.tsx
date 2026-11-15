@@ -21,9 +21,19 @@ import { InactivityLogout } from "./vista_admin/inactivity-logout"
 
 import { useConfirmation } from "@/components/confirmacion-alert"
 
+const ADMIN_ACTIVE_ITEM_KEY = "adminActiveItem";
+
 export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
     const { confirm } = useConfirmation()
-    const [activeItem, setActiveItem] = useState("bienvenida")
+    // La sección activa persiste en la sesión: si un filtro/cambio recarga el
+    // shell, se vuelve al mismo módulo en vez de a la bienvenida.
+    const [activeItem, setActiveItem] = useState(() => {
+        try {
+            return sessionStorage.getItem(ADMIN_ACTIVE_ITEM_KEY) || "bienvenida"
+        } catch {
+            return "bienvenida"
+        }
+    })
     const [collapsed, setCollapsed] = useState(false)
     const [profile, setProfile] = useState<AuthProfile | null>(null)
     const [isCheckingSession, setIsCheckingSession] = useState(true)
@@ -47,10 +57,19 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
         }
 
         setProfile(storedProfile)
-        // Al iniciar sesión se muestra primero la bienvenida (o el aviso
-        // de sin permisos si el usuario no tiene módulos asignados)
+        // Al iniciar sesión se respeta la última sección visitada (si sigue
+        // permitida); si no, bienvenida (o aviso de sin permisos).
         const initialSections = getAllowedAdminSections(storedProfile)
-        setActiveItem(initialSections.length > 0 ? "bienvenida" : "sin-permisos")
+        let initial: string
+        try {
+            const saved = sessionStorage.getItem(ADMIN_ACTIVE_ITEM_KEY)
+            initial = saved && (saved === "bienvenida" || initialSections.includes(saved))
+                ? saved
+                : (initialSections.length > 0 ? "bienvenida" : "sin-permisos")
+        } catch {
+            initial = initialSections.length > 0 ? "bienvenida" : "sin-permisos"
+        }
+        setActiveItem(initial)
         setIsCheckingSession(false)
 
         // Refresca los módulos asignados (GET /profiles/{id}/modulos) por si el
@@ -76,6 +95,25 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
         }
     }, [router])
 
+    // El shell ocupa toda la ventana (h-screen) y el scroll vive en <main>;
+    // se bloquea el scroll del documento para que ningún contenido interno
+    // genere un segundo scrollbar ni franjas vacías al fondo.
+    useEffect(() => {
+        const html = document.documentElement
+        const body = document.body
+        const prevHtmlOverflow = html.style.overflow
+        const prevBodyOverflow = body.style.overflow
+        const prevBodyOverscroll = body.style.overscrollBehavior
+        html.style.overflow = "hidden"
+        body.style.overflow = "hidden"
+        body.style.overscrollBehavior = "none"
+        return () => {
+            html.style.overflow = prevHtmlOverflow
+            body.style.overflow = prevBodyOverflow
+            body.style.overscrollBehavior = prevBodyOverscroll
+        }
+    }, [])
+
     const allowedSections = getAllowedAdminSections(profile)
     // Solo el Super Administrador abre Gestión de Roles y Usuarios
     const canOpenUserManagement = isSuperAdmin(profile)
@@ -86,6 +124,11 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
         }
 
         setActiveItem(item)
+        try {
+            sessionStorage.setItem(ADMIN_ACTIVE_ITEM_KEY, item)
+        } catch {
+            // almacenamiento no disponible: la vista igual cambia en memoria
+        }
     }
 
     // Si los permisos cambian (refresh) y la sección activa deja de estar
@@ -187,7 +230,7 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
                 </header>
 
                 <div className="flex flex-1 flex-col overflow-hidden">
-                    <main className="flex-1 overflow-y-auto">
+                    <main className="flex-1 overflow-y-auto overscroll-y-contain">
                         <div className="mx-auto max-w-7xl animate-fade-in transition-all duration-300">
                             {renderContent()}
                         </div>

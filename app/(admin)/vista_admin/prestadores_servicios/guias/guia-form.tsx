@@ -11,6 +11,9 @@ import type { Guia } from "../types"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { getEspecialidadesCatalog, getDisponibilidadesCatalog, getTiposPublicoCatalog, type CatalogItem } from "@/lib/catalogs"
+import { aplicarErroresBackend } from "@/lib/form-errors"
 
 interface GuiaFormProps {
     guia?: Guia | null
@@ -20,18 +23,9 @@ interface GuiaFormProps {
     onSave: (data: Partial<Guia> & { pkId?: string }) => Promise<void>
 }
 
-const idiomasDisponibles = ["Español", "Inglés", "Francés", "Alemán", "Italiano", "Portugués", "Japones", "Mandarin", "Hindi","Lengua de Señas Colombiana"]
+const idiomasDisponibles = ["Español", "Inglés", "Francés", "Alemán", "Italiano", "Portugués", "Japones", "Mandarin", "Hindi", "Lengua de Señas Colombiana"]
 
-const especialidadesDisponibles = [
-    "Historia y cultura",
-    "Naturaleza y ecoturismo",
-    "Aventura",
-    "Arqueología",
-    "Gastronomía",
-    "Fotografía",
-    "Senderismo",
-    "Observación de aves",
-]
+const rangosExperiencia = ["Menos de 1 año", "1 a 3 años", "4 a 6 años", "Más de 6 años"]
 
 export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaFormProps) {
     const { showAlert } = useAlert()
@@ -41,28 +35,55 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
     const [errors, setErrors] = useState<Record<string, boolean>>({})
     const [idNum, setIdNum] = useState(nextIdNum || "")
 
+    // Catálogos para los selects de clasificación (requeridos por el backend)
+    const [especialidadesCat, setEspecialidadesCat] = useState<CatalogItem[]>([])
+    const [disponibilidadesCat, setDisponibilidadesCat] = useState<CatalogItem[]>([])
+    const [tiposPublicoCat, setTiposPublicoCat] = useState<CatalogItem[]>([])
+
+    useEffect(() => {
+        let cancelled = false
+        const loadCatalogs = async () => {
+            try {
+                const [esp, disp, pub] = await Promise.all([
+                    getEspecialidadesCatalog().catch(() => []),
+                    getDisponibilidadesCatalog().catch(() => []),
+                    getTiposPublicoCatalog().catch(() => []),
+                ])
+                if (cancelled) return
+                setEspecialidadesCat(Array.isArray(esp) ? esp : [])
+                setDisponibilidadesCat(Array.isArray(disp) ? disp : [])
+                setTiposPublicoCat(Array.isArray(pub) ? pub : [])
+            } catch { /* catálogos opcionales; la validación avisa si faltan */ }
+        }
+        loadCatalogs()
+        return () => { cancelled = true }
+    }, [])
+
     useEffect(() => {
         if (!guia && nextIdNum) setIdNum(nextIdNum)
     }, [nextIdNum, guia])
 
-    // Mapeo adaptado a los atributos exactos de la BD
+    // Mapeo exacto a las columnas de la tabla `guia` de la BD.
     const [data, setData] = useState({
         nombre: guia?.nombre || "",
         n_cedula: (guia as any)?.n_cedula || (guia as any)?.documento || "",
+        rnt: (guia as any)?.rnt || "",
+        num_tarjeta_profesional: (guia as any)?.num_tarjeta_profesional != null && (guia as any)?.num_tarjeta_profesional !== "" ? String((guia as any).num_tarjeta_profesional) : "",
         celular: guia?.telefono || "",
         correo: guia?.correo || (guia as any)?.email || "",
-        rnt: (guia as any)?.rnt || (guia as any)?.numero_tarjeta || "",
-        años_experiencia: (guia as any)?.años_experiencia || 0,
+        rango_anios_experiencia: (guia as any)?.rango_anios_experiencia || "",
 
-        // Arrays para etiquetas
-        idiomas: Array.isArray(guia?.idiomas) ? guia.idiomas : (typeof guia?.idiomas === 'string' ? (guia?.idiomas as string).split(',') : []),
-        especialidad: Array.isArray(guia?.especialidades) ? guia.especialidades : (typeof (guia as any)?.especialidad === 'string' ? ((guia as any)?.especialidad as string).split(',') : []),
+        // Idiomas: varchar(255) separados por coma.
+        idiomas: Array.isArray(guia?.idiomas) ? guia.idiomas : (typeof guia?.idiomas === 'string' ? (guia.idiomas as string).split(',').map((x: string) => x.trim()).filter(Boolean) : []),
+
+        // FKs requeridas (catálogos).
+        id_especialidad: (guia as any)?.id_especialidad != null && (guia as any)?.id_especialidad !== "" ? String((guia as any).id_especialidad) : "",
+        id_disponibilidad: (guia as any)?.id_disponibilidad != null && (guia as any)?.id_disponibilidad !== "" ? String((guia as any).id_disponibilidad) : "",
+        id_tipo_publico: (guia as any)?.id_tipo_publico != null && (guia as any)?.id_tipo_publico !== "" ? String((guia as any).id_tipo_publico) : "",
 
         principales_atractivos: (guia as any)?.principales_atractivos || "",
-        disponibilidad_habitual: (guia as any)?.disponibilidad_habitual || "",
-        competencias_adicionales: (guia as any)?.competencias_adicionales || "",
-        publico_tiene_experiencia: (guia as any)?.publico_tiene_experiencia || "",
         asociacion: (guia as any)?.asociacion || "",
+        descripcion: (guia as any)?.descripcion || "",
     })
 
     type DataKeys = keyof typeof data
@@ -72,7 +93,7 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
         if (errors[key]) setErrors((prev) => ({ ...prev, [key]: false }))
     }
 
-    const toggleArrayField = (field: 'idiomas' | 'especialidad', item: string) => {
+    const toggleArrayField = (field: 'idiomas', item: string) => {
         setData(prev => ({
             ...prev,
             [field]: prev[field].includes(item)
@@ -83,7 +104,6 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
     }
 
     const getString = (key: DataKeys) => String(data[key] ?? "")
-    const getNumber = (key: DataKeys) => Number(data[key] ?? 0)
 
     const validate = () => {
         const newErrors: Record<string, boolean> = {}
@@ -93,6 +113,9 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
         if (!getString("celular").trim()) newErrors.celular = true
         if (!getString("correo").trim()) newErrors.correo = true
         if (data.idiomas.length === 0) newErrors.idiomas = true
+        if (!getString("id_especialidad").trim()) newErrors.id_especialidad = true
+        if (!getString("id_disponibilidad").trim()) newErrors.id_disponibilidad = true
+        if (!getString("id_tipo_publico").trim()) newErrors.id_tipo_publico = true
 
         setErrors(newErrors)
         const isValid = Object.keys(newErrors).length === 0
@@ -125,6 +148,30 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                 categoria: "Guia" as const,
                 ...(guia ? {} : { pkId: `GUI-${(idNum || nextIdNum || "001").trim().padStart(3, "0")}` }),
             } as any)
+        } catch (err) {
+            const aplicado = aplicarErroresBackend(err, {
+                setErrors,
+                showAlert,
+                mapaClaves: {
+                    nombre: "nombre", n_cedula: "n_cedula", rnt: "rnt",
+                    num_tarjeta_profesional: "num_tarjeta_profesional", celular: "celular",
+                    correo: "correo", rango_anios_experiencia: "rango_anios_experiencia",
+                    idiomas: "idiomas", id_especialidad: "id_especialidad",
+                    id_disponibilidad: "id_disponibilidad", id_tipo_publico: "id_tipo_publico",
+                    descripcion: "descripcion", principales_atractivos: "principales_atractivos",
+                    asociacion: "asociacion",
+                },
+                etiquetas: {
+                    nombre: "Nombre", n_cedula: "Cédula", rnt: "RNT",
+                    num_tarjeta_profesional: "Tarjeta profesional", celular: "Celular",
+                    correo: "Correo", rango_anios_experiencia: "Experiencia",
+                    idiomas: "Idiomas", id_especialidad: "Especialidad",
+                    id_disponibilidad: "Disponibilidad", id_tipo_publico: "Público dirigido",
+                    descripcion: "Descripción", principales_atractivos: "Atractivos",
+                    asociacion: "Asociación",
+                },
+            })
+            if (!aplicado) showAlert("error", "Error al guardar", (err as Error)?.message || "Ocurrió un error al guardar el guía.")
         } finally {
             setIsSubmitting(false)
         }
@@ -223,6 +270,19 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                         </motion.div>
 
                         <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><IdCard className="h-4 w-4 text-[#6b1d1d]" /> N° Tarjeta Profesional</Label>
+                            <Input
+                                placeholder="67890"
+                                value={getString("num_tarjeta_profesional")}
+                                onChange={(e) => {
+                                    const value = e.target.value.replace(/\D/g, "")
+                                    setField("num_tarjeta_profesional", value)
+                                }}
+                                className="h-11 rounded-xl placeholder:text-gray-300"
+                            />
+                        </motion.div>
+
+                        <motion.div variants={item} className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Phone className="h-4 w-4 text-[#6b1d1d]" /> Celular <span className="text-red-500">*</span></Label>
                             <Input
                                 placeholder="3001234567"
@@ -260,59 +320,156 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                 </motion.section>
 
                 {/* 2. PERFIL PROFESIONAL */}
+
                 <motion.section
                     variants={container}
                     initial="hidden"
                     animate="show"
                     className="bg-white p-6 rounded-2xl border shadow-sm"
                 >
-                    <div className="flex items-center gap-3 mb-4">
-                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">2</span>
+                    {/* Encabezado */}
+                    <div className="flex items-center gap-3 mb-6">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">
+                            2
+                        </span>
                         <h3 className="text-lg font-semibold">Perfil Profesional</h3>
                     </div>
 
-                    <div className="grid md:grid-cols-3 gap-4">
+                    {/* Campos: dos filas y dos columnas */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
+
+                        {/* Fila 1 - Experiencia */}
                         <motion.div variants={item} className="space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Briefcase className="h-4 w-4 text-[#6b1d1d]" /> Años de Experiencia</Label>
-                            <Input
-                                type="number"
-                                placeholder="5"
-                                value={getNumber("años_experiencia")}
-                                onChange={(e) => {
-                                    const value = Math.max(0, Number(e.target.value))
-                                    setField("años_experiencia", value)
-                                }}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                                <Briefcase className="h-4 w-4 text-[#6b1d1d]" />
+                                Rango de Años de Experiencia
+                            </Label>
+
+                            <Select
+                                value={getString("rango_anios_experiencia") || undefined}
+                                onValueChange={(v) => setField("rango_anios_experiencia", v)}
+                            >
+                                <SelectTrigger className="h-12 w-full rounded-xl bg-gray-50 border-gray-200 px-4 text-sm">
+                                    <SelectValue placeholder="Seleccione el rango de experiencia" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {rangosExperiencia.map((r) => (
+                                        <SelectItem key={r} value={r}>{r}</SelectItem>
+                                    ))}
+                                    {getString("rango_anios_experiencia") &&
+                                        !rangosExperiencia.includes(getString("rango_anios_experiencia")) && (
+                                            <SelectItem value={getString("rango_anios_experiencia")}>
+                                                Actual: {getString("rango_anios_experiencia")}
+                                            </SelectItem>
+                                        )}
+                                </SelectContent>
+                            </Select>
                         </motion.div>
 
+                        {/* Fila 1 - Especialidad */}
                         <motion.div variants={item} className="space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Calendar className="h-4 w-4 text-[#6b1d1d]" /> Disponibilidad Habitual</Label>
-                            <Input
-                                placeholder="Ej: Fines de semana, Tiempo completo..."
-                                value={getString("disponibilidad_habitual")}
-                                onChange={(e) => setField("disponibilidad_habitual", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                                <Award className="h-4 w-4 text-[#6b1d1d]" />
+                                Especialidad <span className="text-red-500">*</span>
+                            </Label>
+
+                            <Select
+                                value={getString("id_especialidad") || undefined}
+                                onValueChange={(v) => setField("id_especialidad", v)}
+                            >
+                                <SelectTrigger className={`h-12 w-full rounded-xl bg-gray-50 border-gray-200 px-4 text-sm ${errors.id_especialidad ? "border-red-500" : ""}`}>
+                                    <SelectValue placeholder="Seleccione su especialidad" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {especialidadesCat.map((t) => (
+                                        <SelectItem key={t.id} value={String(t.id)}>{t.nombre}</SelectItem>
+                                    ))}
+                                    {getString("id_especialidad") &&
+                                        !especialidadesCat.some((t) => String(t.id) === getString("id_especialidad")) && (
+                                            <SelectItem value={getString("id_especialidad")}>
+                                                Actual: {getString("id_especialidad")}
+                                            </SelectItem>
+                                        )}
+                                </SelectContent>
+                            </Select>
+
+                            {errors.id_especialidad && (
+                                <p className="text-red-500 text-xs">Seleccione una especialidad</p>
+                            )}
                         </motion.div>
 
+                        {/* Fila 2 - Disponibilidad */}
                         <motion.div variants={item} className="space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Users className="h-4 w-4 text-[#6b1d1d]" /> Público de Experiencia</Label>
-                            <Input
-                                placeholder="Ej: Extranjeros, Tercera edad, Estudiantes..."
-                                value={getString("publico_tiene_experiencia")}
-                                onChange={(e) => setField("publico_tiene_experiencia", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                            <Label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                                <Calendar className="h-4 w-4 text-[#6b1d1d]" />
+                                Disponibilidad <span className="text-red-500">*</span>
+                            </Label>
+
+                            <Select
+                                value={getString("id_disponibilidad") || undefined}
+                                onValueChange={(v) => setField("id_disponibilidad", v)}
+                            >
+                                <SelectTrigger className={`h-12 w-full rounded-xl bg-gray-50 border-gray-200 px-4 text-sm ${errors.id_disponibilidad ? "border-red-500" : ""}`}>
+                                    <SelectValue placeholder="Seleccione su disponibilidad" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {disponibilidadesCat.map((t) => (
+                                        <SelectItem key={t.id} value={String(t.id)}>{t.nombre}</SelectItem>
+                                    ))}
+                                    {getString("id_disponibilidad") &&
+                                        !disponibilidadesCat.some((t) => String(t.id) === getString("id_disponibilidad")) && (
+                                            <SelectItem value={getString("id_disponibilidad")}>
+                                                Actual: {getString("id_disponibilidad")}
+                                            </SelectItem>
+                                        )}
+                                </SelectContent>
+                            </Select>
+
+                            {errors.id_disponibilidad && (
+                                <p className="text-red-500 text-xs">Seleccione una disponibilidad</p>
+                            )}
                         </motion.div>
+
+                        {/* Fila 2 - Tipo de público */}
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                                <Users className="h-4 w-4 text-[#6b1d1d]" />
+                                Tipo de Público <span className="text-red-500">*</span>
+                            </Label>
+
+                            <Select
+                                value={getString("id_tipo_publico") || undefined}
+                                onValueChange={(v) => setField("id_tipo_publico", v)}
+                            >
+                                <SelectTrigger className={`h-12 w-full rounded-xl bg-gray-50 border-gray-200 px-4 text-sm ${errors.id_tipo_publico ? "border-red-500" : ""}`}>
+                                    <SelectValue placeholder="Seleccione el tipo de público" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {tiposPublicoCat.map((t) => (
+                                        <SelectItem key={t.id} value={String(t.id)}>{t.nombre}</SelectItem>
+                                    ))}
+                                    {getString("id_tipo_publico") &&
+                                        !tiposPublicoCat.some((t) => String(t.id) === getString("id_tipo_publico")) && (
+                                            <SelectItem value={getString("id_tipo_publico")}>
+                                                Actual: {getString("id_tipo_publico")}
+                                            </SelectItem>
+                                        )}
+                                </SelectContent>
+                            </Select>
+
+                            {errors.id_tipo_publico && (
+                                <p className="text-red-500 text-xs">Seleccione un tipo de público</p>
+                            )}
+                        </motion.div>
+
                     </div>
                 </motion.section>
 
-                {/* 3. HABILIDADES Y ESPECIALIDADES (BADGES) */}
+                {/* 3. IDIOMAS */}
                 <motion.section className="bg-white p-6 rounded-2xl border">
                     <div className="flex items-center gap-3 mb-4">
                         <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">3</span>
-                        <h3 className="text-lg font-semibold">Habilidades y Especialidades</h3>
+                        <h3 className="text-lg font-semibold">Idiomas</h3>
                     </div>
 
                     <div className="space-y-6">
@@ -329,8 +486,8 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                                             key={idioma}
                                             onClick={() => toggleArrayField('idiomas', idioma)}
                                             className={`cursor-pointer px-4 py-2 rounded-xl transition-all duration-200 border-transparent ${isSelected
-                                                    ? "bg-blue-600 hover:bg-blue-700 text-white shadow-md scale-105"
-                                                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                                                ? "bg-blue-600 hover:bg-blue-700 text-white shadow-md scale-105"
+                                                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                                                 }`}
                                         >
                                             <span className="flex items-center gap-1 text-sm">
@@ -342,35 +499,6 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                                 })}
                             </div>
                             {errors.idiomas && <p className="text-red-500 text-xs mt-2">Debe seleccionar al menos un idioma.</p>}
-                        </div>
-
-                        <div className="w-full h-px bg-gray-100 my-4" />
-
-                        {/* ESPECIALIDADES */}
-                        <div className="space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
-                                <Award className="h-4 w-4 text-[#6b1d1d]" /> Especialidades Turísticas
-                            </Label>
-                            <div className="flex flex-wrap gap-2 mt-3">
-                                {especialidadesDisponibles.map((esp) => {
-                                    const isSelected = data.especialidad.includes(esp)
-                                    return (
-                                        <Badge
-                                            key={esp}
-                                            onClick={() => toggleArrayField('especialidad', esp)}
-                                            className={`cursor-pointer px-4 py-2 rounded-xl transition-all duration-200 border-transparent ${isSelected
-                                                    ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-md scale-105"
-                                                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                                                }`}
-                                        >
-                                            <span className="flex items-center gap-1 text-sm">
-                                                {isSelected && <Plus className="h-3 w-3 rotate-45 transition-transform" />}
-                                                {esp}
-                                            </span>
-                                        </Badge>
-                                    )
-                                })}
-                            </div>
                         </div>
 
                     </div>
@@ -401,11 +529,11 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                         </motion.div>
 
                         <motion.div variants={item} className="space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium"><FileText className="h-4 w-4 text-[#6b1d1d]" /> Competencias Adicionales</Label>
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><FileText className="h-4 w-4 text-[#6b1d1d]" /> Descripción / Competencias</Label>
                             <Textarea
-                                placeholder="Ej: Primeros auxilios, RCP, Manejo de cuerdas, Certificaciones SENA..."
-                                value={getString("competencias_adicionales")}
-                                onChange={(e) => setField("competencias_adicionales", e.target.value)}
+                                placeholder="Ej: Primeros auxilios, RCP, interpretación del patrimonio..."
+                                value={getString("descripcion")}
+                                onChange={(e) => setField("descripcion", e.target.value)}
                                 rows={4}
                                 className="rounded-xl resize-none placeholder:text-gray-300"
                             />

@@ -375,17 +375,6 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
                         >
                           <Trash2 className="size-4" />
                         </Button>
-                        {isFinalizado && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => onPostEvent(event)}
-                            className="size-8 text-gray-700 hover:bg-blue-100 hover:text-blue-700 cursor-pointer"
-                            title={`Registro post-evento`}
-                          >
-                            <CalendarCheck className="size-4" />
-                          </Button>
-                        )}
                       </div>
                     </TableCell>
                   </TableRow>

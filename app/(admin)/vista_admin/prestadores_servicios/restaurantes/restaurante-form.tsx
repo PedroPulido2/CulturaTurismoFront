@@ -15,6 +15,7 @@ import { fetchTiposCocina } from "../controlador-general"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
+import { aplicarErroresBackend } from "@/lib/form-errors"
 
 interface RestauranteFormProps {
     restaurante?: (Restaurante & { fotosOriginales?: any[] }) | null
@@ -111,10 +112,16 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
         if (!getString("celular").trim()) e.celular = true
         if (!getString("direccion").trim()) e.direccion = true
         if (!getString("id_tipo_cocina").trim()) e.id_tipo_cocina = true
+        if (!coords) e.ubicacion = true
         setErrors(e)
         const isValid = Object.keys(e).length === 0
         if (!isValid) {
-            showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados en rojo.")
+            showAlert("warning", "Campos obligatorios", "Por favor completa todos los campos requeridos marcados en rojo, incluida la ubicación en el mapa.")
+            if (e.ubicacion) {
+                requestAnimationFrame(() => {
+                    document.getElementById("mapa-ubicacion-restaurante")?.scrollIntoView({ behavior: "smooth", block: "center" })
+                })
+            }
         }
         return isValid
     }
@@ -152,6 +159,29 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
                 fotosAEliminar,
                 ...resolvePortada(),
             } as any)
+        } catch (err) {
+            const aplicado = aplicarErroresBackend(err, {
+                setErrors,
+                showAlert,
+                mapaClaves: {
+                    nombre: "nombre", celular: "celular", correo: "correo",
+                    direccion: "direccion", id_tipo_cocina: "id_tipo_cocina",
+                    fotos: "__galeria__", "fotos.0": "__galeria__",
+                    redes_sociales: "web", latitud: "ubicacion", longitud: "ubicacion",
+                },
+                etiquetas: {
+                    nombre: "Nombre", celular: "Celular", correo: "Correo",
+                    direccion: "Dirección", id_tipo_cocina: "Tipo de cocina",
+                    fotos: "Galería", redes_sociales: "Redes sociales",
+                    latitud: "Ubicación en el mapa", longitud: "Ubicación en el mapa",
+                },
+                elementos: {
+                    ubicacion: "mapa-ubicacion-restaurante",
+                    facebook: "restaurante-facebook", instagram: "restaurante-instagram",
+                    web: "restaurante-web", whatsapp: "restaurante-whatsapp",
+                },
+            })
+            if (!aplicado) showAlert("error", "Error al guardar", (err as Error)?.message || "Ocurrió un error al guardar el restaurante.")
         } finally {
             setIsSubmitting(false)
         }
@@ -212,35 +242,96 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
                 </motion.section>
 
                 {/* 2. GASTRONOMÍA */}
-                <motion.section variants={anim.container} initial="hidden" animate="show" className="bg-white p-6 rounded-2xl border shadow-sm">
-                    <div className="flex items-center gap-3 mb-4">
-                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">2</span>
+
+                <motion.section
+                    variants={anim.container}
+                    initial="hidden"
+                    animate="show"
+                    className="bg-white p-6 rounded-2xl border shadow-sm"
+                >
+                    <div className="flex items-center gap-3 mb-5">
+                        <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">
+                            2
+                        </span>
                         <h3 className="text-lg font-semibold">Gastronomía y Operación</h3>
                     </div>
-                    <div className="grid md:grid-cols-2 gap-4">
-                        <motion.div variants={anim.item} className="space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium"><ChefHat className="h-4 w-4 text-[#6b1d1d]" /> Tipo de Cocina <span className="text-red-500">*</span></Label>
-                            <Select value={getString("id_tipo_cocina") || undefined} onValueChange={(val) => setField("id_tipo_cocina", val)} disabled={loadingTipos}>
-                                <SelectTrigger className={`h-11 rounded-xl bg-white ${errors.id_tipo_cocina ? "border-red-500" : ""}`}>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
+
+                        {/* Tipo de Cocina - 50% */}
+                        <motion.div variants={anim.item} className="w-full min-w-0 space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium">
+                                <ChefHat className="h-4 w-4 text-[#6b1d1d]" />
+                                Tipo de Cocina <span className="text-red-500">*</span>
+                            </Label>
+
+                            <Select
+                                value={getString("id_tipo_cocina") || undefined}
+                                onValueChange={(val) => setField("id_tipo_cocina", val)}
+                                disabled={loadingTipos}
+                            >
+                                <SelectTrigger className={`h-12 w-full rounded-xl bg-white ${errors.id_tipo_cocina ? "border-red-500" : ""}`}>
                                     <SelectValue placeholder={loadingTipos ? "Cargando..." : "Selecciona un tipo de cocina"} />
                                 </SelectTrigger>
+
                                 <SelectContent>
+                                    {getString("id_tipo_cocina") &&
+                                        !tiposCocina.some((t) => String(t.id_tipo_cocina) === getString("id_tipo_cocina")) && (
+                                            <SelectItem value={getString("id_tipo_cocina")}>
+                                                Actual: {getString("id_tipo_cocina")}
+                                            </SelectItem>
+                                        )}
+
                                     {tiposCocina.map((tipo) => (
-                                        <SelectItem key={tipo.id_tipo_cocina} value={String(tipo.id_tipo_cocina)}>{tipo.nombre}</SelectItem>
+                                        <SelectItem
+                                            key={tipo.id_tipo_cocina}
+                                            value={String(tipo.id_tipo_cocina)}
+                                        >
+                                            {tipo.nombre}
+                                        </SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
+
+                            {errors.id_tipo_cocina && (
+                                <p className="text-red-500 text-xs">Seleccione un tipo de cocina</p>
+                            )}
                         </motion.div>
-                        <motion.div variants={anim.item} className="space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Clock className="h-4 w-4 text-[#6b1d1d]" /> Horarios de Atención</Label>
-                            <Input placeholder="Ej: Lunes a Sábado 11:00 AM - 9:00 PM" value={getString("horarios")} onChange={(e) => setField("horarios", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
+
+                        {/* Horarios de Atención */}
+                        <motion.div variants={anim.item} className="w-full min-w-0 space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium">
+                                <Clock className="h-4 w-4 text-[#6b1d1d]" />
+                                Horarios de Atención
+                            </Label>
+
+                            <Input
+                                placeholder="Ej: Lunes a Sábado 11:00 AM - 9:00 PM"
+                                value={getString("horarios")}
+                                onChange={(e) => setField("horarios", e.target.value)}
+                                className="h-9 w-full rounded-xl placeholder:text-gray-300"
+                            />
                         </motion.div>
-                        <motion.div variants={anim.item} className="md:col-span-2 mt-2 space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Utensils className="h-4 w-4 text-[#6b1d1d]" /> Platos Principales / Especialidades</Label>
-                            <Textarea placeholder="Describe los platos característicos..." value={getString("platos_principales")} onChange={(e) => setField("platos_principales", e.target.value)} rows={3} className="rounded-xl mt-1 resize-none placeholder:text-gray-300" />
+
+                        {/* Platos Principales - 100% */}
+                        <motion.div variants={anim.item} className="md:col-span-2 w-full min-w-0 space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium">
+                                <Utensils className="h-4 w-4 text-[#6b1d1d]" />
+                                Platos Principales / Especialidades
+                            </Label>
+
+                            <Textarea
+                                placeholder="Describe los platos característicos..."
+                                value={getString("platos_principales")}
+                                onChange={(e) => setField("platos_principales", e.target.value)}
+                                rows={3}
+                                className="w-full rounded-xl resize-none placeholder:text-gray-300"
+                            />
                         </motion.div>
+
                     </div>
                 </motion.section>
+
 
                 {/* 3. CONTACTO Y REDES */}
                 <section className="bg-white p-6 rounded-2xl border">
@@ -259,19 +350,19 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
                         </div>
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><MessageCircle className="h-4 w-4 text-[#6b1d1d]" /> WhatsApp</Label>
-                            <Input value={getString("whatsapp")} onChange={(e) => setField("whatsapp", e.target.value.replace(/\D/g, ""))} className="h-11 rounded-xl placeholder:text-gray-300" placeholder="3001234567" />
+                            <Input id="restaurante-whatsapp" value={getString("whatsapp")} onChange={(e) => setField("whatsapp", e.target.value.replace(/\D/g, ""))} className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.whatsapp ? "border-red-500" : ""}`} placeholder="3001234567" />
                         </div>
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Instagram className="h-4 w-4 text-[#6b1d1d]" /> Instagram</Label>
-                            <Input placeholder="@restaurante_ejemplo" value={getString("instagram")} onChange={(e) => setField("instagram", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
+                            <Input id="restaurante-instagram" placeholder="@restaurante_ejemplo" value={getString("instagram")} onChange={(e) => setField("instagram", e.target.value)} className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.instagram ? "border-red-500" : ""}`} />
                         </div>
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Facebook className="h-4 w-4 text-[#6b1d1d]" /> Facebook</Label>
-                            <Input placeholder="https://facebook.com/restaurante" value={getString("facebook")} onChange={(e) => setField("facebook", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
+                            <Input id="restaurante-facebook" placeholder="https://facebook.com/restaurante" value={getString("facebook")} onChange={(e) => setField("facebook", e.target.value)} className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.facebook ? "border-red-500" : ""}`} />
                         </div>
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5 text-sm font-medium"><Globe className="h-4 w-4 text-[#6b1d1d]" /> Sitio Web</Label>
-                            <Input placeholder="https://restaurante-ejemplo.com" value={getString("web")} onChange={(e) => setField("web", e.target.value)} className="h-11 rounded-xl placeholder:text-gray-300" />
+                            <Input id="restaurante-web" placeholder="https://restaurante-ejemplo.com" value={getString("web")} onChange={(e) => setField("web", e.target.value)} className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.web ? "border-red-500" : ""}`} />
                         </div>
                     </div>
                 </section>
@@ -282,17 +373,25 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
                         <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
                         <h3 className="text-lg font-semibold flex items-center gap-2">
                             <MapPin className="h-5 w-5 text-[#6b1d1d]" />
-                            Ubicación en el mapa
+                            Ubicación en el mapa <span className="text-red-500">*</span>
                         </h3>
                     </div>
                     <p className="text-sm text-gray-500 mb-5">
                         Haz clic en cualquier punto del mapa para seleccionar la ubicación exacta. También puedes buscar por dirección.
                     </p>
-                    <InteractiveMapPicker
-                        value={coords}
-                        onChange={(c) => setCoords(c.lat === 0 && c.lng === 0 ? null : c)}
-                        addressHint={getString("direccion") || getString("nombre")}
-                    />
+                    <div id="mapa-ubicacion-restaurante" className={errors.ubicacion ? "rounded-2xl ring-2 ring-red-500 ring-offset-2" : "rounded-2xl"}>
+                        <InteractiveMapPicker
+                            value={coords}
+                            onChange={(c) => {
+                                setCoords(c.lat === 0 && c.lng === 0 ? null : c)
+                                if (errors.ubicacion) setErrors((prev) => ({ ...prev, ubicacion: false }))
+                            }}
+                            addressHint={getString("direccion") || getString("nombre")}
+                        />
+                    </div>
+                    {errors.ubicacion && (
+                        <p className="text-red-500 text-xs mt-2">Selecciona la ubicación del restaurante en el mapa.</p>
+                    )}
                 </section>
 
                 {/* 5. GALERÍA */}
