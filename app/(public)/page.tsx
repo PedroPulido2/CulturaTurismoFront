@@ -511,7 +511,6 @@ export default function HomePage() {
         )}
       </section>
 
-
       {/* INVITACION */}
       <footer className="bg-[#6b1d1d] text-white text-center py-[75px] px-[24px]">
         <MuiscaSunIcon className="mx-auto mb-[18px] h-[42px] w-[42px] text-[#e1bd45]" />
