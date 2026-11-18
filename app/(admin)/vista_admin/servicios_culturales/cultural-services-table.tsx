@@ -139,7 +139,7 @@ export function CulturalServicesTable({
           </p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
-          <p className="text-sm font-medium text-gray-500 mb-1">Tipos de Perfil</p>
+          <p className="text-sm font-medium text-gray-500 mb-1">Tipos de Servicio</p>
           <p className="text-2xl font-bold text-[#d4a84b]">
             {isLoading ? "..." : profiles.length}
           </p>
@@ -169,10 +169,10 @@ export function CulturalServicesTable({
           </Select>
           <Select value={selectedProfile} onValueChange={(v) => setFilter("tipo", v)}>
             <SelectTrigger className="w-full sm:w-[220px] bg-white">
-              <SelectValue placeholder="Todos los Perfiles (?id_tipo_servicio=)" />
+              <SelectValue placeholder="Todos los servicios (?id_tipo_servicio=)" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Todos los Perfiles</SelectItem>
+              <SelectItem value="all">Todos los servicios</SelectItem>
               {profiles.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.nombre}</SelectItem>)}
             </SelectContent>
           </Select>
@@ -198,7 +198,7 @@ export function CulturalServicesTable({
               <TableHead className="w-[70px]">Foto</TableHead>
               <TableHead className="w-[200px]">Nombre Artístico</TableHead>
               <TableHead className="hidden md:table-cell w-[120px]">Área</TableHead>
-              <TableHead className="hidden lg:table-cell w-[150px]">Perfil</TableHead>
+              <TableHead className="hidden lg:table-cell w-[150px]">Tipo de servicio</TableHead>
               <TableHead className="hidden lg:table-cell w-[150px]">Contacto</TableHead>
               <TableHead className="text-center w-[110px]">Estado</TableHead>
               <TableHead className="text-right w-[120px] pr-8">Acciones</TableHead>

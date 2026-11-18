@@ -4,7 +4,7 @@ import { useAlert } from "@/components/global-alert"
 import { extractCoords, extractDireccionTexto } from "@/lib/coordenadas"
 import { apiUrl, API_BASE as API_URL, getAuthHeaders } from "@/lib/api"
 import { cachedQuery } from "@/lib/query-cache"
-import { RED_SOCIAL_IDS } from "@/lib/redes-sociales"
+import { RED_SOCIAL_IDS, mapearRedesSociales } from "@/lib/redes-sociales"
 import type { OrdenRedes } from "@/lib/form-errors"
 import { parseMeta, type PageMeta, type Paged } from "@/lib/pagination"
 import { buildListQuery } from "@/lib/list-query"
@@ -50,6 +50,10 @@ export function mapHotelItem(h: any): Prestador {
     // Las coords vienen anidadas: direccion: { direccion, latitud, longitud }.
     // Se exponen top-level para que los forms (hotel-form) las lean sin rebuscar.
     const coords = extractCoords(h);
+    // Las redes llegan como arreglo `redes_sociales[]`: se aplanan a los campos
+    // que leen los formularios de edición (si no, los inputs quedan vacíos).
+    const redesMap = mapearRedesSociales(h.redes_sociales ?? h.redesSociales ?? h.redes);
+    const website = redesMap.website || h.web || h.website || "";
     return {
         ...h,
         latitud: coords?.lat ?? h.latitud ?? h.lat ?? null,
@@ -57,7 +61,7 @@ export function mapHotelItem(h: any): Prestador {
         id: `hotel-${h.id_hotel || h.id}`,
         rawId: h.id_hotel || h.id,
         nombre: h.nombre,
-        descripcion: h.observaciones || h.descripcion || "Hotel en Sogamoso",
+        descripcion: h.observaciones || h.observacion || h.descripcion || "Hotel en Sogamoso",
         categoria: "Hotel",
         imageUrl: topUrl || fotoPortada?.url_foto || "",
         direccion: extractDireccionTexto(h),
@@ -65,6 +69,11 @@ export function mapHotelItem(h: any): Prestador {
         email: h.correo || "",
         nombre_contacto: h.nombre_contacto || "",
         rnt: h.rnt || "",
+        facebook: redesMap.facebook || h.facebook || "",
+        instagram: redesMap.instagram || h.instagram || "",
+        whatsapp: redesMap.whatsapp || h.whatsapp || "",
+        web: website,
+        website,
         fotosOriginales: withSyntheticFotos(h.fotos, topUrl),
         is_visible: parseBoolean(h.is_visible ?? h.isvisible),
         isvisible: parseBoolean(h.is_visible ?? h.isvisible),
@@ -75,6 +84,8 @@ export function mapRestaurantItem(r: any): Prestador {
     const topUrl: string = r.url_foto || "";
     const fotoPortada = r.fotos?.find((f: any) => f.is_portada) || r.fotos?.[0];
     const coords = extractCoords(r);
+    const redesMap = mapearRedesSociales(r.redes_sociales ?? r.redesSociales ?? r.redes);
+    const website = redesMap.website || r.web || r.website || "";
     return {
         ...r,
         latitud: coords?.lat ?? r.latitud ?? r.lat ?? null,
@@ -88,6 +99,11 @@ export function mapRestaurantItem(r: any): Prestador {
         direccion: extractDireccionTexto(r),
         telefono: r.celular?.toString() || "N/A",
         email: r.correo || "",
+        facebook: redesMap.facebook || r.facebook || "",
+        instagram: redesMap.instagram || r.instagram || "",
+        whatsapp: redesMap.whatsapp || r.whatsapp || "",
+        web: website,
+        website,
         fotosOriginales: withSyntheticFotos(r.fotos, topUrl),
         is_visible: parseBoolean(r.is_visible ?? r.isvisible),
         isvisible: parseBoolean(r.is_visible ?? r.isvisible),
@@ -98,6 +114,21 @@ export function mapAgencyItem(a: any): Prestador {
     const topUrl: string = a.url_foto || "";
     const fotoPortada = a.fotos?.find((f: any) => f.is_portada) || a.fotos?.[0];
     const coords = extractCoords(a);
+    const redesMap = mapearRedesSociales(a.redes_sociales ?? a.redesSociales ?? a.redes);
+    const website = redesMap.website || a.web || a.website || "";
+    // El tipo puede venir plano (`tipo`, `id_tipo_agencia`) o como relación
+    // anidada (`tipo_agencia`/`tipoAgencia`): se resuelven ambas formas para
+    // que los selects del formulario de edición carguen el valor actual.
+    const tipoAnidado = a.tipo_agencia ?? a.tipoAgencia ?? null;
+    const tipoNombre = a.tipo ?? tipoAnidado?.nombre ?? "";
+    const tipoId = a.id_tipo_agencia ?? tipoAnidado?.id_tipo_agencia ?? tipoAnidado?.id ?? "";
+    // Las especialidades pueden venir como arreglo de objetos/string (nuevo
+    // esquema) o como texto legacy: se exponen ambas formas.
+    const espRaw = Array.isArray(a.especialidades) ? a.especialidades : [];
+    const espNombres = espRaw
+        .map((e: any) => (typeof e === "string" ? e : e?.nombre))
+        .filter((n: any) => typeof n === "string" && n.trim())
+        .map((n: string) => n.trim());
     return {
         ...a,
         latitud: coords?.lat ?? a.latitud ?? a.lat ?? null,
@@ -114,6 +145,15 @@ export function mapAgencyItem(a: any): Prestador {
         representante_legal: a.representante_legal || "",
         nit: a.nit || "",
         rnt: a.rnt || "",
+        tipo: typeof tipoNombre === "string" ? tipoNombre : "",
+        id_tipo_agencia: tipoId != null && tipoId !== "" ? tipoId : "",
+        especialidad_turistica: espNombres.join(", ") || a.especialidad_turistica || "",
+        especialidades: espNombres.length > 0 ? espNombres : a.especialidades,
+        facebook: redesMap.facebook || a.facebook || "",
+        instagram: redesMap.instagram || a.instagram || "",
+        whatsapp: redesMap.whatsapp || a.whatsapp || "",
+        web: website,
+        website,
         fotosOriginales: withSyntheticFotos(a.fotos, topUrl),
         is_visible: parseBoolean(a.is_visible ?? a.isvisible),
         isvisible: parseBoolean(a.is_visible ?? a.isvisible),
@@ -267,7 +307,7 @@ export async function fetchPrestadoresPageAdmin(
 }
 
 /**
- * Todos los IDs crudos (HOT-/RES-/AGE-/GUI-XXX) de una ruta admin, sin filtros,
+ * Todos los IDs crudos (HOT-/REST-/AG-/GUI-XXX) de una ruta admin, sin filtros,
  * para calcular el consecutivo global: el sugerido al crear es uno más que el
  * último registrado, no el máximo de la página actual. Recorre páginas de 50.
  */
@@ -291,6 +331,26 @@ export async function fetchAllPrestadorIds(
         page += 1;
     }
     return ids;
+}
+
+/**
+ * Barrido completo de una ruta admin (todas las páginas de 50, hasta 40)
+ * para estadísticas globales y consecutivos reales: el ID sugerido al crear
+ * es uno más que el último registrado en TODA la tabla, no solo la página 1.
+ */
+export async function fetchAllItems(
+    route: "hotel" | "restaurant" | "agency" | "guide",
+): Promise<unknown[]> {
+    const items: unknown[] = [];
+    const MAX_PAGES = 40;
+    for (let page = 1; page <= MAX_PAGES; page++) {
+        const paged = await fetchPrestadoresPageAdmin(route, { page, perPage: 50 });
+        const list = Array.isArray(paged.data) ? paged.data : [];
+        items.push(...list);
+        if (list.length === 0) break;
+        if (paged.meta.last_page > 0 && page >= paged.meta.last_page) break;
+    }
+    return items;
 }
 
 export async function fetchAllPrestadoresYGuias() {
@@ -369,7 +429,7 @@ export async function savePrestadorService(
         : `${API_URL}/${rutaBase}/register`
 
     const formData = new FormData()
-    const keysToIgnore = ['imageFiles', 'fotosAEliminar', 'fotos_a_eliminar', 'id', 'rawId', 'pkId', 'categoria', 'fotosOriginales', 'id_foto_portada', 'redes_sociales', 'redesSociales', 'isvisible', 'is_visible', 'imageUrl']
+    const keysToIgnore = ['imageFiles', 'fotosAEliminar', 'fotos_a_eliminar', 'id', 'rawId', 'pkId', 'categoria', 'fotosOriginales', 'id_foto_portada', 'redes_sociales', 'redesSociales', 'especialidades', 'isvisible', 'is_visible', 'imageUrl']
 
     // PK manual requerida al crear (VARCHAR(15)): id_hotel / id_restaurante / id_agencia.
     // En editar no se envía (el ID va en la URL y cambiarlo da 422).
@@ -377,7 +437,7 @@ export async function savePrestadorService(
     if (!isEditing) {
         const pkField = pkFieldMap[data.categoria]
         const pkValue = String(data.pkId || "").trim()
-        if (!pkValue) throw new Error("El ID del registro (HOT-/RES-/AGE-XXX) es obligatorio.")
+        if (!pkValue) throw new Error("El ID del registro (HOT-/REST-/AG-XXX) es obligatorio.")
         formData.append(pkField, pkValue)
     }
 
@@ -394,6 +454,27 @@ export async function savePrestadorService(
             formData.append(key, value.toString())
         }
     })
+
+    // Compat: el campo de descripción del hotel/agencia es `observaciones`
+    // (el backend lo expone también como `observacion` en singular según la
+    // ruta). Se envían ambas grafías con el mismo valor; Laravel ignora extras.
+    const observaciones = data.observaciones ?? data.observacion ?? ""
+    if (observaciones && !data.observaciones) {
+        formData.append("observaciones", String(observaciones))
+    }
+    if (observaciones && !data.observacion) {
+        formData.append("observacion", String(observaciones))
+    }
+
+    // Alta masiva de especialidades turísticas (agencias, modo crear):
+    // especialidades: string[] con reemplazo total en el backend. Solo se
+    // envía si el formulario la incluyó; en edición se usa el CRUD granular.
+    const especialidadesBulk = (data as any).especialidades;
+    if (Array.isArray(especialidadesBulk)) {
+        especialidadesBulk
+            .filter((n: unknown) => typeof n === "string" && (n as string).trim())
+            .forEach((n: string) => formData.append("especialidades[]", n.trim()));
+    }
 
     if (isEditing) {
         formData.append("_method", "PUT")

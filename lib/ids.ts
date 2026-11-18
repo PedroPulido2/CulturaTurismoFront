@@ -1,6 +1,6 @@
 "use client"
 
-// Helpers para IDs manuales con prefijo (ATR-, HOT-, RES-, AGE-, GUI-, EV-).
+// Helpers para IDs manuales con prefijo (ATR-, HOT-, REST-, AG-, GUI-, EV-).
 // Regla backend: texto max 15 caracteres, único. Duplicado/ausente en crear -> 400.
 
 export function splitIdNumber(id: unknown, prefix: string): number | null {

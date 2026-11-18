@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { MapPin, Phone, ArrowRight, Facebook, Instagram, Globe, Mail, Languages, Award, Utensils } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { normalizeSocialUrl } from "@/lib/redes-sociales"
 
 export type ProviderCategory = "hotel" | "restaurante" | "agencia" | "guia"
 
@@ -336,18 +337,18 @@ export function ProviderCard({ provider }: ProviderCardProps) {
               {(provider.instagram || provider.facebook || provider.website || provider.correo) ? (
                 <div className="pt-3 border-t border-white/10">
                   <div className="flex items-center gap-3">
-                    {provider.instagram && (
-                      <a href={provider.instagram} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/10 text-pink-400 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20">
+                    {provider.instagram && normalizeSocialUrl(provider.instagram, "instagram.com") && (
+                      <a href={normalizeSocialUrl(provider.instagram, "instagram.com")} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/10 text-pink-400 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20">
                         <Instagram className="h-5 w-5" />
                       </a>
                     )}
-                    {provider.facebook && (
-                      <a href={provider.facebook} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/10 text-blue-400 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20">
+                    {provider.facebook && normalizeSocialUrl(provider.facebook, "facebook.com") && (
+                      <a href={normalizeSocialUrl(provider.facebook, "facebook.com")} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/10 text-blue-400 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20">
                         <Facebook className="h-5 w-5" />
                       </a>
                     )}
-                    {provider.website && (
-                      <a href={provider.website} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/10 text-cyan-400 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20">
+                    {provider.website && normalizeSocialUrl(provider.website) && (
+                      <a href={normalizeSocialUrl(provider.website)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/10 text-cyan-400 backdrop-blur-md transition-all duration-300 hover:scale-110 hover:bg-white/20">
                         <Globe className="h-5 w-5" />
                       </a>
                     )}

@@ -83,6 +83,26 @@ export function mapearRedesSociales(rawRedes: RedSocialItem[] | undefined): Rede
 }
 
 /**
+ * Normaliza una URL de red social / sitio web guardada como texto libre.
+ * - Si ya trae esquema (http/https) se usa tal cual.
+ * - Si parece dominio (tiene punto antes del primer `/`: ej. `www.facebook.com/yo`)
+ *   se le antepone `https://` (sin esto el navegador la trata como ruta relativa).
+ * - Si es un handle suelto (`mihotel`, `@mihotel`) se construye con `handleBase`
+ *   (ej. `facebook.com` -> `https://facebook.com/mihotel`).
+ */
+export function normalizeSocialUrl(value: unknown, handleBase?: string): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const v = value.trim();
+  if (!v) return undefined;
+  if (/^https?:\/\//i.test(v)) return v;
+  if (v.startsWith("//")) return `https:${v}`;
+  const hostPart = v.split("/")[0];
+  if (hostPart.includes(".")) return `https://${v.replace(/^@/, "")}`;
+  const handle = v.replace(/^@/, "");
+  if (handleBase) return `https://${handleBase}/${handle}`;
+  return `https://${handle}`;
+}
+/**
  * Convierte un objeto de redes mapeadas al formato que espera el backend
  */
 export function redesMapeadasToBackend(redes: RedesMapeadas): Array<{ id_redes_sociales: number; url: string }> {

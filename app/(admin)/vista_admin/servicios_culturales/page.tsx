@@ -386,7 +386,7 @@ export default function CulturalServicesPage() {
     try {
       await createProfileTypeSc(name)
       setProfiles(await getProfileTypesSc())
-      showAlert("success", "Creado", "Tipo de perfil agregado.")
+      showAlert("success", "Creado", "Tipo de servicio agregado.")
     } catch (err: any) {
       showAlert("error", "Error", err.message)
     } finally {
@@ -399,7 +399,7 @@ export default function CulturalServicesPage() {
     try {
       await deleteProfileTypeSc(id)
       setProfiles(await getProfileTypesSc())
-      showAlert("success", "Eliminado", "Tipo de perfil eliminado.")
+      showAlert("success", "Eliminado", "Tipo de servicio eliminado.")
     } catch (err: any) {
       showAlert("error", "Error", err.message)
     } finally {
@@ -479,9 +479,9 @@ export default function CulturalServicesPage() {
       <ManageCategoryDialog
         open={manageProfilesOpen}
         onOpenChange={setManageProfilesOpen}
-        title="Administrar Tipos de Perfil"
-        description="Agrega o elimina tipos de perfil de gestores culturales."
-        placeholder="Nombre del perfil"
+        title="Administrar Tipos de Servicio"
+        description="Agrega o elimina tipos de servicio ofrecidos."
+        placeholder="Nombre del servicio"
         items={profiles}
         onAdd={handleAddProfile}
         onDelete={handleDeleteProfile}

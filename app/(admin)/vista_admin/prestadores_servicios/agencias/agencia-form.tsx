@@ -6,8 +6,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Loader2, ArrowLeft, Save, Briefcase, MapPin, Phone, Mail, User, Users, Award, Building2, IdCard, Globe, MessageCircle, Instagram, Facebook } from "lucide-react"
+import { Loader2, ArrowLeft, Save, Briefcase, Phone, Mail, User, Users, Award, Building2, IdCard, Globe, MessageCircle, Instagram, Facebook, X, Plus } from "lucide-react"
 import { GaleriaForm, type ImageFile } from "../components/galeria-form"
+import { EspecialidadesManager } from "./especialidades-manager"
+import { ESPECIALIDADES_TURISTICAS_OPCIONES } from "@/lib/especialidades-turistica"
 import type { Agencia } from "../types"
 import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
@@ -69,9 +71,6 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
         nombre: agencia?.nombre || "",
         celular: agencia?.telefono || "",
         correo: agencia?.correo || "",
-        direccion: typeof agencia?.direccion === "object"
-            ? ((agencia as any)?.direccion?.direccion || "")
-            : (agencia?.direccion || ""),
         nit: agencia?.nit || "",
         rnt: agencia?.rnt || "",
         tipo: agencia?.tipo || "",
@@ -81,9 +80,8 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
             : "",
         representante_legal: agencia?.representante_legal || "",
         n_empleados_asociados: agencia?.n_empleados_asociados || 0,
-        especialidad_turistica: agencia?.especialidad_turistica || "",
         destinos_principales: agencia?.destinos_principales || "",
-        observaciones: agencia?.observaciones || "",
+        observaciones: agencia?.observaciones || (agencia as any)?.observacion || (agencia as any)?.descripcion || "",
         instagram: agencia?.instagram || "",
         facebook: agencia?.facebook || "",
         whatsapp: agencia?.whatsapp || "",
@@ -99,6 +97,25 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
 
     const getString = (key: DataKeys) => String(data[key] ?? "")
     const getNumber = (key: DataKeys) => Number(data[key] ?? 0)
+
+    // Alta masiva (modo crear): la agencia puede tener varias especialidades.
+    // Se editan como etiquetas y se envían como `especialidades: string[]`.
+    const [especialidadesNombres, setEspecialidadesNombres] = useState<string[]>([])
+    const [nuevaEspecialidad, setNuevaEspecialidad] = useState("")
+    const agregarEspecialidad = () => {
+        const nombre = nuevaEspecialidad.trim()
+        if (!nombre) return
+        if (especialidadesNombres.some((n) => n.toLowerCase() === nombre.toLowerCase())) {
+            setNuevaEspecialidad("")
+            return
+        }
+        setEspecialidadesNombres((prev) => [...prev, nombre])
+        setNuevaEspecialidad("")
+        if (errors.especialidades) setErrors((prev) => ({ ...prev, especialidades: false }))
+    }
+    const quitarEspecialidad = (nombre: string) => {
+        setEspecialidadesNombres((prev) => prev.filter((n) => n !== nombre))
+    }
 
     const validate = () => {
         const newErrors: Record<string, boolean> = {}
@@ -144,7 +161,9 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
             await onSave({
                 ...data,
                 categoria: "Agencia" as const,
-                ...(agencia ? {} : { pkId: `AGE-${(idNum || nextIdNum || "001").trim().padStart(3, "0")}` }),
+                ...(agencia ? {} : { pkId: `AG-${(idNum || nextIdNum || "001").trim().padStart(3, "0")}` }),
+                // Alta masiva simple (solo al crear): en edición se usa el CRUD granular.
+                ...(agencia ? {} : { especialidades: especialidadesNombres }),
                 imageFiles: newImages.map((img) => img.file),
                 fotosAEliminar,
                 ...resolvePortada(),
@@ -157,17 +176,17 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                 showAlert,
                 mapaClaves: {
                     nombre: "nombre", nit: "nit", rnt: "rnt", celular: "celular", correo: "correo",
-                    direccion: "direccion", representante_legal: "representante_legal",
+                    representante_legal: "representante_legal",
                     n_empleados_asociados: "n_empleados_asociados",
                     destinos_principales: "destinos_principales", observaciones: "observaciones",
-                    id_tipo_agencia: "id_tipo_agencia", especialidades: "especialidad_turistica",
-                    "especialidades.0": "especialidad_turistica",
+                    id_tipo_agencia: "id_tipo_agencia", especialidades: "especialidades",
+                    "especialidades.0": "especialidades",
                     fotos: "__galeria__", "fotos.0": "__galeria__",
                     redes_sociales: "web",
                 },
                 etiquetas: {
                     nombre: "Nombre", nit: "NIT", rnt: "RNT", celular: "Celular", correo: "Correo",
-                    direccion: "Dirección", representante_legal: "Representante legal",
+                    representante_legal: "Representante legal",
                     n_empleados_asociados: "N.º empleados", destinos_principales: "Destinos principales",
                     observaciones: "Descripción", id_tipo_agencia: "Tipo de agencia",
                     especialidades: "Especialidad turística", fotos: "Galería",
@@ -176,6 +195,7 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                 elementos: {
                     facebook: "agencia-facebook", instagram: "agencia-instagram",
                     web: "agencia-web", whatsapp: "agencia-whatsapp",
+                    especialidades: "agencia-especialidades",
                 },
             })
             if (!aplicado) showAlert("error", "Error al guardar", (err as Error)?.message || "Ocurrió un error al guardar la agencia.")
@@ -333,15 +353,6 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                             />
                         </motion.div>
 
-                        <motion.div variants={item} className="md:col-span-2 lg:col-span-3 space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium"><MapPin className="h-4 w-4 text-[#6b1d1d]" /> Dirección</Label>
-                            <Input
-                                placeholder="Cra 14 #12-30 Sogamoso"
-                                value={getString("direccion" as DataKeys)}
-                                onChange={(e) => setField("direccion" as DataKeys, e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
-                        </motion.div>
                     </div>
                 </motion.section>
 
@@ -358,14 +369,44 @@ export function AgenciaForm({ agencia, nextIdNum, existingIds, onBack, onSave }:
                     </div>
 
                     <div className="grid md:grid-cols-2 gap-4">
-                        <motion.div variants={item} className="space-y-2">
-                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Award className="h-4 w-4 text-[#6b1d1d]" /> Especialidad Turística</Label>
-                            <Input
-                                placeholder="Ej: Ecoturismo, Turismo cultural, Histórico, Aventura..."
-                                value={getString("especialidad_turistica")}
-                                onChange={(e) => setField("especialidad_turistica", e.target.value)}
-                                className="h-11 rounded-xl placeholder:text-gray-300"
-                            />
+                        <motion.div variants={item} className="space-y-2 md:col-span-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Award className="h-4 w-4 text-[#6b1d1d]" /> Especialidades Turísticas</Label>
+                            {agencia && (agencia as any)?.rawId ? (
+                                <EspecialidadesManager idAgencia={String((agencia as any).rawId)} />
+                            ) : (
+                                <div id="agencia-especialidades" className={`rounded-xl border p-3 ${errors.especialidades ? "border-red-500 ring-1 ring-red-500" : "border-gray-200 bg-gray-50"}`}>
+                                    {especialidadesNombres.length > 0 && (
+                                        <div className="flex flex-wrap gap-2 mb-3">
+                                            {especialidadesNombres.map((nombre) => (
+                                                <span key={nombre} className="inline-flex items-center gap-1.5 rounded-full bg-[#6b1d1d]/10 px-3 py-1 text-sm font-medium text-[#6b1d1d]">
+                                                    {nombre}
+                                                    <button type="button" onClick={() => quitarEspecialidad(nombre)} aria-label={`Quitar ${nombre}`} className="rounded-full hover:bg-[#6b1d1d]/20 p-0.5">
+                                                        <X className="h-3.5 w-3.5" />
+                                                    </button>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <div className="flex gap-2">
+                                        <Select value={nuevaEspecialidad || undefined} onValueChange={setNuevaEspecialidad}>
+                                            <SelectTrigger className="h-11 rounded-xl bg-white">
+                                                <SelectValue placeholder="Seleccione una especialidad" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {ESPECIALIDADES_TURISTICAS_OPCIONES
+                                                    .filter((op) => !especialidadesNombres.includes(op))
+                                                    .map((op) => (
+                                                        <SelectItem key={op} value={op}>{op}</SelectItem>
+                                                    ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <Button type="button" onClick={agregarEspecialidad} disabled={!nuevaEspecialidad.trim()} className="bg-[#6b1d1d] hover:bg-[#8b2d2d] text-white rounded-xl px-4 shrink-0">
+                                            <Plus className="h-4 w-4 mr-1" /> Agregar
+                                        </Button>
+                                    </div>
+                                    <p className="text-xs text-gray-400 mt-2">Puedes agregar varias. Se guardan todas al crear la agencia.</p>
+                                </div>
+                            )}
                         </motion.div>
 
                         <motion.div variants={item} className="space-y-2">

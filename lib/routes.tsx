@@ -5,10 +5,13 @@ export const ROUTES = {
   estadisticas:  "/estadisticas",
   admin:         "/vista_admin",
   autenticacion: "/autenticacion",
-  recuperarContrasena: "/autenticacion/recuperar_contrasena",
+  recuperarContrasena: "/restablecer-password",
   peticionCambioContrasena: "/autenticacion/peticion_cambio_contrasena",
+  reenviarActivacion: "/autenticacion/reenviar_activacion",
   atractivos:      "/atractivos",
   serviciosCulturales: "/servicios_culturales",
-  // Ruta de activación de cuenta nueva — debe coincidir con FRONTEND_ACTIVATION_PATH en el .env del backend
-  activarCuenta: "/autenticacion/recuperar_contrasena",
+  // Rutas que genera el backend en los correos: {FRONTEND_URL}/activar-cuenta?token=
+  // y /restablecer-password?token=. Deben existir tal cual en el front.
+  activarCuenta: "/activar-cuenta",
+  restablecerPassword: "/restablecer-password",
 } as const

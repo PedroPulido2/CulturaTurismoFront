@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
-import { Loader2, Save, Settings, Hash, Upload, X, ArrowLeft, ImageIcon, Palette, User, Phone, Mail, Star, FileText, Award, Briefcase, Users } from "lucide-react"
+import { useState, useEffect } from "react"
+import { Loader2, Save, Settings, Hash, ArrowLeft, Palette, User, Phone, Mail, Star, FileText, Award, Briefcase, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -14,7 +14,7 @@ import { ordenarPublicoDirigido } from "@/lib/catalogs"
 import { aplicarErroresBackend } from "@/lib/form-errors"
 import type { CulturalService, ArtisticArea, ProfileTypeSc } from "@/lib/cultural-services"
 import type { CatalogItem } from "@/lib/catalogs"
-import { gdriveUrl } from "@/lib/events"
+import { GaleriaForm, type ImageFile } from "../prestadores_servicios/components/galeria-form"
 
 type FormState = {
   id_servicio_cultural: string
@@ -25,19 +25,15 @@ type FormState = {
   correo: string
   contacto: string
   biografia: string
-  tipo_servicio: string
   id_publico_dirigido: string
   reconocimientos: string
   nit: string
-  fotoFile: File | null
-  fotoUrlExistente: string
-  previewUrl: string | null
 }
 
 const emptyForm: FormState = {
   id_servicio_cultural: "", id_area_artistica: "", id_tipo_perfil_sc: "", nombre_artistico: "", telefono: "", correo: "",
-  contacto: "", biografia: "", tipo_servicio: "", id_publico_dirigido: "", reconocimientos: "",
-  nit: "", fotoFile: null, fotoUrlExistente: "", previewUrl: null
+  contacto: "", biografia: "", id_publico_dirigido: "", reconocimientos: "",
+  nit: ""
 }
 
 /** Construye el estado inicial del formulario desde el detalle (edición) o vacío (nuevo). */
@@ -60,13 +56,9 @@ function toFormState(initialData: CulturalService | null, nextId?: number): Form
     correo: initialData.correo ?? "",
     contacto: initialData.contacto ?? "",
     biografia: initialData.biografia ?? "",
-    tipo_servicio: initialData.tipo_servicio_nombre || "",
     id_publico_dirigido: publicoId !== null && publicoId !== undefined ? String(publicoId) : "",
     reconocimientos: initialData.reconocimientos || "",
     nit: initialData.nit !== null && initialData.nit !== undefined ? String(initialData.nit) : "",
-    fotoFile: null,
-    fotoUrlExistente: initialData.url_foto || "",
-    previewUrl: null,
   }
 }
 
@@ -102,8 +94,30 @@ export function CulturalServiceForm({
   const [form, setForm] = useState<FormState>(() => toFormState(initialData, nextId))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errors, setErrors] = useState<Record<string, boolean>>({})
-  const [dragActive, setDragActive] = useState(false)
   const [charCount, setCharCount] = useState(() => initialData?.biografia?.length ?? 0)
+
+  // Galería múltiple (igual que Atractivos/Hoteles): nuevas + existentes + portada.
+  const [newImages, setNewImages] = useState<ImageFile[]>([])
+  const [existingImages, setExistingImages] = useState<any[]>([])
+  const [fotosAEliminar, setFotosAEliminar] = useState<number[]>([])
+  const [portadaId, setPortadaId] = useState<number | null>(() => {
+    const fotos = initialData?.fotos ?? []
+    const portada = fotos.find((f: any) => f?.is_portada)
+    const id = portada ? Number((portada as any).id_foto ?? (portada as any).id) : NaN
+    return Number.isFinite(id) ? id : null
+  })
+
+  useEffect(() => {
+    const fotos = initialData?.fotos ?? []
+    if (fotos.length > 0) {
+      setExistingImages(fotos)
+    } else if (initialData?.url_foto) {
+      // Solo hay portada top-level: se sintetiza para mostrarla y poder reemplazarla.
+      setExistingImages([{ id_foto: -1, url_foto: initialData.url_foto, is_portada: true }])
+      setPortadaId(-1)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const { showAlert } = useAlert()
   const { confirm } = useConfirmation()
@@ -131,50 +145,6 @@ export function CulturalServiceForm({
     if (field === "biografia") setCharCount(value.length)
   }
 
-  // --- LÓGICA DE DRAG & DROP (1 Sola Imagen) ---
-  const handleDrag = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (e.type === "dragenter" || e.type === "dragover") setDragActive(true)
-    else if (e.type === "dragleave") setDragActive(false)
-  }, [])
-
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setDragActive(false)
-
-    const file = e.dataTransfer.files?.[0]
-    if (file && file.type.startsWith("image/")) {
-      handleImageSelection(file)
-    } else if (file) {
-      showAlert("warning", "Formato inválido", "Solo se permiten archivos de imagen.")
-    }
-  }, [showAlert])
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) handleImageSelection(file)
-  }
-
-  const handleImageSelection = (file: File) => {
-    if (file.size > 5 * 1024 * 1024) {
-      showAlert("warning", "Imagen muy pesada", "La foto del artista no puede superar los 5 MB.")
-      return
-    }
-    if (form.previewUrl) URL.revokeObjectURL(form.previewUrl)
-    setForm(prev => ({
-      ...prev,
-      fotoFile: file,
-      previewUrl: URL.createObjectURL(file)
-    }))
-  }
-
-  const removeImage = () => {
-    if (form.previewUrl) URL.revokeObjectURL(form.previewUrl)
-    setForm(prev => ({ ...prev, fotoFile: null, previewUrl: null, fotoUrlExistente: "" }))
-  }
-
   // --- VALIDACIÓN Y ENVÍO ---
   const validateForm = () => {
     const newErrors: Record<string, boolean> = {}
@@ -185,7 +155,7 @@ export function CulturalServiceForm({
     }
     if (!form.nombre_artistico.trim()) marcar("nombre_artistico", "Nombre artístico")
     if (!form.id_area_artistica) marcar("id_area_artistica", "Área artística")
-    if (!form.id_tipo_perfil_sc) marcar("id_tipo_perfil_sc", "Tipo de perfil")
+    if (!form.id_tipo_perfil_sc) marcar("id_tipo_perfil_sc", "Tipo de servicio")
     if (!form.contacto.trim()) marcar("contacto", "Nombre de contacto")
     if (!form.telefono.trim()) marcar("telefono", "Teléfono")
     if (!form.correo.trim()) {
@@ -194,7 +164,6 @@ export function CulturalServiceForm({
       marcar("correo", "Correo electrónico (formato inválido)")
     }
     if (!form.biografia.trim()) marcar("biografia", "Biografía")
-    if (!form.tipo_servicio.trim()) marcar("tipo_servicio", "Tipo de servicio")
     if (!form.id_publico_dirigido) marcar("id_publico_dirigido", "Público objetivo")
 
     setErrors(newErrors)
@@ -224,16 +193,13 @@ export function CulturalServiceForm({
     setIsSubmitting(true)
     const formData = new FormData()
     Object.keys(form).forEach(key => {
-      if (!['fotoFile', 'fotoUrlExistente', 'previewUrl'].includes(key)) {
-        formData.append(key, form[key as keyof FormState] as string)
-      }
+      formData.append(key, form[key as keyof FormState] as string)
     })
 
-    if (form.fotoFile) {
-      formData.append("url_foto", form.fotoFile)
-    } else if (form.fotoUrlExistente) {
-      formData.append("url_foto", form.fotoUrlExistente)
-    }
+    // Galería múltiple (translateServiceForm los mapea a fotos[]/nuevas_fotos[]).
+    newImages.forEach((img) => formData.append("imageFiles", img.file))
+    fotosAEliminar.forEach((id) => formData.append("fotosAEliminar", String(id)))
+    if (portadaId !== null) formData.append("id_foto_portada", String(portadaId))
 
     try {
       await onSave(formData)
@@ -255,7 +221,7 @@ export function CulturalServiceForm({
         },
         etiquetas: {
           id_servicio_cultural: "ID",
-          id_tipo_servicio: "Tipo de perfil", nombre: "Nombre artístico",
+          id_tipo_servicio: "Tipo de servicio", nombre: "Nombre artístico",
           telefono: "Teléfono", correo: "Correo", contacto: "Contacto",
           biografia: "Biografía", reconocimientos: "Reconocimientos",
           id_area_artistica: "Área artística",
@@ -265,10 +231,10 @@ export function CulturalServiceForm({
         elementos: {
           nombre_artistico: "nombre_artistico",
           id_area_artistica: "campo-area-artistica",
-          id_tipo_perfil_sc: "campo-tipo-perfil",
+          id_tipo_perfil_sc: "campo-tipo-servicio",
           id_publico_dirigido: "campo-publico-objetivo",
           contacto: "contacto", telefono: "telefono", correo: "correo",
-          tipo_servicio: "tipo_servicio", biografia: "biografia",
+          biografia: "biografia",
           reconocimientos: "reconocimientos", nit: "nit",
         },
       })
@@ -277,9 +243,6 @@ export function CulturalServiceForm({
       setIsSubmitting(false)
     }
   }
-
-  // Centralizado en lib/events (Drive o almacenamiento del backend).
-  const getDriveImage = (url: string) => gdriveUrl(url, "w800")
 
   const container = {
     hidden: { opacity: 0 },
@@ -390,49 +353,6 @@ export function CulturalServiceForm({
               </div>
             </motion.div>
 
-            {/* Tipo de Perfil */}
-            <motion.div variants={item} className="w-full min-w-0 space-y-2" id="campo-tipo-perfil">
-              <Label htmlFor="id_tipo_perfil_sc" className="flex items-center gap-1.5 text-sm font-medium">
-                <Briefcase className="h-4 w-4 text-[#6b1d1d]" />
-                Tipo de Perfil <span className="text-red-500">*</span>
-              </Label>
-
-              <div className="flex w-full gap-2">
-                <Select
-                  value={form.id_tipo_perfil_sc || undefined}
-                  onValueChange={(val) => updateField("id_tipo_perfil_sc", val)}
-                >
-                  <SelectTrigger className={`h-12 w-full flex-1 min-w-0 rounded-xl bg-white ${errors.id_tipo_perfil_sc ? "border-red-500" : ""}`}>
-                    <SelectValue placeholder="Seleccione un tipo de perfil" />
-                  </SelectTrigger>
-
-                  <SelectContent>
-                    {perfilFueraDeLista && (
-                      <SelectItem value={form.id_tipo_perfil_sc}>
-                        Actual: {form.id_tipo_perfil_sc}
-                      </SelectItem>
-                    )}
-                    {profiles.map((p) => (
-                      <SelectItem key={p.id} value={String(p.id)}>
-                        {p.nombre}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={onManageProfiles}
-                  className="h-9 w-9 shrink-0 rounded-xl cursor-pointer"
-                >
-                  <Settings className="size-4 text-gray-500" />
-                </Button>
-              </div>
-            </motion.div>
-
-
             <motion.div variants={item} className="space-y-2 md:col-span-2">
               <Label htmlFor="biografia" className="flex items-center gap-1.5 text-sm font-medium">
                 <FileText className="h-4 w-4 text-[#6b1d1d]" /> Biografía / Trayectoria <span className="text-red-500">*</span>
@@ -506,15 +426,42 @@ export function CulturalServiceForm({
             Servicios ofrecidos, público objetivo y reconocimientos
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <motion.div variants={item} className="space-y-2">
-              <Label htmlFor="tipo_servicio" className="flex items-center gap-1.5 text-sm font-medium">
-                <Briefcase className="h-4 w-4 text-[#6b1d1d]" /> Tipo de Servicio Ofrecido
+            <motion.div variants={item} className="w-full min-w-0 space-y-2" id="campo-tipo-servicio">
+              <Label htmlFor="id_tipo_perfil_sc" className="flex items-center gap-1.5 text-sm font-medium">
+                <Briefcase className="h-4 w-4 text-[#6b1d1d]" /> Tipo de Servicio
                 <span className="text-red-500">*</span>
               </Label>
-              <Input id="tipo_servicio" value={form.tipo_servicio}
-                onChange={(e) => updateField("tipo_servicio", e.target.value)}
-                placeholder="Ej: Muralismo, Talleres, Conciertos"
-                className={`h-9 rounded-xl placeholder:text-gray-300 ${errors.tipo_servicio ? "border-red-500" : ""}`} />
+              <div className="flex w-full gap-2">
+                <Select
+                  value={form.id_tipo_perfil_sc || undefined}
+                  onValueChange={(val) => updateField("id_tipo_perfil_sc", val)}
+                >
+                  <SelectTrigger className={`h-12 w-full flex-1 min-w-0 rounded-xl bg-white ${errors.id_tipo_perfil_sc ? "border-red-500" : ""}`}>
+                    <SelectValue placeholder="Seleccione un tipo de servicio" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {perfilFueraDeLista && (
+                      <SelectItem value={form.id_tipo_perfil_sc}>
+                        Actual: {form.id_tipo_perfil_sc}
+                      </SelectItem>
+                    )}
+                    {profiles.map((p) => (
+                      <SelectItem key={p.id} value={String(p.id)}>
+                        {p.nombre}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={onManageProfiles}
+                  className="h-9 w-9 shrink-0 rounded-xl cursor-pointer"
+                >
+                  <Settings className="size-4 text-gray-500" />
+                </Button>
+              </div>
             </motion.div>
 
             <motion.div variants={item} className="w-full min-w-0 space-y-2" id="campo-publico-objetivo">
@@ -557,63 +504,17 @@ export function CulturalServiceForm({
           </div>
         </motion.section>
 
-        {/* 4. FOTO DEL ARTISTA O LOGO */}
-        <motion.section
-          variants={container}
-          initial="hidden"
-          animate="show"
-          className="bg-white p-6 rounded-2xl border shadow-sm"
-        >
-          <div className="flex items-center gap-3 mb-4">
-            <span className="w-8 h-8 rounded-full bg-[#d4a84b]/20 text-[#d4a84b] flex items-center justify-center text-sm font-bold">4</span>
-            <h3 className="text-lg font-semibold">Foto del Artista o Logo</h3>
-          </div>
-          <p className="text-sm text-gray-500 mb-5">
-            Sube la foto del artista o el logo del colectivo. Solo imágenes de máx 5 MB.
-          </p>
-          <div className="grid gap-6 md:grid-cols-2">
-            {/* Dropzone */}
-            <div
-              onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}
-              className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors flex flex-col items-center justify-center min-h-[200px] ${dragActive ? "border-[#10b981] bg-[#10b981]/5" : "border-gray-300 hover:border-gray-400"}`}
-            >
-              <input type="file" accept="image/*" onChange={handleFileSelect} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-              <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
-                <Upload className="h-6 w-6 text-gray-400" />
-              </div>
-              <p className="text-sm font-medium text-gray-700">Arrastra y suelta una imagen aquí</p>
-              <p className="text-xs text-gray-500 mt-1">o haz clic para buscar en tu equipo</p>
-            </div>
-
-            {/* Preview Area */}
-            <div className="border border-gray-200 rounded-lg p-4 bg-slate-50 flex items-center justify-center min-h-[200px]">
-              {(form.previewUrl || form.fotoUrlExistente) ? (
-                <div className="relative group w-full h-full max-h-[250px] rounded-lg overflow-hidden shadow-sm">
-                  {form.previewUrl && <div className="absolute top-2 left-2 bg-[#10b981] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">NUEVA</div>}
-                  {!form.previewUrl && form.fotoUrlExistente && <div className="absolute top-2 left-2 bg-gray-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-sm z-10">GUARDADA</div>}
-                  <img
-                    src={form.previewUrl || getDriveImage(form.fotoUrlExistente)}
-                    alt="Foto del artista (url_foto)"
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none" }}
-                  />
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                    <button type="button" onClick={removeImage} className="bg-red-500 text-white rounded-full p-2 hover:bg-red-600 transition-colors shadow-lg">
-                      <X className="h-5 w-5" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center text-gray-400">
-                  <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                  <p className="text-sm font-medium">Sin imagen</p>
-                  <p className="text-xs mt-1">No hay foto cargada desde la API</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </motion.section>
+        {/* 4. GALERÍA DE FOTOS */}
+        <GaleriaForm
+          newImages={newImages}
+          setNewImages={setNewImages}
+          existingImages={existingImages}
+          setExistingImages={setExistingImages}
+          fotosAEliminar={fotosAEliminar}
+          setFotosAEliminar={setFotosAEliminar}
+          portadaId={portadaId}
+          setPortadaId={setPortadaId}
+        />
 
         {/* ACCIONES */}
         <div className="flex justify-end gap-4">

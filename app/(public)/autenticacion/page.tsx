@@ -247,9 +247,14 @@ export default function Autenticacion() {
                 </InputWithIcon>
               </Field>
               {isLogin && (
-                  <button type="button" onClick={() => router.push(ROUTES.peticionCambioContrasena)} className="text-sm text-[#00A859] hover:text-[#008f4c] transition-colors focus:outline-none focus:underline">
+                <div className="flex flex-col gap-1">
+                  <button type="button" onClick={() => router.push(ROUTES.peticionCambioContrasena)} className="text-sm text-[#00A859] hover:text-[#008f4c] transition-colors focus:outline-none focus:underline text-left">
                     ¿Olvidaste tu contraseña?
                   </button>
+                  <button type="button" onClick={() => router.push(ROUTES.reenviarActivacion)} className="text-sm text-[#00A859] hover:text-[#008f4c] transition-colors focus:outline-none focus:underline text-left">
+                    ¿No recibiste el correo de activación? Reenviarlo
+                  </button>
+                </div>
               )}
               {!isLogin && (
                 <Field label="Confirmar contraseña">

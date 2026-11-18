@@ -20,6 +20,7 @@ import ShareModal from "@/components/share-section"
 import { ProviderCard, type Provider, type ProviderCategory } from "@/app/(public)/prestadores_servicios/provider-card"
 import { cn } from "@/lib/utils"
 import { extractCoords, extractDireccionTexto } from "@/lib/coordenadas"
+import { normalizeSocialUrl } from "@/lib/redes-sociales"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 
 const categoriaConfig: Record<string, { label: string; color: string; icon: React.ElementType }> = {
@@ -125,6 +126,15 @@ export default function PrestadorDetailPage() {
         // Las coords pueden venir anidadas en direccion.{latitud,longitud}:
         // se exponen top-level para que el mapa use el pin exacto.
         const coordsApi = extractCoords(data)
+        // Especialidades turísticas (agencias): arreglo {nombre}/string o texto legacy.
+        const espRaw = Array.isArray((data as any).especialidades) ? (data as any).especialidades : []
+        let espNombres = espRaw
+          .map((e: any) => (typeof e === "string" ? e : e?.nombre))
+          .filter((n: any) => typeof n === "string" && n.trim())
+          .map((n: string) => n.trim())
+        if (espNombres.length === 0 && typeof (data as any).especialidad_turistica === "string") {
+          espNombres = (data as any).especialidad_turistica.split(",").map((s: string) => s.trim()).filter(Boolean)
+        }
         setPrestador({
           ...data,
           latitud: coordsApi?.lat ?? data.latitud ?? data.lat ?? null,
@@ -135,7 +145,9 @@ export default function PrestadorDetailPage() {
           direccion: extractDireccionTexto(data, "Sogamoso, Boyaca"),
           instagram: redInstagram?.pivot?.url || redInstagram?.url || data.instagram,
           facebook: redFacebook?.pivot?.url || redFacebook?.url || data.facebook,
-          website: redWeb?.pivot?.url || redWeb?.url || data.website,
+          website: redWeb?.pivot?.url || redWeb?.url || data.website || data.web,
+          // Especialidades turísticas (agencias): lista para la tarjeta de chips.
+          especialidades: espNombres,
           // Campos propios de guías (API sin fotos ni dirección)
           documento: data.n_cedula ?? data.documento,
           numero_tarjeta: data.num_tarjeta_profesional ?? data.numero_tarjeta,
@@ -336,9 +348,30 @@ export default function PrestadorDetailPage() {
         </div>
       )
 
-      case "agencia": return (
+      case "agencia": {
+        const agenciaEsp: string[] = Array.isArray(prestador.especialidades) ? prestador.especialidades : []
+        if (agenciaEsp.length === 0 && !prestador.destinos_principales) return null
+        return (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+            {/* Especialidades turísticas */}
+            {agenciaEsp.length > 0 && (
+              <div className="md:col-span-3 rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                <div className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+                  <Award className="h-4 w-4 text-[#d4a84b]" />
+                  <span>Especialidades turísticas</span>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {agenciaEsp.map((esp: string) => (
+                    <Badge key={esp} className="bg-[#d4a84b]/15 px-4 py-1.5 text-sm font-semibold text-[#6b1d1d] hover:bg-[#d4a84b]/25 border border-[#d4a84b]/30">
+                      {esp}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Destinos principales*/}
             {prestador.destinos_principales && (
@@ -359,7 +392,8 @@ export default function PrestadorDetailPage() {
 
           </div>
         </div>
-      )
+        )
+      }
 
       default: return null
     }
@@ -680,9 +714,9 @@ export default function PrestadorDetailPage() {
 
               <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
 
-                {prestador.instagram && (
+                {prestador.instagram && normalizeSocialUrl(prestador.instagram, "instagram.com") && (
                   <a
-                    href={prestador.instagram.startsWith("http") ? prestador.instagram : `https://instagram.com/${prestador.instagram.replace("@", "")}`}
+                    href={normalizeSocialUrl(prestador.instagram, "instagram.com")}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Instagram"
@@ -692,9 +726,9 @@ export default function PrestadorDetailPage() {
                   </a>
                 )}
 
-                {prestador.facebook && (
+                {prestador.facebook && normalizeSocialUrl(prestador.facebook, "facebook.com") && (
                   <a
-                    href={prestador.facebook.startsWith("http") ? prestador.facebook : `https://facebook.com/${prestador.facebook}`}
+                    href={normalizeSocialUrl(prestador.facebook, "facebook.com")}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Facebook"
@@ -704,9 +738,9 @@ export default function PrestadorDetailPage() {
                   </a>
                 )}
 
-                {(prestador.web || prestador.website) && (
+                {(prestador.web || prestador.website) && normalizeSocialUrl(prestador.web || prestador.website) && (
                   <a
-                    href={(prestador.web || prestador.website).startsWith("http") ? (prestador.web || prestador.website) : `https://${prestador.web || prestador.website}`}
+                    href={normalizeSocialUrl(prestador.web || prestador.website)}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Sitio web"
@@ -864,8 +898,17 @@ export default function PrestadorDetailPage() {
               <ImageGallery images={prestador.fotos} nombre={prestador.nombre} />
             </section>
 
-            {/* SECCIÓN DESCRIPCIÓN */}
-            {(prestador.descripcion || prestador.categoria !== "guia") && (
+            {/* SECCIÓN DESCRIPCIÓN (restaurantes: muestra platos principales, no tienen descripción) */}
+            {(() => {
+              const esRestaurante = prestador.categoria === "restaurante"
+              const texto = esRestaurante
+                ? prestador.platos_principales
+                : (prestador.descripcion ||
+                  prestador.observacion ||
+                  prestador.observaciones ||
+                  prestador.platos_principales)
+              if (!texto && (esRestaurante || prestador.categoria === "guia")) return null
+              return (
               <section className="box-border w-full min-w-0 max-w-full overflow-x-hidden rounded-3xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
                 <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                   <MuiscaSunIcon className="h-4 w-4 shrink-0 text-[#e1bd45]" />
@@ -875,18 +918,15 @@ export default function PrestadorDetailPage() {
                 </div>
 
                 <h2 className="mb-6 break-words text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-                  Descripcion
+                  {esRestaurante ? "Platos principales" : "Descripcion"}
                 </h2>
 
                 <div className="w-full min-w-0 max-w-full whitespace-pre-line break-all text-base leading-relaxed text-gray-700">
-                  {prestador.descripcion ||
-                    prestador.observacion ||
-                    prestador.observaciones ||
-                    prestador.platos_principales ||
-                    "No hay descripción disponible."}
+                  {texto || "No hay descripción disponible."}
                 </div>
               </section>
-            )}
+              )
+            })()}
             
 
             {renderCategoryContent()}
@@ -942,35 +982,49 @@ export default function PrestadorDetailPage() {
                 </div>
 
                 <div className="space-y-4">
-                  <InfoItem icon={<MapPin className="h-4 w-4 text-[#e1bd45]" />} label="Direccion" value={prestador.direccion} />
+                  {/* Las agencias no manejan dirección en la BD: no se muestra la fila. */}
+                  {prestador.categoria !== "agencia" && <InfoItem icon={<MapPin className="h-4 w-4 text-[#e1bd45]" />} label="Direccion" value={prestador.direccion} />}
                   {prestador.celular && <InfoItem icon={<Phone className="h-4 w-4 text-blue-600" />} label="Telefono" value={formatPhone(prestador.celular)} />}
                   {prestador.correo && <InfoItem icon={<Mail className="h-4 w-4 text-slate-600" />} label="Correo electronico" value={prestador.correo} />}
-                  {(prestador.web || prestador.website) && <InfoItem icon={<Globe className="h-4 w-4 text-indigo-600" />} label="Sitio web" value={(prestador.web || prestador.website).replace(/^https?:\/\//, "")} />}
                   {prestador.rnt && <InfoItem icon={<ShieldCheck className="h-4 w-4 text-emerald-600" />} label="RNT" value={prestador.rnt} />}
                 </div>
 
-                {(prestador.instagram || prestador.facebook || prestador.whatsapp) && (
+                {(prestador.instagram || prestador.facebook || prestador.whatsapp || prestador.web || prestador.website) && (
                   <div className="mt-6 pt-4 border-t border-gray-100">
                     <p className="text-xs font-medium text-gray-500 mb-3 uppercase tracking-wider">Redes sociales</p>
                     <div className="flex gap-3">
-                      {prestador.instagram && (
+                      {prestador.instagram && normalizeSocialUrl(prestador.instagram, "instagram.com") && (
                         <a
-                          href={prestador.instagram.startsWith("http") ? prestador.instagram : `https://instagram.com/${prestador.instagram.replace("@", "")}`}
+                          href={normalizeSocialUrl(prestador.instagram, "instagram.com")}
                           target="_blank"
                           rel="noopener noreferrer"
+                          aria-label="Instagram"
                           className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 via-pink-500 to-orange-400 flex items-center justify-center hover:scale-110 transition-all duration-300 shadow-sm"
                         >
                           <Instagram className="h-4 w-4 text-white" />
                         </a>
                       )}
-                      {prestador.facebook && (
+                      {prestador.facebook && normalizeSocialUrl(prestador.facebook, "facebook.com") && (
                         <a
-                          href={prestador.facebook.startsWith("http") ? prestador.facebook : `https://facebook.com/${prestador.facebook}`}
+                          href={normalizeSocialUrl(prestador.facebook, "facebook.com")}
                           target="_blank"
                           rel="noopener noreferrer"
+                          aria-label="Facebook"
                           className="w-10 h-10 rounded-full bg-[#1877F2] flex items-center justify-center hover:scale-110 transition-all duration-300 shadow-sm"
                         >
                           <Facebook className="h-4 w-4 text-white" />
+                        </a>
+                      )}
+                      {(prestador.web || prestador.website) && normalizeSocialUrl(prestador.web || prestador.website) && (
+                        <a
+                          href={normalizeSocialUrl(prestador.web || prestador.website)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Visitar sitio web"
+                          title="Sitio web"
+                          className="w-10 h-10 rounded-full bg-indigo-600 flex items-center justify-center hover:scale-110 transition-all duration-300 shadow-sm"
+                        >
+                          <Globe className="h-4 w-4 text-white" />
                         </a>
                       )}
                       {prestador.whatsapp && (

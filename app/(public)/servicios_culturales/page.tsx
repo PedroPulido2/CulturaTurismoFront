@@ -6,6 +6,7 @@ import { Search, X, SlidersHorizontal, Palette } from "lucide-react"
 import { apiUrl } from "@/lib/api"
 import {
   getCulturalServicesPage,
+  fetchAllCulturalServices,
   type CulturalService,
   type ArtisticArea,
   type TipoServicio,
@@ -36,6 +37,56 @@ export default function CulturalServicesPublicPage() {
   const listRef = useRef<HTMLDivElement>(null)
 
   const { showAlert } = useAlert()
+
+  // Pool aleatorio: sin búsqueda ni filtros se muestra todo mezclado.
+  // Se (re)mezcla al cambiar búsqueda/filtros; paginar o cambiar perPage
+  // solo rebana el mismo pool (no remezcla).
+  const poolActivo =
+    !debouncedSearch.trim() &&
+    selectedArea === null &&
+    selectedTipo === null &&
+    selectedPublico === null
+  const [pool, setPool] = useState<CulturalService[]>([])
+
+  useEffect(() => {
+    if (!poolActivo) {
+      setPool([])
+      return
+    }
+    let cancelled = false
+    const cargarPool = async () => {
+      try {
+        setIsLoading(true)
+        setError(null)
+        setServices([])
+        setMeta(EMPTY_META)
+        const all = await fetchAllCulturalServices()
+        if (cancelled) return
+        // Fisher-Yates
+        const mezclados = [...all]
+        for (let i = mezclados.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1))
+          ;[mezclados[i], mezclados[j]] = [mezclados[j], mezclados[i]]
+        }
+        setPool(mezclados)
+        setCurrentPage((prev) => (prev === 1 ? prev : 1))
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setPool([])
+          const msg = err instanceof Error ? err.message : "No se pudieron obtener los servicios culturales de Sogamoso."
+          setError(msg)
+          showAlert("error", "Error", msg)
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false)
+      }
+    }
+    void cargarPool()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [poolActivo, debouncedSearch, selectedArea, selectedTipo, selectedPublico])
 
   const scrollToList = () => {
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
@@ -72,7 +123,19 @@ export default function CulturalServicesPublicPage() {
 
   // Contrato B: 1 query paginada por cambio (?search=&ids=&page=&per_page=).
   // El back filtra en nombre/biografia + ids exactos ANTES del paginate().
+  // Con pool aleatorio activo solo se rebana por página (el otro efecto carga y mezcla).
   useEffect(() => {
+    if (poolActivo) {
+      if (pool.length === 0) return
+      setServices(pool.slice((currentPage - 1) * perPage, currentPage * perPage))
+      setMeta({
+        current_page: currentPage,
+        per_page: perPage,
+        total: pool.length,
+        last_page: Math.max(1, Math.ceil(pool.length / perPage)),
+      })
+      return
+    }
     let cancelled = false
     const loadPage = async () => {
       try {
@@ -100,7 +163,7 @@ export default function CulturalServicesPublicPage() {
     }
     loadPage()
     return () => { cancelled = true }
-  }, [currentPage, perPage, debouncedSearch, selectedArea, selectedTipo, selectedPublico, showAlert])
+  }, [currentPage, perPage, debouncedSearch, selectedArea, selectedTipo, selectedPublico, showAlert, poolActivo, pool])
 
   // Sin filtro en cliente: el back ya filtró antes del paginate().
   const filteredServices = services

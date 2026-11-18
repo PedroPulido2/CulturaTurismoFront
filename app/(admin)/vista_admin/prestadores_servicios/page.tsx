@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Search, Plus, Pencil, Trash2, MapPin, ImageIcon, Star, Phone, Loader2 } from "lucide-react"
 import { Guia } from "../prestadores_servicios/types"
-import { fetchPrestadoresPageAdmin, mapHotelItem, mapRestaurantItem, mapAgencyItem, mapGuiaItem, getPrestadorDetail, getGuiaDetail, savePrestadorService, saveGuiaService, deletePrestadorService, deleteGuiaService, togglePrestadorVisibilityService, toggleGuiaVisibilityService } from "./controlador-general"
+import { fetchPrestadoresPageAdmin, fetchAllItems, mapHotelItem, mapRestaurantItem, mapAgencyItem, mapGuiaItem, getPrestadorDetail, getGuiaDetail, savePrestadorService, saveGuiaService, deletePrestadorService, deleteGuiaService, togglePrestadorVisibilityService, toggleGuiaVisibilityService } from "./controlador-general"
 import { Switch } from "@/components/ui/switch"
 import type { Prestador } from "../prestadores_servicios/types"
 import { useAlert } from "@/components/global-alert"
@@ -121,21 +121,23 @@ export default function AdminPrestadoresPage() {
         return { ids, total: items.length, visible, hidden }
     }
 
-    // Estadísticas globales (4 resúmenes en paralelo). Se cachean 60s:
+    // Estadísticas globales (4 barridos completos en paralelo, uno por tab).
+    // Cada barrido recorre todas las páginas: el consecutivo sugerido al crear
+    // es uno más que el último ID de TODA la tabla. Se cachean 60s:
     // las mutaciones usan loadSummaries (fresco + invalida).
     const fetchSummaries = useCallback(async () => {
         try {
             const [hot, res, age, gui] = await Promise.all([
-                fetchPrestadoresPageAdmin("hotel", { page: 1, perPage: 50 }),
-                fetchPrestadoresPageAdmin("restaurant", { page: 1, perPage: 50 }),
-                fetchPrestadoresPageAdmin("agency", { page: 1, perPage: 50 }),
-                fetchPrestadoresPageAdmin("guide", { page: 1, perPage: 50 }),
+                fetchAllItems("hotel"),
+                fetchAllItems("restaurant"),
+                fetchAllItems("agency"),
+                fetchAllItems("guide"),
             ])
             setSummaries({
-                Hotel: summarizeTab("hotel", hot.data),
-                Restaurante: summarizeTab("restaurant", res.data),
-                Agencia: summarizeTab("agency", age.data),
-                Guia: summarizeTab("guide", gui.data),
+                Hotel: summarizeTab("hotel", hot),
+                Restaurante: summarizeTab("restaurant", res),
+                Agencia: summarizeTab("agency", age),
+                Guia: summarizeTab("guide", gui),
             })
         } catch {
             // Resúmenes opcionales: se usa el respaldo por página.
@@ -464,8 +466,8 @@ export default function AdminPrestadoresPage() {
         return {
             nextIds: {
                 Hotel: nextNum(/^HOT-(\d+)$/i, hotelIds),
-                Restaurante: nextNum(/^RES-(\d+)$/i, restoIds),
-                Agencia: nextNum(/^AGE-(\d+)$/i, ageIds),
+                Restaurante: nextNum(/^REST-(\d+)$/i, restoIds),
+                Agencia: nextNum(/^AG-(\d+)$/i, ageIds),
                 Guia: nextNum(/^GUI-(\d+)$/i, guiaIds),
             },
             existingIds: { Hotel: hotelIds, Restaurante: restoIds, Agencia: ageIds, Guia: guiaIds },

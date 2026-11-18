@@ -84,7 +84,7 @@ export function HotelForm({ hotel, nextIdNum, existingIds, onBack, onSave }: Hot
         calificacion_salud: hotel?.calificacion_salud,
         visita_inspeccion_turismo: !!hotel?.visita_inspeccion_turismo,
 
-        observaciones: hotel?.observaciones || "",
+        observaciones: hotel?.observaciones || (hotel as any)?.observacion || (hotel as any)?.descripcion || "",
 
         instagram: hotel?.instagram || "",
         facebook: hotel?.facebook || "",

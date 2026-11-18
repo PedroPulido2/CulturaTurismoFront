@@ -152,7 +152,7 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
                 ...data,
                 id_tipo_cocina: Number(data.id_tipo_cocina),
                 categoria: "Restaurante" as const,
-                ...(restaurante ? {} : { pkId: `RES-${idNum.trim().padStart(3, "0")}` }),
+                ...(restaurante ? {} : { pkId: `REST-${idNum.trim().padStart(3, "0")}` }),
                 latitud: coords?.lat ?? null,
                 longitud: coords?.lng ?? null,
                 imageFiles: newImages.map((img) => img.file),

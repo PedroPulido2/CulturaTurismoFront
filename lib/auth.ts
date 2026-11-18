@@ -332,6 +332,76 @@ export async function changePassword(payload: ChangePasswordPayload) {
   return data;
 }
 
+export type TokenPasswordPayload = {
+  token: string;
+  password: string;
+  password_confirmation: string;
+};
+
+/** POST /password/activar (público): activa la cuenta con el token del correo (un solo uso, 24 h). */
+export async function activarCuenta(payload: TokenPasswordPayload) {
+  const response = await fetch(apiUrl("/password/activar"), {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await readJsonResponse(response);
+
+  if (!response.ok) {
+    throw new Error(getResponseMessage(data, "El enlace es inválido o expiró. Solicita un nuevo correo de activación."));
+  }
+
+  return data;
+}
+
+/** POST /password/restablecer (público): restablece la contraseña y desbloquea cuentas bloqueadas. */
+export async function restablecerPassword(payload: TokenPasswordPayload) {
+  const response = await fetch(apiUrl("/password/restablecer"), {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await readJsonResponse(response);
+
+  if (!response.ok) {
+    throw new Error(getResponseMessage(data, "El enlace es inválido o expiró. Solicita una nueva recuperación."));
+  }
+
+  return data;
+}
+
+/** POST /password/olvide (público): siempre responde genérico, no revela si el correo existe. */
+export async function solicitarRecuperacion(correo: string) {
+  const response = await fetch(apiUrl("/password/olvide"), {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ correo }),
+  });
+  const data = await readJsonResponse(response);
+
+  if (!response.ok) {
+    throw new Error(getResponseMessage(data, "Ocurrió un error al procesar la solicitud. Inténtalo nuevamente."));
+  }
+
+  return data;
+}
+
+/** POST /password/reenviar-activacion (público): reenvía el correo de activación. */
+export async function reenviarActivacion(correo: string) {
+  const response = await fetch(apiUrl("/password/reenviar-activacion"), {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ correo }),
+  });
+  const data = await readJsonResponse(response);
+
+  if (!response.ok) {
+    throw new Error(getResponseMessage(data, "Ocurrió un error al procesar la solicitud. Inténtalo nuevamente."));
+  }
+
+  return data;
+}
+
 export function saveSession(
   token: string | null,
   profile: AuthProfile | null,

@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation"
 import { Search, Hotel, Utensils, BriefcaseBusiness, UserRound, X, SlidersHorizontal, Sparkles, Building2 } from "lucide-react"
 
 import { ProviderCard, type Provider } from "@/app/(public)/prestadores_servicios/provider-card"
-import { fetchHotelesRecomendados, fetchProvidersPage, PRESTADOR_ENDPOINTS, type PrestadorTab } from "@/lib/prestadores"
+import { fetchHotelesRecomendados, fetchProvidersPage, fetchAllProviders, PRESTADOR_ENDPOINTS, type PrestadorTab } from "@/lib/prestadores"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 import { Paginator, PerPageSelector } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
@@ -92,6 +92,55 @@ function PrestadoresContent() {
   const [selectedTipoPublico, setSelectedTipoPublico] = useState<string>("all")
   const debouncedSearch = useDebouncedValue(searchQuery, 400)
 
+  // Pool aleatorio de guías: solo tab "guias" sin búsqueda ni filtros.
+  // Se (re)mezcla al entrar al tab o cambiar búsqueda/filtros; paginar o
+  // cambiar perPage solo rebana el mismo pool (no remezcla).
+  const guiaPoolActive =
+    selectedCategory === "guias" &&
+    !debouncedSearch.trim() &&
+    selectedEspecialidad === "all" &&
+    selectedDisponibilidad === "all" &&
+    selectedTipoPublico === "all"
+  const [guiasPool, setGuiasPool] = useState<Provider[]>([])
+
+  useEffect(() => {
+    if (!guiaPoolActive) {
+      setGuiasPool([])
+      return
+    }
+    let cancelled = false
+    const cargarPool = async () => {
+      try {
+        setIsLoading(true)
+        setError(null)
+        setProviders([])
+        setMetas((prev) => ({ ...prev, guias: EMPTY_META }))
+        const all = await fetchAllProviders("guias")
+        if (cancelled) return
+        // Fisher-Yates
+        const mezclados = [...all]
+        for (let i = mezclados.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1))
+          ;[mezclados[i], mezclados[j]] = [mezclados[j], mezclados[i]]
+        }
+        setGuiasPool(mezclados)
+        setPages((prev) => (prev.guias === 1 ? prev : { ...prev, guias: 1 }))
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setGuiasPool([])
+          setError(err instanceof Error ? err.message : "Error de conexión con el servidor municipal.")
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false)
+      }
+    }
+    void cargarPool()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guiaPoolActive, debouncedSearch, selectedEspecialidad, selectedDisponibilidad, selectedTipoPublico])
+
   /* Catálogos públicos (sin token) para los filtros exactos */
   useEffect(() => {
     let cancelled = false
@@ -130,6 +179,22 @@ function PrestadoresContent() {
   // hotel: search(nombre) · restaurant: +id_tipo_cocina · agency: +id_tipo_agencia
   // guide: +id_especialidad/id_disponibilidad/id_tipo_publico. Nunca is_visible.
   useEffect(() => {
+    // Pool aleatorio de guías: solo se rebana por página (el otro efecto
+    // carga y mezcla). Si el pool aún está vacío, ese efecto maneja loading/error.
+    if (guiaPoolActive) {
+      if (guiasPool.length === 0) return
+      setProviders(guiasPool.slice((currentPage - 1) * perPage, currentPage * perPage))
+      setMetas((prev) => ({
+        ...prev,
+        guias: {
+          current_page: currentPage,
+          per_page: perPage,
+          total: guiasPool.length,
+          last_page: Math.max(1, Math.ceil(guiasPool.length / perPage)),
+        },
+      }))
+      return
+    }
     let cancelled = false
 
     const fetchPrestadores = async () => {
@@ -163,7 +228,7 @@ function PrestadoresContent() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCategory, currentPage, perPage, debouncedSearch, selectedTipoCocina, selectedTipoAgencia, selectedEspecialidad, selectedDisponibilidad, selectedTipoPublico])
+  }, [selectedCategory, currentPage, perPage, debouncedSearch, selectedTipoCocina, selectedTipoAgencia, selectedEspecialidad, selectedDisponibilidad, selectedTipoPublico, guiaPoolActive, guiasPool])
 
   // Al cambiar search (debounced), tab o filtro exacto → page=1 de ese tab + scroll.
   useEffect(() => {

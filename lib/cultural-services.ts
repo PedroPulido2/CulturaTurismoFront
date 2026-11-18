@@ -315,6 +315,20 @@ export async function getCulturalServicesPage(opts?: {
   };
 }
 
+/** Barrido público completo (todas las páginas de 50, tope 40) para
+ * orden aleatorio en la vitrina: se mezcla en cliente y se pagina localmente. */
+export async function fetchAllCulturalServices(): Promise<CulturalService[]> {
+  const all: CulturalService[] = [];
+  const MAX_PAGES = 40;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const paged = await getCulturalServicesPage({ page, perPage: 50 });
+    if (!Array.isArray(paged.data) || paged.data.length === 0) break;
+    all.push(...paged.data);
+    if (paged.meta.last_page > 0 && page >= paged.meta.last_page) break;
+  }
+  return all;
+}
+
 /** Compat: lista completa legacy (admin sin paginar). Preferir getCulturalServicesPage. */
 export async function getCulturalServices(opts?: { isVisible?: boolean; page?: number; perPage?: number }): Promise<CulturalService[]> {
   const paged = await getCulturalServicesPage({ ...opts, admin: true });

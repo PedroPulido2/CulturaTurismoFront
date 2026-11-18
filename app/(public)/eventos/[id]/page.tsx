@@ -39,6 +39,7 @@ import {
   EVENT_FALLBACK_IMAGE,
 } from "@/lib/events"
 import { cn } from "@/lib/utils"
+import { extractCoords } from "@/lib/coordenadas"
 
 function toPublicStatus(status: EventRecord["estado"]): EventStatus {
   if (status === "Cancelado") return "cancelled"
@@ -205,6 +206,21 @@ export default function EventDetailPage() {
       ? `${event.nombre}, ${event.direccion}, Sogamoso, Boyacá`
       : `${event.nombre || "Sogamoso"}, Boyacá`
   }, [event])
+
+  // Coordenadas exactas del pin marcado en el admin (top-level o direccion.{latitud,longitud});
+  // sin coords se cae al fallback por texto (zona aproximada, sin pin exacto).
+  const coordsDetalle = useMemo(() => extractCoords(event), [event])
+  const hasCoords = coordsDetalle !== null
+  const mapaEmbedUrl = useMemo(() => {
+    if (!event) return ""
+    if (coordsDetalle) {
+      return `https://www.google.com/maps?q=${coordsDetalle.lat},${coordsDetalle.lng}&z=17&hl=es&output=embed`
+    }
+    return `https://www.google.com/maps?q=${encodeURIComponent(ubicacionBusqueda)}&output=embed`
+  }, [event, coordsDetalle, ubicacionBusqueda])
+  const comoLlegarUrl = hasCoords && coordsDetalle
+    ? `https://www.google.com/maps/dir/?api=1&destination=${coordsDetalle.lat},${coordsDetalle.lng}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacionBusqueda)}`
 
   // Galería formateada para ImageGallery
   // Portada: url_foto (event.imageUrl/urlFotoOriginal) + fotos[].
@@ -450,14 +466,7 @@ export default function EventDetailPage() {
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    window.open(
-                      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                        ubicacionBusqueda
-                      )}`,
-                      "_blank"
-                    )
-                  }
+                  onClick={() => window.open(comoLlegarUrl, "_blank")}
                   className="inline-flex items-center gap-2 rounded-xl bg-[#6b1d1d] hover:bg-[#8b2d2d] px-5 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-wider text-white shadow-lg transition-all duration-300 hover:scale-105"
                 >
                   <Navigation className="h-4 w-4" />
@@ -519,9 +528,19 @@ export default function EventDetailPage() {
 
             {/* 3. Ubicación Interactiva Google Maps */}
             <section className="rounded-3xl border border-gray-100 bg-white p-8 shadow-sm">
-              <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+              <div className="mb-4 inline-flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                 <MapPin className="h-4 w-4 text-[#e1bd45]" />
                 <span>Geolocalización</span>
+                {hasCoords && coordsDetalle && (
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold normal-case tracking-normal text-emerald-700">
+                    Ubicación exacta · {coordsDetalle.lat}, {coordsDetalle.lng}
+                  </span>
+                )}
+                {!hasCoords && (
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold normal-case tracking-normal text-amber-700">
+                    Ubicación aproximada
+                  </span>
+                )}
               </div>
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center mb-6">
                 <div>
@@ -534,14 +553,7 @@ export default function EventDetailPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    window.open(
-                      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                        ubicacionBusqueda
-                      )}`,
-                      "_blank"
-                    )
-                  }
+                  onClick={() => window.open(comoLlegarUrl, "_blank")}
                   className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:bg-[#6b1d1d] hover:text-white"
                 >
                   <ExternalLink className="h-4 w-4" />
@@ -556,9 +568,7 @@ export default function EventDetailPage() {
                   height="100%"
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"
-                  src={`https://www.google.com/maps?q=${encodeURIComponent(
-                    ubicacionBusqueda
-                  )}&output=embed`}
+                  src={mapaEmbedUrl}
                   className="w-full h-full border-0"
                 />
               </div>

@@ -10,29 +10,50 @@ import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { useLang, translate } from "@/lib/i18n"
 
-const CONTACT_EMAIL = "turismo@sogamoso.gov.co"
+const CONTACT_EMAIL = "panonimous02@gmail.com"
 
 const socialLinks = [
-  { icon: Facebook, href: "#", label: "Facebook" },
-  { icon: Instagram, href: "#", label: "Instagram" },
-  { icon: Twitter, href: "#", label: "Twitter" },
-  { icon: Youtube, href: "#", label: "YouTube" },
+  { icon: Facebook, href: "https://www.facebook.com/share/18Ts9CL5L1/?mibextid=wwXIfr", label: "Facebook" },
+  { icon: Instagram, href: "https://www.instagram.com/alcaldiadesogamoso?gwpx=MWwwZ3dqZ2F2eHpubw==", label: "Instagram" },
 ]
 
 function ContactModal({ onClose, t }: { onClose: () => void; t: (k: string) => string }) {
   const [form, setForm] = useState({ nombre: "", correo: "", asunto: "", mensaje: "" })
   const [sent, setSent] = useState(false)
+  const [sending, setSending] = useState(false)
 
   const update = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }))
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const subject = encodeURIComponent(form.asunto || t("footer.defaultSubject"))
-    const body = encodeURIComponent(
-      `Nombre: ${form.nombre}\nCorreo: ${form.correo}\n\n${form.mensaje}`
-    )
-    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`
-    setSent(true)
+    setSending(true)
+    try {
+      // Envío directo al correo de contacto (FormSubmit AJAX, sin backend).
+      // NOTA: el primer envío exige activar la dirección desde el correo
+      // de confirmación que FormSubmit manda a CONTACT_EMAIL.
+      const response = await fetch(`https://formsubmit.co/ajax/${CONTACT_EMAIL}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          nombre: form.nombre,
+          email: form.correo,
+          asunto: form.asunto || t("footer.defaultSubject"),
+          mensaje: form.mensaje,
+        }),
+      })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      setSent(true)
+    } catch {
+      // Respaldo: abrir el cliente de correo como antes.
+      const subject = encodeURIComponent(form.asunto || t("footer.defaultSubject"))
+      const body = encodeURIComponent(
+        `Nombre: ${form.nombre}\nCorreo: ${form.correo}\n\n${form.mensaje}`
+      )
+      window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`
+      setSent(true)
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -117,12 +138,12 @@ function ContactModal({ onClose, t }: { onClose: () => void; t: (k: string) => s
             </div>
 
             <div className="flex justify-end gap-2 pt-1">
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose} disabled={sending}>
                 {t("footer.cancel")}
               </Button>
-              <Button type="submit" className="gap-2 bg-[#60150F] text-white hover:bg-[#7a1a12]">
+              <Button type="submit" disabled={sending} className="gap-2 bg-[#60150F] text-white hover:bg-[#7a1a12] disabled:opacity-60">
                 <Send className="size-4" />
-                {t("footer.send")}
+                {sending ? t("footer.sending") : t("footer.send")}
               </Button>
             </div>
           </form>
@@ -163,6 +184,7 @@ export function Footer() {
                   alt="Logo Sogamoso"
                   width={250}
                   height={250}
+                  loading="lazy"
                   className="transition-transform duration-300 group-hover:rotate-8"
                 />
               </Link>
@@ -175,13 +197,13 @@ export function Footer() {
                   <Phone className="h-4 w-4" />
                   +57 (8) 678 0000
                 </a>
-                <a href="mailto:turismo@sogamoso.gov.co" className="flex items-center gap-2 text-sm text-background/70 transition-colors hover:text-gold">
+                <a href="mailto:culturaypatrimonio@sogamoso-boyaca.gov.co" className="flex items-center gap-2 text-sm text-background/70 transition-colors hover:text-gold">
                   <Mail className="h-4 w-4" />
-                  culturaypatrimomio@sogamoso-boyaca.gov.co
+                  culturaypatrimonio@sogamoso-boyaca.gov.co
                 </a>
                 <div className="flex items-start gap-2 text-sm text-background/70">
                   <MapPin className="h-4 w-4 shrink-0" />
-                  Calle 11 No. 11-11, Sogamoso, Boyacá
+                  Cra 11 No. 11-11, Sogamoso, Boyacá
                 </div>
               </div>
 

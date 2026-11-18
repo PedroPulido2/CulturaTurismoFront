@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { MuiscaSunIcon } from "@/components/icon-sol"
 import { coverImage } from "@/lib/cover-image"
 import { apiUrl } from "@/lib/api"
-import { getEvents } from "@/lib/events"
+import { fetchAllPublicEvents } from "@/lib/events"
 import { getTourismPage } from "@/lib/tourism"
 import { useLang, translate, dateLocale } from "@/lib/i18n"
 import { ROUTES } from "@/lib/routes"
@@ -112,7 +112,9 @@ function getImage(item: ApiRecord): string {
 }
 
 function getDate(item: ApiRecord): string {
-  return item.fecha_inicio ?? item.fecha_evento ?? item.fecha ?? item.fecha_realizacion ?? item.start_date ?? item.date ?? ""
+  // Los registros normalizados usan fechaInicio/fechaFin (camelCase);
+  // se conservan las variantes legacy por compatibilidad.
+  return item.fechaInicio ?? item.fecha_inicio ?? item.fecha_evento ?? item.fecha ?? item.fecha_realizacion ?? item.start_date ?? item.date ?? ""
 }
 
 function dateValue(value: string): number {
@@ -207,20 +209,25 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true
-    // Endpoint real: GET /event (singular). Antes era "events" y devolvía 404.
-    getEvents({ page: 1, perPage: 10 })
-      .then((paged) => {
-        const items = paged.data as unknown as ApiRecord[]
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
-        const upcoming = items
-          .filter((item) => {
-            const value = getDate(item)
-            return !value || dateValue(value) >= today.getTime()
+    // Vitrina completa (no solo la página 1) para ordenar por proximidad real.
+    fetchAllPublicEvents()
+      .then((records) => {
+        const items = records as unknown as ApiRecord[]
+        // Solo vigentes: en curso o programados (próximos a comenzar).
+        const vigentes = items.filter((item) => {
+          const estado = String(item.estado ?? "")
+          return estado === "En curso" || estado === "Programado"
+        })
+        const ordenados = vigentes
+          .sort((a, b) => {
+            // En curso primero; luego por fecha de inicio más próxima.
+            const aEnCurso = String(a.estado ?? "") === "En curso" ? 0 : 1
+            const bEnCurso = String(b.estado ?? "") === "En curso" ? 0 : 1
+            if (aEnCurso !== bEnCurso) return aEnCurso - bEnCurso
+            return dateValue(getDate(a)) - dateValue(getDate(b))
           })
-          .sort((a, b) => dateValue(getDate(a)) - dateValue(getDate(b)))
           .slice(0, 3)
-        if (active) setEvents(upcoming)
+        if (active) setEvents(ordenados)
       })
       .catch((error) => console.error("Error al cargar eventos:", error))
       .finally(() => { if (active) setEventsLoading(false) })
@@ -395,9 +402,10 @@ export default function HomePage() {
             {events.map((event, index) => {
               const date = formatDate(getDate(event), lang)
               const image = getImage(event) || FALLBACK
+              const eventId = String(event.id ?? event.evento_id ?? "").trim()
               return (
                 <Link
-                  href={ROUTES.eventos}
+                  href={eventId ? `/eventos/${encodeURIComponent(eventId)}` : ROUTES.eventos}
                   key={String(event.id ?? event.evento_id ?? getTitle(event, lang))}
                   className="bg-white border border-gray-200 rounded-2xl shadow-sm text-gray-900 min-w-0 block overflow-hidden"
                 >
@@ -475,8 +483,10 @@ export default function HomePage() {
           </div>
         ) : culturalServices.length ? (
           <div className="grid grid-cols-1 gap-[20px] sm:grid-cols-2 lg:grid-cols-[repeat(3,1fr)]">
-            {culturalServices.map((service) => (
-              <Link href={ROUTES.serviciosCulturales} key={String(service.id ?? service.servicio_id ?? getTitle(service, lang))} className="bg-white border border-gray-200 rounded-2xl shadow-sm text-gray-900 block overflow-hidden">
+            {culturalServices.map((service) => {
+              const serviceId = String(service.id_servicio_cultural ?? service.id ?? service.servicio_id ?? "").trim()
+              return (
+              <Link href={serviceId ? `/servicios_culturales/${encodeURIComponent(serviceId)}` : ROUTES.serviciosCulturales} key={String(service.id ?? service.servicio_id ?? getTitle(service, lang))} className="bg-white border border-gray-200 rounded-2xl shadow-sm text-gray-900 block overflow-hidden">
                 <div className="h-[225px] relative overflow-hidden bg-gray-100">
                   <ImageWithFallback src={getImage(service) || FALLBACK} alt={getTitle(service, lang)} className="w-full h-full object-cover" />
                   <span className="absolute left-[16px] bottom-[16px] px-[11px] py-[8px] rounded-md text-white bg-[#6b1d1d]/90 text-[.65rem] tracking-[.1em] uppercase">{t("home.cultureExpBadge")}</span>
@@ -488,7 +498,8 @@ export default function HomePage() {
                   <span className="inline-flex items-center gap-[8px] mt-[12px] text-[#6b1d1d] font-bold text-[.82rem]">{t("home.cultureCta")} <ArrowRight size={16} /></span>
                 </div>
               </Link>
-            ))}
+              )
+            })}
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center gap-[13px] p-[55px_20px] text-center text-gray-500 border border-dashed border-gray-200 rounded-2xl bg-white">
