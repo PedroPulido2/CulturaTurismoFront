@@ -444,6 +444,42 @@ export function clearSession() {
   localStorage.removeItem("token");
 }
 
+/**
+ * Cierre de sesión con rastro en auditoría: llama POST /logout con el Bearer
+ * ANTES de borrar el token local. El 200 confirma LOGOUT_EXITOSO en GET /logs
+ * (módulo Auth). Sin token el back responde 401; con token expirado el middleware
+ * responde 401 sin auditar. Como el JWT es stateless con TTL de 12h, el borrado
+ * del token en cliente es lo que efectivamente cierra la sesión; el endpoint
+ * aporta el rastro. Nunca lanza: siempre limpia la sesión local.
+ */
+export async function logout(): Promise<{ audited: boolean }> {
+  let token: string | null = null;
+  try {
+    token = getStoredToken();
+  } catch {
+    token = null;
+  }
+
+  if (token) {
+    try {
+      const response = await fetch(apiUrl("/logout"), {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      clearSession();
+      return { audited: response.ok };
+    } catch {
+      // Sin red u otro fallo: igual se cierra la sesión local.
+    }
+  }
+
+  clearSession();
+  return { audited: false };
+}
+
 export function getProfileName(profile: AuthProfile | null) {
   if (!profile) {
     return "Administrador";

@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { useLang, translate } from "@/lib/i18n"
 
-const CONTACT_EMAIL = "panonimous02@gmail.com"
+const CONTACT_EMAIL = "culturaypatrimonio@sogamoso-boyaca.gov.co"
 
 const socialLinks = [
   { icon: Facebook, href: "https://www.facebook.com/share/18Ts9CL5L1/?mibextid=wwXIfr", label: "Facebook" },

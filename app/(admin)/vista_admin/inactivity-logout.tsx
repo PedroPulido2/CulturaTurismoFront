@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { ROUTES } from "@/lib/routes"
-import { clearSession } from "@/lib/auth"
+import { logout as authLogout } from "@/lib/auth"
 
 const INACTIVITY_LIMIT_MS = 5 * 60 * 1000
 
@@ -25,15 +25,15 @@ export function InactivityLogout() {
   const router = useRouter()
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const logout = useCallback(() => {
-    clearSession()
+  const handleLogout = useCallback(async () => {
+    await authLogout()
     router.replace(ROUTES.autenticacion)
   }, [router])
 
   const resetTimer = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(logout, INACTIVITY_LIMIT_MS)
-  }, [logout])
+    timerRef.current = setTimeout(handleLogout, INACTIVITY_LIMIT_MS)
+  }, [handleLogout])
 
   useEffect(() => {
     resetTimer()

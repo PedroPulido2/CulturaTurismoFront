@@ -7,7 +7,7 @@ import { AdminHeader } from "./vista_admin/admin-header"
 import { MobileSidebar } from "./vista_admin/mobile-sidebar"
 import { ROUTES } from "@/lib/routes"
 import { PerfilDialog } from "./vista_admin/perfil-dialog"
-import { AuthProfile, canAccessAdmin, clearSession, getAllowedAdminSections, getProfileModulos, getProfileName, getProfileRole, getStoredProfile, getStoredToken, isSuperAdmin } from "@/lib/auth"
+import { AuthProfile, canAccessAdmin, clearSession, getAllowedAdminSections, getProfileModulos, getProfileName, getProfileRole, getStoredProfile, getStoredToken, isSuperAdmin, logout } from "@/lib/auth"
 import { gdriveUrl } from "@/lib/events"
 import ServiciosCulturalesPage from "./vista_admin/servicios_culturales/page"
 import UsuariosPage from "./vista_admin/usuarios/page"
@@ -151,7 +151,7 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
 
         if (!isConfirmed) return
 
-        clearSession()
+        await logout()
         router.replace(ROUTES.autenticacion)
     }
 
