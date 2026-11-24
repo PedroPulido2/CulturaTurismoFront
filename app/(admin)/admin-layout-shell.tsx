@@ -15,6 +15,7 @@ import LogsAdminPage from "./vista_admin/logs/page"
 import AdminTourismPage from "./vista_admin/atracciones/controlador"
 import AdminPrestadoresPage from "./vista_admin/prestadores_servicios/page"
 import EventosAdmin from "./vista_admin/eventos/page"
+import GestorArchivosPage from "./vista_admin/archivos/page"
 import { BienvenidaAdmin } from "./vista_admin/bienvenida"
 import { InactivityLogout } from "./vista_admin/inactivity-logout"
 
@@ -63,7 +64,7 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
         let initial: string
         try {
             const saved = sessionStorage.getItem(ADMIN_ACTIVE_ITEM_KEY)
-            initial = saved && (saved === "bienvenida" || initialSections.includes(saved))
+            initial = saved && (saved === "bienvenida" || saved === "archivos" || initialSections.includes(saved))
                 ? saved
                 : (initialSections.length > 0 ? "bienvenida" : "sin-permisos")
         } catch {
@@ -119,7 +120,8 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
     const canOpenUserManagement = isSuperAdmin(profile)
 
     const handleNavigate = (item: string) => {
-        if (item !== "bienvenida" && !allowedSections.includes(item)) {
+        // "archivos" es visible para todo logueado con acceso admin (no depende de módulos).
+        if (item !== "bienvenida" && item !== "archivos" && !allowedSections.includes(item)) {
             return
         }
 
@@ -135,7 +137,7 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
     // permitida, se vuelve a bienvenida para no mostrar un módulo denegado.
     useEffect(() => {
         if (isCheckingSession) return
-        if (activeItem !== "bienvenida" && activeItem !== "sin-permisos" && !allowedSections.includes(activeItem)) {
+        if (activeItem !== "bienvenida" && activeItem !== "archivos" && activeItem !== "sin-permisos" && !allowedSections.includes(activeItem)) {
             setActiveItem(allowedSections.length > 0 ? "bienvenida" : "sin-permisos")
         }
     }, [allowedSections.join("|"), isCheckingSession]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -178,6 +180,9 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
                 return allowedSections.includes("events") ? <EventosAdmin /> : <AccessDenied />
             case "cultural-services":
                 return allowedSections.includes("cultural-services") ? <ServiciosCulturalesPage /> : <AccessDenied />
+            case "archivos":
+                // Visible para todo logueado con acceso admin (no depende de módulos).
+                return <GestorArchivosPage />
             case "sin-permisos":
                 return <SinPermisos />
             default:

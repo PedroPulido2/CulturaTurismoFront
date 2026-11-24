@@ -9,6 +9,7 @@ import {
   Home,
   UserCog,
   ScrollText,
+  FolderOpen,
 } from "lucide-react"
 import { getProfileName, getProfileRole, type AuthProfile } from "@/lib/auth"
 import { cn } from "@/lib/utils"
@@ -89,8 +90,23 @@ export function BienvenidaAdmin({ profile, allowedSections, isSuperadmin = false
       allowedSections.includes(section.key) && (!section.superadminOnly || isSuperadmin)
   )
 
-  const today = new Intl.DateTimeFormat("es-CO", {
-    weekday: "long",
+  // El Gestor de Archivos es visible para todo logueado con acceso admin
+  // (no depende de módulos): se agrega tras las secciones por módulo.
+  const tarjetas: WelcomeSection[] =
+    visibleSections.length > 0
+      ? [
+          ...visibleSections,
+          {
+            key: "archivos",
+            title: "Gestor de Archivos",
+            description: "Carpetas y archivos privados del backend",
+            icon: FolderOpen,
+            iconClass: "bg-amber-100 text-amber-700",
+          },
+        ]
+      : visibleSections;
+
+  const today = new Intl.DateTimeFormat("es-CO", {    weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -152,10 +168,10 @@ export function BienvenidaAdmin({ profile, allowedSections, isSuperadmin = false
       {/* Accesos directos a los módulos permitidos */}
       <div>
         <h2 className="mb-4 text-sm font-bold uppercase tracking-wider text-gray-500">
-          Tus módulos ({visibleSections.length})
+          Tus módulos ({tarjetas.length})
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {visibleSections.map((section) => {
+          {tarjetas.map((section) => {
             const Icon = section.icon
             return (
               <button
