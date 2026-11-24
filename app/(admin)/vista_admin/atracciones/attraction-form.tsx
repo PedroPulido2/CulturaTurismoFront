@@ -340,7 +340,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
     if (!formData.description.trim()) newErrors.description = true
     if (!formData.category) newErrors.category = true
     if (!formData.address.trim()) newErrors.address = true
-    if (!String(formData.phone || "").trim()) newErrors.phone = true
+    // El teléfono es opcional: varios atractivos no tienen número telefónico.
     // La ubicación en el mapa es obligatoria: sin punto marcado no se guarda.
     if (!coords) newErrors.mapa = true
 
@@ -425,9 +425,9 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
       <div className="relative bg-gradient-to-br from-[#651b1b] via-[#842828] to-[#b83d3d] p-6 overflow-hidden">
         <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
         <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
-        <div className="flex justify-between items-center relative z-10">
-          <div>
-            <h2 className="text-3xl font-bold text-white flex items-center gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center relative z-10">
+          <div className="min-w-0">
+            <h2 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-2 break-words">
               <Landmark className="h-7 w-7" />
               {attraction ? "Editar Atractivo" : "Nuevo Atractivo"}
             </h2>
@@ -440,7 +440,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
           <Button
             type="button"
             onClick={onBack}
-            className="bg-white/10 hover:bg-white/20 text-white rounded-xl"
+            className="bg-white/10 hover:bg-white/20 text-white rounded-xl shrink-0 self-start sm:self-center"
           >
             <ArrowLeft className="w-4 h-4 mr-2" />
             Volver
@@ -584,7 +584,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
             <div className="space-y-2">
               <Label htmlFor="phone" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
                 <Phone className="h-4 w-4 text-[#6b1d1d]" />
-                Teléfono <span className="text-red-500">*</span>
+                Teléfono <span className="text-xs font-normal text-gray-400">(opcional)</span>
               </Label>
               <Input
                 id="phone"
@@ -717,7 +717,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
           {/* Dropzone */}
           <div
             onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}
-            className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors ${dragActive ? "border-[#10b981] bg-[#10b981]/5" : "border-gray-300 hover:border-gray-400"}`}
+            className={`relative border-2 border-dashed rounded-lg p-6 sm:p-8 text-center transition-colors ${dragActive ? "border-[#10b981] bg-[#10b981]/5" : "border-gray-300 hover:border-gray-400"}`}
           >
             <input
               type="file" multiple accept="image/*" onChange={handleFileSelect}
@@ -756,7 +756,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                         <Star className="h-2.5 w-2.5 fill-white" /> Portada
                       </div>
                     )}
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
+                    <div className="absolute inset-0 bg-black/40 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
                       <button
                         type="button"
                         onClick={() => removeExistingImage(img.id_foto)}
@@ -789,7 +789,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                       alt={`Preview nueva ${index + 1}`}
                       className="w-full h-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
+                    <div className="absolute inset-0 bg-black/40 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
                       <button
                         type="button"
                         onClick={() => removeNewImage(image.id)}
@@ -809,9 +809,9 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
         </section>
 
         {/* Form Actions */}
-        <div className="flex items-center justify-end gap-4 pt-6 border-t border-gray-200">
-          <Button type="button" variant="outline" onClick={onBack}>Cancelar</Button>
-          <Button type="submit" disabled={isSubmitting} className="bg-[#10b981] hover:bg-[#059669] text-white min-w-[140px]">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 sm:gap-4 pt-6 border-t border-gray-200">
+          <Button type="button" variant="outline" onClick={onBack} className="w-full sm:w-auto">Cancelar</Button>
+          <Button type="submit" disabled={isSubmitting} className="bg-[#10b981] hover:bg-[#059669] text-white sm:min-w-[140px] w-full sm:w-auto">
             {isSubmitting ? (
               <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Guardando...</>
             ) : (

@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { useLang, translate } from "@/lib/i18n"
+import { apiUrl } from "@/lib/api"
 
 const CONTACT_EMAIL = "culturaypatrimonio@sogamoso-boyaca.gov.co"
 
@@ -21,36 +22,40 @@ function ContactModal({ onClose, t }: { onClose: () => void; t: (k: string) => s
   const [form, setForm] = useState({ nombre: "", correo: "", asunto: "", mensaje: "" })
   const [sent, setSent] = useState(false)
   const [sending, setSending] = useState(false)
+  const [error, setError] = useState(false)
 
-  const update = (k: keyof typeof form, v: string) => setForm((p) => ({ ...p, [k]: v }))
+  const update = (k: keyof typeof form, v: string) => {
+    setForm((p) => ({ ...p, [k]: v }))
+    if (error) setError(false)
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSending(true)
+    setError(false)
     try {
-      // Envío directo al correo de contacto (FormSubmit AJAX, sin backend).
-      // NOTA: el primer envío exige activar la dirección desde el correo
-      // de confirmación que FormSubmit manda a CONTACT_EMAIL.
-      const response = await fetch(`https://formsubmit.co/ajax/${CONTACT_EMAIL}`, {
+      // Envío a través del backend (POST /api/contacto), que remite el
+      // mensaje a culturaypatrimonio@sogamoso-boyaca.gov.co.
+      const response = await fetch(apiUrl("/contacto"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
-          nombre: form.nombre,
-          email: form.correo,
-          asunto: form.asunto || t("footer.defaultSubject"),
-          mensaje: form.mensaje,
+          nombre: form.nombre.trim(),
+          correo: form.correo.trim(),
+          asunto: form.asunto.trim() || t("footer.defaultSubject"),
+          mensaje: form.mensaje.trim(),
         }),
       })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const data = await response.json().catch(() => null)
+      if (!response.ok || !data?.success) {
+        const detalle = data?.errors
+          ? Object.values(data.errors as Record<string, string[]>).flat().join(" ")
+          : null
+        throw new Error(detalle || data?.message || `HTTP ${response.status}`)
+      }
       setSent(true)
     } catch {
-      // Respaldo: abrir el cliente de correo como antes.
-      const subject = encodeURIComponent(form.asunto || t("footer.defaultSubject"))
-      const body = encodeURIComponent(
-        `Nombre: ${form.nombre}\nCorreo: ${form.correo}\n\n${form.mensaje}`
-      )
-      window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`
-      setSent(true)
+      setError(true)
     } finally {
       setSending(false)
     }
@@ -146,6 +151,15 @@ function ContactModal({ onClose, t }: { onClose: () => void; t: (k: string) => s
                 {sending ? t("footer.sending") : t("footer.send")}
               </Button>
             </div>
+
+            {error && (
+              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-800">
+                {t("footer.sendError")}{" "}
+                <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold underline">
+                  {CONTACT_EMAIL}
+                </a>
+              </p>
+            )}
           </form>
         )}
       </div>
@@ -178,25 +192,40 @@ export function Footer() {
           <div className="grid grid-cols-1 gap-8 py-12 sm:grid-cols-2 lg:grid-cols-5 lg:py-16">
             {/* Brand Column */}
             <div className="lg:col-span-2">
-              <Link href="/" className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
+              <Link
+                href="https://www.sogamoso-boyaca.gov.co"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0"
+                aria-label="Alcaldía de Sogamoso (sitio externo)"
+              >
                 <Image
-                  src="/images/LogoEscudoSogamoso.png"
-                  alt="Logo Sogamoso"
-                  width={250}
-                  height={250}
+                  src="/images/LogoEscudoAlcaldiaSogamoso.png"
+                  alt="Escudo Alcaldía de Sogamoso"
+                  width={1258}
+                  height={980}
                   loading="lazy"
-                  className="transition-transform duration-300 group-hover:rotate-8"
+                  className="h-12 w-auto sm:h-14"
                 />
               </Link>
+              <span aria-hidden="true" className="h-12 w-px shrink-0 bg-white/60 sm:h-14" />
+              <Link href="/" className="shrink-0" aria-label="Ir al inicio">
+                <Image
+                  src="/images/LogoSogamoso.png"
+                  alt="Logo Sogamoso"
+                  width={1928}
+                  height={980}
+                  loading="lazy"
+                  className="h-12 w-auto sm:h-14"
+                />
+              </Link>
+            </div>
               <p className="mt-4 max-w-xs text-sm leading-relaxed text-background/70">
                 {t("footer.tagline")}
               </p>
 
               <div className="mt-6 space-y-2">
-                <a href="tel:+5786780000" className="flex items-center gap-2 text-sm text-background/70 transition-colors hover:text-gold">
-                  <Phone className="h-4 w-4" />
-                  +57 (8) 678 0000
-                </a>
                 <a href="mailto:culturaypatrimonio@sogamoso-boyaca.gov.co" className="flex items-center gap-2 text-sm text-background/70 transition-colors hover:text-gold">
                   <Mail className="h-4 w-4" />
                   culturaypatrimonio@sogamoso-boyaca.gov.co

@@ -230,7 +230,7 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
 
       {/* Tabla Principal */}
       <div className="overflow-x-auto">
-        <Table className="table-fixed w-full">
+        <Table className="table-fixed w-full min-w-[640px]">
           <TableHeader>
             <TableRow className="bg-gray-50 hover:bg-gray-50">
               <TableHead className="w-[70px]">Imagen</TableHead>

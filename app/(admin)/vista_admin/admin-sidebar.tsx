@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Image from "next/image"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { MapPin, Users, Palette, Calendar, ChevronLeft, ChevronRight, Home, UserCog, ScrollText, FolderOpen, } from "lucide-react"
@@ -98,19 +99,45 @@ export function AdminSidebar({
       )}
     >
       {/* Logo Area */}
-      <div className="flex items-center gap-3 border-b border-white/10 px-4 py-6">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-white/15 to-white/5 border border-white/10 shadow-md shadow-yellow-500/10">
-          <MapPin className="size-6 text-yellow-400 animate-pulse" />
-        </div>
-        {!collapsed && (
-          <div className="flex flex-col">
-            <span className="text-base font-bold text-white tracking-tight leading-tight">
-              Turismo Sogamoso
-            </span>
-            <span className="text-[10px] text-yellow-400/80 font-bold uppercase tracking-widest mt-0.5">
-              Panel de Control
-            </span>
+      <div className="border-b border-white/10 px-4 py-5">
+        {collapsed ? (
+          <div className="flex items-center justify-center">
+            <Image
+              src="/images/LogoSogamoso.png"
+              alt="Logo Sogamoso"
+              width={1928}
+              height={980}
+              className="h-8 w-auto"
+            />
           </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-center gap-2">
+              <Image
+                src="/images/LogoEscudoAlcaldiaSogamoso.png"
+                alt="Escudo Alcaldía de Sogamoso"
+                width={1258}
+                height={980}
+                className="h-9 w-auto"
+              />
+              <span aria-hidden="true" className="h-9 w-px shrink-0 bg-white/25" />
+              <Image
+                src="/images/LogoSogamoso.png"
+                alt="Logo Sogamoso"
+                width={1928}
+                height={980}
+                className="h-9 w-auto"
+              />
+            </div>
+            <div className="mt-3 flex flex-col items-center text-center">
+              <span className="text-base font-bold text-white tracking-tight leading-tight">
+                Turismo Sogamoso
+              </span>
+              <span className="text-[10px] text-yellow-400/80 font-bold uppercase tracking-widest mt-0.5">
+                Panel de Control
+              </span>
+            </div>
+          </>
         )}
       </div>
 

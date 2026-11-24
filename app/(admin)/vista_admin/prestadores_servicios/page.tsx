@@ -948,9 +948,9 @@ export function PrestadoresTable({
             )}
 
             {/* Content */}
-            {showGuias ? (
-                <div className="overflow-x-auto">
-                    <Table className="table-fixed w-full">
+            {showGuias ? (
+                <div className="overflow-x-auto">
+                    <Table className="table-fixed w-full min-w-[560px]">
                         <TableHeader>
                             <TableRow className="bg-gray-50 hover:bg-gray-50">
                                 <TableHead className="w-[70px]">Imagen</TableHead>
@@ -1121,9 +1121,9 @@ export function PrestadoresTable({
                         </TableBody>
                     </Table>
                 </div>
-            ) : (
-                <div className="overflow-x-auto">
-                    <Table className="table-fixed w-full">
+            ) : (
+                <div className="overflow-x-auto">
+                    <Table className="table-fixed w-full min-w-[560px]">
                         <TableHeader>
                             <TableRow className="bg-gray-50 hover:bg-gray-50">
                                 <TableHead className="w-[70px]">Imagen</TableHead>

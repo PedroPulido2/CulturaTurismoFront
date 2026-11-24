@@ -47,7 +47,9 @@ function EventCarouselCard({ event, index }: EventCarouselCardProps) {
     setImageSrc(gdriveUrl(event.imageUrl) || fallbackImg)
   }, [event.imageUrl])
 
-  // Extraer el color predominante de la imagen mediante Canvas
+  // Extraer el color predominante de la imagen mediante Canvas.
+  // Sin crossOrigin (para no romper imágenes de Drive sin CORS): si el
+  // canvas queda contaminado, se conserva el color de la paleta de respaldo.
   const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
     try {
       const img = e.currentTarget
@@ -101,7 +103,6 @@ function EventCarouselCard({ event, index }: EventCarouselCardProps) {
       {/* Imagen de fondo */}
       <img
         src={imageSrc}
-        crossOrigin="anonymous"
         alt={event.nombre}
         loading="lazy"
         onLoad={handleImageLoad}

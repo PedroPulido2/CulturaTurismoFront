@@ -330,9 +330,9 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
       <div className="relative bg-gradient-to-br from-[#651b1b] via-[#842828] to-[#b83d3d] p-6 overflow-hidden">
         <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
         <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
-        <div className="flex justify-between items-center relative z-10">
-          <div>
-            <h2 className="text-3xl font-bold text-white flex items-center gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center relative z-10">
+          <div className="min-w-0">
+            <h2 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-2 break-words">
               <CalendarDays className="h-7 w-7" />
               {editingEvent ? "Editar Evento" : "Nuevo Evento"}
             </h2>
@@ -342,7 +342,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
                 : "Registra un nuevo evento en la agenda municipal"}
             </p>
           </div>
-          <Button type="button" onClick={onBack} className="bg-white/10 hover:bg-white/20 text-white rounded-xl">
+          <Button type="button" onClick={onBack} className="bg-white/10 hover:bg-white/20 text-white rounded-xl shrink-0 self-start sm:self-center">
             <ArrowLeft className="w-4 h-4 mr-2" />
             Volver
           </Button>
@@ -413,7 +413,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
             <motion.div variants={item} className="space-y-2">
               <Label className="flex items-center gap-1.5 text-sm font-medium">
                 <CheckCircle2 className="h-4 w-4 text-[#6b1d1d]" /> Estado (automático por fechas)</Label>
-              <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-slate-50 px-3 py-2.5 h-11">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-slate-50 px-3 py-2.5 min-h-11">
                 <Badge className={cn(
                   "border-0",
                   derivedEstado === "Cancelado" ? "bg-red-600 text-white" :
@@ -425,7 +425,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
                   {derivedEstado === "Sin fecha" ? "Fecha por confirmar" : derivedEstado}
                 </Badge>
                 {editingEvent?.cancelado && editingEvent?.motivoCancelacion && (
-                  <span className="truncate text-xs text-gray-500" title={editingEvent.motivoCancelacion}>
+                  <span className="truncate min-w-0 flex-1 text-xs text-gray-500" title={editingEvent.motivoCancelacion}>
                     Motivo: {editingEvent.motivoCancelacion}
                   </span>
                 )}
@@ -654,7 +654,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
 
             <div
               onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}
-              className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors ${dragActive ? "border-[#10b981] bg-[#10b981]/5" : "border-gray-300 hover:border-gray-400"}`}
+              className={`relative border-2 border-dashed rounded-lg p-6 sm:p-8 text-center transition-colors ${dragActive ? "border-[#10b981] bg-[#10b981]/5" : "border-gray-300 hover:border-gray-400"}`}
             >
               <input
                 type="file" multiple accept="image/jpeg,image/png,image/jpg,image/webp" onChange={handleFileSelect}
@@ -692,7 +692,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
                           <Star className="h-2.5 w-2.5 fill-white" /> Portada
                         </div>
                       )}
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
+                      <div className="absolute inset-0 bg-black/40 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
                         <button
                           type="button"
                           onClick={() => removeExistingImage(String(img.id))}
@@ -725,7 +725,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
                       alt={`Preview nueva ${index + 1}`}
                       className="w-full h-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-start justify-end p-2">
+                    <div className="absolute inset-0 bg-black/40 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex items-start justify-end p-2">
                       <button
                         type="button"
                         onClick={() => removeNewImage(image.id)}
@@ -742,14 +742,14 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
         </motion.section>
 
         {/* ACCIONES */}
-        <div className="flex justify-end gap-4">
-          <Button type="button" variant="outline" onClick={onBack}>
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 sm:gap-4">
+          <Button type="button" variant="outline" onClick={onBack} className="w-full sm:w-auto">
             Cancelar
           </Button>
           <Button
             type="submit"
             disabled={isSaving}
-            className="bg-green-600 hover:bg-green-700 text-white rounded-xl px-6"
+            className="bg-green-600 hover:bg-green-700 text-white rounded-xl px-6 w-full sm:w-auto"
           >
             {isSaving ? (
               <Loader2 className="w-4 h-4 animate-spin" />

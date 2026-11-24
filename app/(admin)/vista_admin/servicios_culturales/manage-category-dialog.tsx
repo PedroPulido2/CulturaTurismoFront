@@ -78,12 +78,12 @@ export function ManageCategoryDialog({
               placeholder={placeholder}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              className="border-slate-200"
+              className="border-slate-200 flex-1 min-w-0"
             />
             <Button 
               onClick={handleAdd} 
               disabled={isManaging || !newName.trim()} 
-              className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shrink-0"
             >
               Agregar
             </Button>

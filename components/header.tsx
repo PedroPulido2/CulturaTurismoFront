@@ -149,22 +149,42 @@ export function Header() {
             </Sheet>
           </div>
 
-          {/* ===== MÓVIL: logo centrado ===== */}
-          <Link
-            href="/"
-            className="inline-flex flex-1 items-center justify-center lg:flex-none lg:justify-start"
-            aria-label={t("nav.goHome")}
-          >
-            <Image
-              src="/images/LogoEscudoSogamoso.png"
-              alt="Logo Sogamoso"
-              width={300}
-              height={120}
-              priority
-              loading="eager"
-              className="h-auto w-[200px] sm:w-[220px] lg:w-[260px]"
-            />
-          </Link>
+          {/* ===== MÓVIL: logos centrados ===== */}
+          <div className="inline-flex flex-1 items-center justify-center gap-2 sm:gap-2.5 lg:flex-none lg:justify-start">
+            <Link
+              href="https://www.sogamoso-boyaca.gov.co"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0"
+              aria-label="Alcaldía de Sogamoso (sitio externo)"
+            >
+              <Image
+                src="/images/LogoEscudoAlcaldiaSogamoso.png"
+                alt="Escudo Alcaldía de Sogamoso"
+                width={1258}
+                height={980}
+                priority
+                loading="eager"
+                className="h-14 w-auto sm:h-16 lg:h-[72px]"
+              />
+            </Link>
+            <span aria-hidden="true" className="h-14 w-px shrink-0 bg-white/60 sm:h-16 lg:h-[72px]" />
+            <Link
+              href="/"
+              className="shrink-0"
+              aria-label={t("nav.goHome")}
+            >
+              <Image
+                src="/images/LogoSogamoso.png"
+                alt="Logo Sogamoso"
+                width={1928}
+                height={980}
+                priority
+                loading="eager"
+                className="h-14 w-auto sm:h-16 lg:h-[72px]"
+              />
+            </Link>
+          </div>
 
           {/* ===== MÓVIL: espaciador a la derecha (logo centrado, sin botón de acceso) ===== */}
           <div className="flex flex-1 items-center justify-end lg:hidden" aria-hidden="true" />

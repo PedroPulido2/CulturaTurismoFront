@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { Menu, MapPin, Users, Palette, CalendarDays, Home, UserCog, ScrollText, FolderOpen } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -104,18 +105,30 @@ export function MobileSidebar({
       </SheetTrigger>
       <SheetContent side="left" className="w-72 bg-[#60150F] p-0 text-white border-r border-white/10 ">
         <SheetHeader className="border-b border-white/10 px-4 py-5">
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white/10">
-              <MapPin className="size-6 text-yellow-400" />
-            </div>
-            <div className="flex flex-col">
-              <SheetTitle className="text-base font-bold text-white tracking-tight">
-                Turismo Sogamoso
-              </SheetTitle>
-              <SheetDescription className="text-xs text-white/50 font-medium uppercase tracking-wider">
-                Panel de Administración
-              </SheetDescription>
-            </div>
+          <div className="flex items-center justify-center gap-2">
+            <Image
+              src="/images/LogoEscudoAlcaldiaSogamoso.png"
+              alt="Escudo Alcaldía de Sogamoso"
+              width={1258}
+              height={980}
+              className="h-9 w-auto"
+            />
+            <span aria-hidden="true" className="h-9 w-px shrink-0 bg-white/25" />
+            <Image
+              src="/images/LogoSogamoso.png"
+              alt="Logo Sogamoso"
+              width={1928}
+              height={980}
+              className="h-9 w-auto"
+            />
+          </div>
+          <div className="mt-3 flex flex-col items-center text-center">
+            <SheetTitle className="text-base font-bold text-white tracking-tight">
+              Turismo Sogamoso
+            </SheetTitle>
+            <SheetDescription className="text-xs text-white/50 font-medium uppercase tracking-wider">
+              Panel de Administración
+            </SheetDescription>
           </div>
         </SheetHeader>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">

@@ -152,7 +152,7 @@ export function GaleriaForm({
             </div>
 
             {/* DROPZONE */}
-            <div className="relative border-2 border-dashed border-gray-200 rounded-2xl p-10 text-center cursor-pointer transition-all hover:border-[#6b1d1d]/50 hover:bg-gray-50 group">
+            <div className="relative border-2 border-dashed border-gray-200 rounded-2xl p-6 sm:p-10 text-center cursor-pointer transition-all hover:border-[#6b1d1d]/50 hover:bg-gray-50 group">
                 <input
                     type="file"
                     multiple
@@ -213,7 +213,7 @@ export function GaleriaForm({
                                     )}
 
                                     {/* Overlay con acciones */}
-                                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
+                                    <div className="absolute inset-0 bg-black/50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
                                         <button
                                             type="button"
                                             onClick={() => removeExistingImage(img, index)}
@@ -262,7 +262,7 @@ export function GaleriaForm({
                                     />
 
                                     {/* Overlay con acciones */}
-                                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
+                                    <div className="absolute inset-0 bg-black/50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
                                         <button
                                             type="button"
                                             onClick={() => removeNewImage(image.id)}

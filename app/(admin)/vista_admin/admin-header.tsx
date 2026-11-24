@@ -37,7 +37,7 @@ export function AdminHeader({
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            className="hidden sm:flex items-center gap-3 px-3 py-1.5 hover:bg-gray-100/80 border border-transparent hover:border-gray-200/50 rounded-xl transition-all duration-200 cursor-pointer"
+            className="flex items-center gap-3 px-3 py-1.5 hover:bg-gray-100/80 border border-transparent hover:border-gray-200/50 rounded-xl transition-all duration-200 cursor-pointer"
           >
             <div className="size-8 rounded-full overflow-hidden bg-gradient-to-tr from-[#60150F] to-[#8b2d2d] flex items-center justify-center shrink-0 shadow-sm border border-[#60150F]/20">
               {avatarUrl ? (

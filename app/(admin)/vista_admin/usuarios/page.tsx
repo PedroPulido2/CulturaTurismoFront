@@ -277,7 +277,7 @@ export default function UsuariosPage() {
               Perfiles registrados en el sistema y sus permisos por módulo
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -517,7 +517,7 @@ export default function UsuariosPage() {
                     </div>
                   )
                 })}
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
                   <Button
                     variant="outline"
                     disabled={isSavingPerms}
@@ -557,7 +557,7 @@ export default function UsuariosPage() {
           </DialogHeader>
 
           <form onSubmit={handleCreateUser} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="create-nombre">Nombre</Label>
                 <Input
@@ -594,7 +594,7 @@ export default function UsuariosPage() {
               El usuario recibirá un correo electrónico para activar su cuenta y definir su propia contraseña.
             </p>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="create-fecha">Fecha de nacimiento</Label>
                 <Input
@@ -621,7 +621,7 @@ export default function UsuariosPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="create-tipo-id">Tipo de identificación</Label>
                 <Select value={createForm.tipo_identificacion} onValueChange={(v) => updateCreateField("tipo_identificacion", v)} required>

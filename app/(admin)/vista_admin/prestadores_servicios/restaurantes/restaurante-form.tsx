@@ -198,15 +198,15 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
             <div className="relative bg-gradient-to-br from-[#651b1b] via-[#842828] to-[#b83d3d] p-6 overflow-hidden">
                 <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
                 <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-white/10 blur-3xl rounded-full" />
-                <div className="flex justify-between items-center relative z-10">
-                    <div>
-                        <h2 className="text-3xl font-bold text-white flex items-center gap-2">
+                <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center relative z-10">
+                    <div className="min-w-0">
+                        <h2 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-2 break-words">
                             <Utensils className="h-7 w-7" />
                             {restaurante ? "Editar Restaurante" : "Nuevo Restaurante"}
                         </h2>
                         <p className="text-white/80 mt-1">Gestión profesional de la oferta gastronómica</p>
                     </div>
-                    <Button type="button" onClick={onBack} className="bg-white/10 hover:bg-white/20 text-white rounded-xl">
+                    <Button type="button" onClick={onBack} className="bg-white/10 hover:bg-white/20 text-white rounded-xl shrink-0 self-start sm:self-center">
                         <ArrowLeft className="w-4 h-4 mr-2" />Volver
                     </Button>
                 </div>
@@ -403,9 +403,9 @@ export function RestauranteForm({ restaurante, nextIdNum, existingIds, onBack, o
                 />
 
                 {/* ACCIONES */}
-                <div className="flex justify-end gap-4">
-                    <Button type="button" variant="outline" onClick={onBack}>Cancelar</Button>
-                    <Button type="submit" disabled={isSubmitting} className="bg-green-600 hover:bg-green-700 text-white rounded-xl px-6">
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 sm:gap-4">
+                    <Button type="button" variant="outline" onClick={onBack} className="w-full sm:w-auto">Cancelar</Button>
+                    <Button type="submit" disabled={isSubmitting} className="bg-green-600 hover:bg-green-700 text-white rounded-xl px-6 w-full sm:w-auto">
                         {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                         Guardar
                     </Button>

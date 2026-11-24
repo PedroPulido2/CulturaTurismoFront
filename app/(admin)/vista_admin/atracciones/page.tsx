@@ -341,7 +341,7 @@ export function AttractionsTable({
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center justify-end pr-7">
+                    <div className="flex items-center justify-end gap-2 pr-4">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -356,7 +356,7 @@ export function AttractionsTable({
                         variant="ghost"
                         size="sm"
                         onClick={() => handleDeleteClick(attraction)}
-                        className="text-gray-600 hover:text-red-600 hover:bg-red-50 pr-20 cursor-pointer"
+                        className="text-gray-600 hover:text-red-600 hover:bg-red-50 cursor-pointer"
                         aria-label={`Eliminar ${attraction.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
