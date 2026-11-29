@@ -21,6 +21,7 @@ import { useLang, translate } from "@/lib/i18n"
 import { MuiscaSunIcon } from "./icon-sol"
 import { cn } from "@/lib/utils"
 
+
 const navKeys = [
   { href: ROUTES.home, labelKey: "nav.home", icon: Home },
   { href: ROUTES.atractivos, labelKey: "nav.attractions", icon: MapPin },
