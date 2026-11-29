@@ -1,174 +1,17 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
-import { Facebook, Instagram, Twitter, Youtube, Mail, Phone, MapPin, X, Send } from "lucide-react"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { Button } from "@/components/ui/button"
+import { Facebook, Instagram, Mail, MapPin } from "lucide-react"
 import { useLang, translate } from "@/lib/i18n"
-import { apiUrl } from "@/lib/api"
-
-const CONTACT_EMAIL = "culturaypatrimonio@sogamoso-boyaca.gov.co"
 
 const socialLinks = [
   { icon: Facebook, href: "https://www.facebook.com/share/18Ts9CL5L1/?mibextid=wwXIfr", label: "Facebook" },
   { icon: Instagram, href: "https://www.instagram.com/alcaldiadesogamoso?gwpx=MWwwZ3dqZ2F2eHpubw==", label: "Instagram" },
 ]
 
-function ContactModal({ onClose, t }: { onClose: () => void; t: (k: string) => string }) {
-  const [form, setForm] = useState({ nombre: "", correo: "", asunto: "", mensaje: "" })
-  const [sent, setSent] = useState(false)
-  const [sending, setSending] = useState(false)
-  const [error, setError] = useState(false)
-
-  const update = (k: keyof typeof form, v: string) => {
-    setForm((p) => ({ ...p, [k]: v }))
-    if (error) setError(false)
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setSending(true)
-    setError(false)
-    try {
-      // Envío a través del backend (POST /api/contacto), que remite el
-      // mensaje a culturaypatrimonio@sogamoso-boyaca.gov.co.
-      const response = await fetch(apiUrl("/contacto"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-          nombre: form.nombre.trim(),
-          correo: form.correo.trim(),
-          asunto: form.asunto.trim() || t("footer.defaultSubject"),
-          mensaje: form.mensaje.trim(),
-        }),
-      })
-      const data = await response.json().catch(() => null)
-      if (!response.ok || !data?.success) {
-        const detalle = data?.errors
-          ? Object.values(data.errors as Record<string, string[]>).flat().join(" ")
-          : null
-        throw new Error(detalle || data?.message || `HTTP ${response.status}`)
-      }
-      setSent(true)
-    } catch {
-      setError(true)
-    } finally {
-      setSending(false)
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
-        {/* Form Header */}
-        <div className="flex items-center justify-between bg-[#60150F] px-6 py-4">
-          <div>
-            <h2 className="text-lg font-bold text-white">{t("footer.contactTitle")}</h2>
-            <p className="text-xs text-white/70">{CONTACT_EMAIL}</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="flex size-8 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-
-        {/* Form */}
-        {sent ? (
-          <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-            <div className="flex size-14 items-center justify-center rounded-full bg-green-100">
-              <Send className="size-6 text-green-600" />
-            </div>
-            <p className="text-base font-semibold text-gray-900">{t("footer.sentTitle")}</p>
-            <p className="text-sm text-gray-500">
-              {t("footer.sentDesc")}
-            </p>
-            <Button onClick={onClose} className="mt-2 bg-[#60150F] text-white hover:bg-[#7a1a12]">
-              {t("footer.close")}
-            </Button>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="c-nombre" className="text-xs">{t("footer.name")}</Label>
-                <Input
-                  id="c-nombre"
-                  placeholder={t("footer.namePh")}
-                  value={form.nombre}
-                  onChange={(e) => update("nombre", e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="c-correo" className="text-xs">{t("footer.email")}</Label>
-                <Input
-                  id="c-correo"
-                  type="email"
-                  placeholder="tu@correo.com"
-                  value={form.correo}
-                  onChange={(e) => update("correo", e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="c-asunto" className="text-xs">{t("footer.subject")}</Label>
-              <Input
-                id="c-asunto"
-                placeholder={t("footer.subjectPh")}
-                value={form.asunto}
-                onChange={(e) => update("asunto", e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="c-mensaje" className="text-xs">{t("footer.message")}</Label>
-              <Textarea
-                id="c-mensaje"
-                placeholder={t("footer.messagePh")}
-                rows={4}
-                value={form.mensaje}
-                onChange={(e) => update("mensaje", e.target.value)}
-                required
-                className="resize-none"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button type="button" variant="outline" onClick={onClose} disabled={sending}>
-                {t("footer.cancel")}
-              </Button>
-              <Button type="submit" disabled={sending} className="gap-2 bg-[#60150F] text-white hover:bg-[#7a1a12] disabled:opacity-60">
-                <Send className="size-4" />
-                {sending ? t("footer.sending") : t("footer.send")}
-              </Button>
-            </div>
-
-            {error && (
-              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-800">
-                {t("footer.sendError")}{" "}
-                <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold underline">
-                  {CONTACT_EMAIL}
-                </a>
-              </p>
-            )}
-          </form>
-        )}
-      </div>
-    </div>
-  )
-}
 
 export function Footer() {
-  const [contactOpen, setContactOpen] = useState(false)
   const lang = useLang()
   const t = (key: string): string => translate(lang, key)
 
@@ -186,8 +29,7 @@ export function Footer() {
   }
 
   return (
-    <>
-      <footer id="contacto" className="bg-foreground text-background">
+    <footer id="contacto" className="bg-foreground text-background">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-8 py-12 sm:grid-cols-2 lg:grid-cols-5 lg:py-16">
             {/* Brand Column */}
@@ -282,22 +124,6 @@ export function Footer() {
               </ul>
             </div>
 
-            {/* Información */}
-            <div>
-              <h3 className="text-sm font-semibold uppercase tracking-wider text-background">
-                {t("footer.info")}
-              </h3>
-              <ul className="mt-4 space-y-3">
-                <li>
-                  <button
-                    onClick={() => setContactOpen(true)}
-                    className="text-sm text-background/70 transition-colors hover:text-gold"
-                  >
-                    {t("footer.contact")}
-                  </button>
-                </li>
-              </ul>
-            </div>
           </div>
 
           {/* Bottom Bar */}
@@ -330,9 +156,6 @@ export function Footer() {
             </div>
           </div>
         </div>
-      </footer>
-
-      {contactOpen && <ContactModal onClose={() => setContactOpen(false)} t={t} />}
-    </>
+    </footer>
   )
 }

@@ -24,10 +24,12 @@ import {
   Tag,
   ExternalLink,
   AlertTriangle,
+  Expand,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ImageGallery } from "../../image-gallery"
+import { ImageLightbox } from "@/components/image-lightbox"
 import { DetailSkeleton } from "../../detail-skeleton"
 import ShareModal from "@/components/share-section"
 import { AttractionCard } from "@/app/(public)/atractivos/attraction-card"
@@ -44,6 +46,7 @@ export default function AtractivoDetailPage() {
   const [cargando, setCargando] = useState(true)
   const [shareOpen, setShareOpen] = useState(false)
   const [isLiked, setIsLiked] = useState(false)
+  const [posterOpen, setPosterOpen] = useState(false)
   const [showInfoAlert, setShowInfoAlert] = useState(false)
   const relatedAtractivos = useMemo(() => {
     if (!atractivo || !allAtractivos.length) return []
@@ -222,7 +225,12 @@ export default function AtractivoDetailPage() {
 
           <div className="grid items-center gap-8 translate-y-4 lg:translate-y-12 lg:grid-cols-[480px_1fr] xl:grid-cols-[520px_1fr]">
             <div className="flex flex-col items-center lg:items-start">
-              <div className="group relative aspect-[4/3] w-full max-w-[480px] overflow-hidden rounded-2xl border-2 border-white/20 shadow-2xl shadow-black/80 transition-transform duration-500 hover:scale-[1.02]">
+              <button
+                type="button"
+                onClick={() => setPosterOpen(true)}
+                aria-label={`Ver foto de ${atractivo.nombre} en grande`}
+                className="group relative aspect-[4/3] w-full max-w-[480px] cursor-zoom-in overflow-hidden rounded-2xl border-2 border-white/20 shadow-2xl shadow-black/80 transition-transform duration-500 hover:scale-[1.02]"
+              >
                 <img
                   src={posterImage}
                   alt={atractivo.nombre}
@@ -230,12 +238,15 @@ export default function AtractivoDetailPage() {
                   className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+                <div className="absolute top-4 right-4 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100">
+                  <Expand className="h-4 w-4" />
+                </div>
                 <div className="absolute bottom-4 left-4 right-4 text-center">
                   <span className="inline-block rounded-full bg-white/20 backdrop-blur-md px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white border border-white/30">
                     {atractivo.tipo}
                   </span>
                 </div>
-              </div>
+              </button>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
                 {atractivo.instagram && (
                   <a
@@ -556,6 +567,14 @@ export default function AtractivoDetailPage() {
         title={atractivo.nombre}
         message={atractivo.descripcion || `Descubre ${atractivo.nombre} en Sogamoso`}
       />
+
+      {posterOpen && (
+        <ImageLightbox
+          images={[{ url: posterImage, alt: atractivo.nombre }]}
+          title={atractivo.nombre}
+          onClose={() => setPosterOpen(false)}
+        />
+      )}
     </div>
   )
 }

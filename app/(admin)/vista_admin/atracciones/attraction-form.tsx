@@ -7,13 +7,14 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useAlert } from "@/components/global-alert"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { X, Upload, ArrowLeft, Loader2, ImageIcon, Star, MapPin, Landmark, Phone, Clock, Tag, FileText, Globe, Instagram, Facebook, MessageCircle } from "lucide-react"
+import { X, Upload, ArrowLeft, Loader2, ImageIcon, Star, MapPin, Landmark, Phone, Clock, Tag, FileText, Globe, Instagram, Facebook, MessageCircle, Download } from "lucide-react"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { Attraction } from "./page"
 import { Coordinates, InteractiveMapPicker } from "../components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
 import { mapearRedesSociales, redesMapeadasToBackend, RED_SOCIAL_IDS } from "@/lib/redes-sociales"
 import { gdriveUrl } from "@/lib/events"
+import { downloadSavedImage } from "@/lib/download-image"
 
 
 // Ajustamos la interfaz para recibir fotos previas, redes sociales y el array de eliminación
@@ -757,13 +758,24 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                       </div>
                     )}
                     <div className="absolute inset-0 bg-black/40 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
-                      <button
-                        type="button"
-                        onClick={() => removeExistingImage(img.id_foto)}
-                        className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => downloadSavedImage(getDriveImage(img.url_foto || img.url || ""), `atractivo-${img.id_foto}.jpg`)}
+                          aria-label="Descargar imagen guardada"
+                          title="Descargar imagen"
+                          className="w-7 h-7 bg-white/90 text-gray-700 rounded-full flex items-center justify-center hover:bg-white transition-colors shadow-lg"
+                        >
+                          <Download className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeExistingImage(img.id_foto)}
+                          className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => togglePortada(img.id_foto)}

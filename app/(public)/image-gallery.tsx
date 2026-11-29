@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react"
+import { ChevronLeft, ChevronRight, Expand, Pause, Play } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Carousel,
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/carousel"
 import { cn } from "@/lib/utils"
 import { gdriveUrl } from "@/lib/events"
+import { ImageLightbox } from "@/components/image-lightbox"
 
 interface ImageGalleryProps {
   images: {
@@ -39,6 +40,7 @@ export function ImageGallery({ images, nombre, autoPlayInterval = 7000, fallback
   const [count, setCount] = useState(0)
   const [isPlaying, setIsPlaying] = useState(true)
   const [isHovered, setIsHovered] = useState(false)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const timerRef = useRef<NodeJS.Timeout | null>(null)
 
   const normalized = (images || []).map((img, i) => ({
@@ -104,7 +106,12 @@ export function ImageGallery({ images, nombre, autoPlayInterval = 7000, fallback
           <CarouselContent className="ml-0">
             {normalized.map((image) => (
               <CarouselItem key={String(image.id)} className="pl-0 basis-full">
-                <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  aria-label={`Ver ${image.alt} en grande`}
+                  className="relative block aspect-[16/9] w-full cursor-zoom-in overflow-hidden rounded-xl bg-gray-100"
+                >
                   <img
                     src={image.url}
                     alt={image.alt}
@@ -115,7 +122,10 @@ export function ImageGallery({ images, nombre, autoPlayInterval = 7000, fallback
                     className="absolute inset-0 h-full w-full select-none object-cover"
                   />
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
-                </div>
+                  <span className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                    <Expand className="h-4 w-4" />
+                  </span>
+                </button>
               </CarouselItem>
             ))}
           </CarouselContent>
@@ -206,6 +216,15 @@ export function ImageGallery({ images, nombre, autoPlayInterval = 7000, fallback
             </button>
           ))}
         </div>
+      )}
+
+      {lightboxOpen && (
+        <ImageLightbox
+          images={normalized}
+          initialIndex={current}
+          title={nombre}
+          onClose={() => setLightboxOpen(false)}
+        />
       )}
     </div>
   )

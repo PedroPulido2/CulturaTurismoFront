@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react"
 import dynamic from "next/dynamic"
-import { CheckCircle2, Loader2, X, ArrowLeft, Save, Upload, CalendarDays, MapPin, User, Phone, Users, Landmark, FileText, ClipboardList, Images, Star } from "lucide-react"
+import { CheckCircle2, Loader2, X, ArrowLeft, Save, Upload, CalendarDays, MapPin, User, Phone, Users, Landmark, FileText, ClipboardList, Images, Star, Download } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -14,6 +14,7 @@ import { motion } from "framer-motion"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { gdriveUrl, normalizeStatus, normalizeTipo, EVENT_TIPOS, type EventPayload, type EventRecord } from "@/lib/events"
+import { downloadSavedImage } from "@/lib/download-image"
 import { extraerCamposError, traducirMensajeLaravel } from "@/lib/form-errors"
 import type { Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
@@ -693,14 +694,25 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
                         </div>
                       )}
                       <div className="absolute inset-0 bg-black/40 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
-                        <button
-                          type="button"
-                          onClick={() => removeExistingImage(String(img.id))}
-                          className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
-                          title="Eliminar de la base de datos"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => downloadSavedImage(gdriveUrl(img.url || ""), `evento-${img.id}.jpg`)}
+                            aria-label="Descargar imagen guardada"
+                            title="Descargar imagen"
+                            className="w-7 h-7 bg-white/90 text-gray-700 rounded-full flex items-center justify-center hover:bg-white transition-colors shadow-lg"
+                          >
+                            <Download className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeExistingImage(String(img.id))}
+                            className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
+                            title="Eliminar de la base de datos"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
                         <button
                           type="button"
                           onClick={() => togglePortada(img.id)}

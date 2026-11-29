@@ -9,11 +9,12 @@ import {
   MapPin, Phone, ArrowLeft, MessageCircle,
   Mail, Share2, Users, Palette, Award,
   ChevronRight, Tag, ExternalLink, AlertTriangle,
-  Briefcase, Sparkles, Navigation,
+  Briefcase, Sparkles, Navigation, Expand,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ImageGallery } from "../../image-gallery"
+import { ImageLightbox } from "@/components/image-lightbox"
 import { DetailSkeleton } from "../../detail-skeleton"
 import ShareModal from "@/components/share-section"
 import { CulturalServiceCard } from "../cultural-service-card"
@@ -29,6 +30,7 @@ export default function ServicioCulturalDetailPage() {
   const [allServices, setAllServices] = useState<CulturalService[]>([])
   const [cargando, setCargando] = useState(true)
   const [shareOpen, setShareOpen] = useState(false)
+  const [posterOpen, setPosterOpen] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -169,7 +171,12 @@ export default function ServicioCulturalDetailPage() {
 
           <div className="grid items-center gap-8 translate-y-4 lg:translate-y-12 lg:grid-cols-[480px_1fr] xl:grid-cols-[520px_1fr]">
             <div className="flex flex-col items-center lg:items-start">
-              <div className="group relative aspect-[4/3] w-full max-w-[480px] overflow-hidden rounded-2xl border-2 border-white/20 shadow-2xl shadow-black/80 transition-transform duration-500 hover:scale-[1.02]">
+              <button
+                type="button"
+                onClick={() => setPosterOpen(true)}
+                aria-label={`Ver foto de ${service.nombre} en grande`}
+                className="group relative aspect-[4/3] w-full max-w-[480px] cursor-zoom-in overflow-hidden rounded-2xl border-2 border-white/20 shadow-2xl shadow-black/80 transition-transform duration-500 hover:scale-[1.02]"
+              >
                 <img
                   src={posterImage}
                   alt={service.nombre}
@@ -177,12 +184,15 @@ export default function ServicioCulturalDetailPage() {
                   className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
+                <div className="absolute top-4 right-4 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100">
+                  <Expand className="h-4 w-4" />
+                </div>
                 <div className="absolute bottom-4 left-4 right-4 text-center">
                   <span className="inline-block rounded-full bg-white/20 backdrop-blur-md px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white border border-white/30">
                     {service.area_artistica?.nombre || "Servicio Cultural"}
                   </span>
                 </div>
-              </div>
+              </button>
 
               <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
                 {service.telefono && (
@@ -456,6 +466,14 @@ export default function ServicioCulturalDetailPage() {
         title={service.nombre}
         message={`Descubre ${service.nombre} en Sogamoso`}
       />
+
+      {posterOpen && (
+        <ImageLightbox
+          images={[{ url: posterImage, alt: service.nombre }]}
+          title={service.nombre}
+          onClose={() => setPosterOpen(false)}
+        />
+      )}
     </div>
   )
 }

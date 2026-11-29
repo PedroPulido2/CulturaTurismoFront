@@ -2,10 +2,11 @@
 
 import { useCallback } from "react"
 import { Label } from "@/components/ui/label"
-import { Upload, X, ImageIcon, Star } from "lucide-react"
+import { Upload, X, ImageIcon, Star, Download } from "lucide-react"
 import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { gdriveUrl } from "@/lib/events"
+import { downloadSavedImage } from "@/lib/download-image"
 
 export interface ImageFile {
     id: string
@@ -214,13 +215,24 @@ export function GaleriaForm({
 
                                     {/* Overlay con acciones */}
                                     <div className="absolute inset-0 bg-black/50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity flex flex-col items-end justify-between p-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => removeExistingImage(img, index)}
-                                            className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-md"
-                                        >
-                                            <X className="h-4 w-4" />
-                                        </button>
+                                        <div className="flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => downloadSavedImage(getDriveImage(srcUrl), `imagen-${fotoId}.jpg`)}
+                                                aria-label="Descargar imagen guardada"
+                                                title="Descargar imagen"
+                                                className="w-7 h-7 bg-white/90 text-gray-700 rounded-full flex items-center justify-center hover:bg-white transition-colors shadow-md"
+                                            >
+                                                <Download className="h-4 w-4" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => removeExistingImage(img, index)}
+                                                className="w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-md"
+                                            >
+                                                <X className="h-4 w-4" />
+                                            </button>
+                                        </div>
                                         {typeof fotoId === "number" && (
                                             <button
                                                 type="button"

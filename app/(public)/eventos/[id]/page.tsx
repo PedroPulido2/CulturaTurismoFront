@@ -22,12 +22,12 @@ import {
   Users,
   ChevronRight,
   ExternalLink,
-  X,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { EventCard, type EventStatus } from "@/app/(public)/eventos/event-card"
 import { ImageGallery } from "@/app/(public)/image-gallery"
+import { ImageLightbox } from "@/components/image-lightbox"
 import { DetailSkeleton } from "@/app/(public)/detail-skeleton"
 import ShareModal from "@/components/share-section"
 import { MuiscaSunIcon } from "@/components/icon-sol"
@@ -133,16 +133,6 @@ export default function EventDetailPage() {
   const [shareOpen, setShareOpen] = useState(false)
   const [posterOpen, setPosterOpen] = useState(false)
   const [showInfoAlert, setShowInfoAlert] = useState(false)
-
-  // Cerrar modal de foto con Escape
-  useEffect(() => {
-    if (!posterOpen) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPosterOpen(false)
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [posterOpen])
 
   useEffect(() => {
     let isMounted = true
@@ -709,35 +699,13 @@ export default function EventDetailPage() {
         message={event.descripcion || `Descubre ${event.nombre} en Sogamoso`}
       />
 
-      {/* Modal Foto Portada en grande */}
+      {/* Foto portada en grande (visor con zoom por gestos + swipe) */}
       {posterOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 sm:p-8"
-          onClick={() => setPosterOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Foto de ${event.nombre} en grande`}
-        >
-          <button
-            type="button"
-            onClick={() => setPosterOpen(false)}
-            aria-label="Cerrar foto"
-            className="absolute top-4 right-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition hover:bg-white/30"
-          >
-            <X className="h-5 w-5" />
-          </button>
-          <img
-            src={posterImage}
-            alt={event.nombre}
-            referrerPolicy="no-referrer"
-            onError={handlePosterError}
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[85vh] w-auto max-w-full rounded-2xl object-contain shadow-2xl"
-          />
-          <p className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-white/15 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-white backdrop-blur-md">
-            {event.nombre}
-          </p>
-        </div>
+        <ImageLightbox
+          images={[{ url: posterImage, alt: event.nombre }]}
+          title={event.nombre}
+          onClose={() => setPosterOpen(false)}
+        />
       )}
     </div>
   )
