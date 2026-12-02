@@ -37,7 +37,7 @@ export function GuiaCard({ guia, onEdit, onDelete }: GuiaCardProps) {
             </span>
           </div>
           <Badge className="bg-[#d4a84b] text-white border-0 text-[10px]">
-            GUÍA TURÍSTICO
+            GUÍA TURISMO
           </Badge>
         </div>
       </div>
@@ -45,16 +45,16 @@ export function GuiaCard({ guia, onEdit, onDelete }: GuiaCardProps) {
       {/* Card Body */}
       <div className="p-4">
         <div className="flex gap-4">
-          {/* Default Avatar */}
+          {/* Foto por defecto según género */}
           <div className="flex-shrink-0">
-            <div className="w-24 h-28 bg-gradient-to-b from-gray-100 to-gray-200 rounded-lg border-2 border-gray-300 flex items-center justify-center overflow-hidden">
-              <svg
-                className="w-16 h-16 text-gray-400"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-              </svg>
+            <div className="w-24 h-28 rounded-lg border-2 border-gray-300 flex items-center justify-center overflow-hidden bg-gray-100">
+              <img
+                src={String((guia as any).genero ?? "").toLowerCase().includes("femen") ? "/images/guiaturismofemenino.jpeg" : "/images/guiaturismomasculino.jpeg"}
+                alt={`Foto de ${guia.nombre}`}
+                className="h-full w-full object-cover"
+                loading="lazy"
+                onError={(e) => { e.currentTarget.src = "/images/guiaturismomasculino.jpeg" }}
+              />
             </div>
             <div className="mt-2 text-center">
               <p className="text-[10px] text-gray-500 font-mono">

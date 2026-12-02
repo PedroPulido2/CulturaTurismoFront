@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { coverImage } from "@/lib/cover-image"
-import { getTourismPage } from "@/lib/tourism"
+import { fetchAllTourism, getTourismPage, type TourismItem } from "@/lib/tourism"
 import { Paginator, PerPageSelector } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
@@ -57,13 +57,89 @@ export default function AttractionsSection() {
 
   const debouncedSearch = useDebouncedValue(searchQuery, 400)
 
+  // Pool aleatorio: sin búsqueda ni filtro se muestra todo mezclado (igual que
+  // servicios culturales y guías). Se (re)mezcla al entrar; paginar o cambiar
+  // perPage solo rebana el mismo pool (no remezcla).
+  const poolActivo = !debouncedSearch.trim() && activeCategory === "Todos"
+  const [pool, setPool] = useState<Attraction[]>([])
+
+  const mapItem = (item: TourismItem): Attraction => {
+    const raw = item as unknown as BackendAtractivo
+    const direccion =
+      typeof raw.direccion === "object" && raw.direccion
+        ? raw.direccion.direccion
+        : "Sogamoso, Boyacá"
+    const imageUrl = coverImage(item as unknown as Record<string, unknown>)
+      || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800"
+    return {
+      id: raw.id_atractivo_turistico,
+      title: raw.nombre,
+      description: raw.descripcion || "Sin descripción disponible.",
+      image: imageUrl,
+      category: (raw.tipo as unknown as string) || "Patrimonio",
+      distance: direccion,
+      duration: raw.horario || "Horario flexible",
+      featured: false,
+    }
+  }
+
+  useEffect(() => {
+    if (!poolActivo) {
+      setPool([])
+      return
+    }
+    let cancelled = false
+    const cargarPool = async () => {
+      try {
+        setIsLoading(true)
+        setError(null)
+        setAttractions([])
+        setMeta(EMPTY_META)
+        const all = await fetchAllTourism()
+        if (cancelled) return
+        // Fisher-Yates
+        const mezclados = [...all]
+        for (let i = mezclados.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1))
+          ;[mezclados[i], mezclados[j]] = [mezclados[j], mezclados[i]]
+        }
+        setPool(mezclados.map(mapItem))
+        setCurrentPage((prev) => (prev === 1 ? prev : 1))
+      } catch (error) {
+        if (!cancelled) {
+          setPool([])
+          console.error("Error al obtener los atractivos:", error)
+          setError("No se pudieron cargar los datos del servidor.")
+          showAlert("error", "Error de conexión", "No se pudieron cargar los datos del servidor.")
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false)
+      }
+    }
+    void cargarPool()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [poolActivo, debouncedSearch, activeCategory])
+
   const handleNavigateToDetail = (id: number | string) => {
     router.push(`${ROUTES.atractivos}/${id}`)
   }
 
   // Contrato B: 1 query paginada por cambio (?search=&tipo=&page=&per_page=).
   // El back filtra en nombre/descripcion + tipo exacto ANTES del paginate().
+  // Con pool aleatorio activo solo se rebana por página.
   useEffect(() => {
+    if (poolActivo) {
+      if (pool.length === 0) return
+      setAttractions(pool.slice((currentPage - 1) * perPage, currentPage * perPage))
+      setMeta({
+        current_page: currentPage,
+        per_page: perPage,
+        total: pool.length,
+        last_page: Math.max(1, Math.ceil(pool.length / perPage)),
+      })
+      return
+    }
     let cancelled = false
     const fetchAtractivos = async () => {
       try {
@@ -77,27 +153,7 @@ export default function AttractionsSection() {
         })
 
         if (cancelled) return
-        const mappedData: Attraction[] = (paged.data || []).map((item) => {
-          const raw = item as unknown as BackendAtractivo
-          const direccion =
-            typeof raw.direccion === "object" && raw.direccion
-              ? raw.direccion.direccion
-              : "Sogamoso, Boyacá"
-          // Portada: url_foto (top-level) > foto is_portada > fotos[0].
-          const imageUrl = coverImage(item as unknown as Record<string, unknown>)
-            || "https://images.unsplash.com/photo-1590001155093-a3c66ab0c3ff?q=80&w=800"
-
-          return {
-            id: raw.id_atractivo_turistico,
-            title: raw.nombre,
-            description: raw.descripcion || "Sin descripción disponible.",
-            image: imageUrl,
-            category: (raw.tipo as unknown as string) || "Patrimonio",
-            distance: direccion,
-            duration: raw.horario || "Horario flexible",
-            featured: false,
-          }
-        })
+        const mappedData: Attraction[] = (paged.data || []).map(mapItem)
 
         setAttractions(mappedData)
         setMeta(paged.meta)
@@ -113,7 +169,7 @@ export default function AttractionsSection() {
 
     fetchAtractivos()
     return () => { cancelled = true }
-  }, [currentPage, perPage, debouncedSearch, activeCategory, showAlert])
+  }, [currentPage, perPage, debouncedSearch, activeCategory, showAlert, poolActivo, pool])
 
   const handlePageChange = (page: number) => {
     setCurrentPage(page)

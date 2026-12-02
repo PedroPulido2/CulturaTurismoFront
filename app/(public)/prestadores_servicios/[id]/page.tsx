@@ -18,7 +18,7 @@ import { ImageGallery } from "../../image-gallery"
 import { ImageLightbox } from "@/components/image-lightbox"
 import { DetailSkeleton } from "../../detail-skeleton"
 import ShareModal from "@/components/share-section"
-import { ProviderCard, type Provider, type ProviderCategory } from "@/app/(public)/prestadores_servicios/provider-card"
+import { ProviderCard, fotoGuiaPorGenero, type Provider, type ProviderCategory } from "@/app/(public)/prestadores_servicios/provider-card"
 import { cn } from "@/lib/utils"
 import { extractCoords, extractDireccionTexto } from "@/lib/coordenadas"
 import { normalizeSocialUrl } from "@/lib/redes-sociales"
@@ -28,7 +28,7 @@ const categoriaConfig: Record<string, { label: string; color: string; icon: Reac
   hotel: { label: "Hotel", color: "bg-emerald-600", icon: Building2 },
   restaurante: { label: "Restaurante", color: "bg-amber-600", icon: UtensilsCrossed },
   agencia: { label: "Agencia de Viajes", color: "bg-indigo-600", icon: Briefcase },
-  guia: { label: "Guía Turístico", color: "bg-[#d4a84b]", icon: UserRound },
+  guia: { label: "Guía Turismo", color: "bg-[#d4a84b]", icon: UserRound },
 }
 
 export default function PrestadorDetailPage() {
@@ -153,6 +153,7 @@ export default function PrestadorDetailPage() {
           // Campos propios de guías (API sin fotos ni dirección)
           documento: data.n_cedula ?? data.documento,
           numero_tarjeta: data.num_tarjeta_profesional ?? data.numero_tarjeta,
+          genero: data.genero ?? data.sexo ?? "",
           idiomas: Array.isArray(data.idiomas)
             ? data.idiomas
             : (typeof data.idiomas === "string" && data.idiomas.trim() !== ""
@@ -191,6 +192,7 @@ export default function PrestadorDetailPage() {
                     celular: g.celular != null ? String(g.celular) : undefined,
                     correo: g.correo || undefined,
                     numero_tarjeta: g.num_tarjeta_profesional ?? undefined,
+                    genero: g.genero ?? g.sexo ?? "",
                     documento: g.n_cedula != null ? String(g.n_cedula) : undefined,
                     idiomas: typeof g.idiomas === "string"
                       ? g.idiomas.split(",").map((s: string) => s.trim()).filter(Boolean)
@@ -429,16 +431,21 @@ export default function PrestadorDetailPage() {
               <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-5 py-4 sm:px-8">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase tracking-[0.18em] text-white/90">Sogamoso · Ciudad del Sol</span>
-                  <span className="rounded bg-[#d4a84b] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Guía turístico</span>
+                  <span className="rounded bg-[#d4a84b] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Guía turismo</span>
                 </div>
               </div>
 
               <div className="flex flex-col items-center gap-6 p-6 sm:p-8 lg:flex-row lg:items-start">
                 <div className="flex-shrink-0 text-center">
-                  <div className="flex h-36 w-32 items-center justify-center overflow-hidden rounded-2xl border-2 border-gray-300 bg-gradient-to-b from-gray-100 to-gray-200">
-                    <svg className="h-16 w-16 text-gray-400" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                    </svg>
+                  <div className="flex h-36 w-32 items-center justify-center overflow-hidden rounded-2xl border-2 border-gray-300 bg-gray-100">
+                    <img
+                      src={fotoGuiaPorGenero((prestador as any).genero)}
+                      alt={`Foto de ${prestador.nombre}`}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => { e.currentTarget.src = "/images/guiaturismomasculino.jpeg" }}
+                    />
                   </div>
                   {prestador.numero_tarjeta && (
                     <p className="mt-2 font-mono text-[11px] text-gray-500">TP: {prestador.numero_tarjeta}</p>
@@ -453,7 +460,7 @@ export default function PrestadorDetailPage() {
                 <div className="min-w-0 flex-1 text-center lg:text-left">
                   <div className="inline-flex items-center gap-2 rounded-full border border-[#6b1d1d]/15 bg-[#6b1d1d]/5 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#6b1d1d]">
                     <UserRound className="h-3.5 w-3.5" />
-                    <span>Guía turístico</span>
+                    <span>Guía turismo</span>
                   </div>
                   <h1 className="mt-3 break-words text-3xl font-bold tracking-tight sm:text-4xl">{prestador.nombre}</h1>
                   {guiaEspecialidad && (
@@ -512,7 +519,7 @@ export default function PrestadorDetailPage() {
                 <section className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
                   <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                     <MuiscaSunIcon className="h-4 w-4 text-[#e1bd45]" />
-                    <span>Sobre el guía</span>
+                    <span>Sobre el guía turismo</span>
                   </div>
                   <p className="whitespace-pre-line text-base leading-relaxed text-gray-700">{prestador.descripcion}</p>
                 </section>
@@ -628,10 +635,10 @@ export default function PrestadorDetailPage() {
                 <div>
                   <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[#6b1d1d]/15 bg-[#6b1d1d]/5 px-3 py-1">
                     <Tag className="h-3.5 w-3.5 text-[#6b1d1d]" />
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#6b1d1d]">Categoría: Guía Turístico</span>
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#6b1d1d]">Categoría: Guía Turismo</span>
                   </div>
-                  <h2 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Más guías turísticos en Sogamoso</h2>
-                  <p className="mt-1 text-sm text-gray-600">Explora otros guías turísticos certificados</p>
+                  <h2 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Más guía turismo en Sogamoso</h2>
+                  <p className="mt-1 text-sm text-gray-600">Explora otros guía turismo certificados</p>
                 </div>
                 <Button asChild variant="ghost" className="self-start text-[#6b1d1d] hover:text-[#8b2d2d] sm:self-auto">
                   <Link href="/prestadores_servicios" className="gap-1.5 font-semibold">
@@ -653,7 +660,7 @@ export default function PrestadorDetailPage() {
           onClose={() => setShareOpen(false)}
           shareUrl={typeof window !== "undefined" ? window.location.href : ""}
           title={prestador.nombre}
-          message={`Descubre a ${prestador.nombre}, guía turístico en Sogamoso`}
+          message={`Descubre a ${prestador.nombre}, guía turismo en Sogamoso`}
         />
       </div>
     )

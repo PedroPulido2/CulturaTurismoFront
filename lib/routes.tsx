@@ -10,6 +10,7 @@ export const ROUTES = {
   reenviarActivacion: "/autenticacion/reenviar_activacion",
   atractivos:      "/atractivos",
   serviciosCulturales: "/servicios_culturales",
+  documentos: "/documentos",
   // Rutas que genera el backend en los correos: {FRONTEND_URL}/activar-cuenta?token=
   // y /restablecer-password?token=. Deben existir tal cual en el front.
   activarCuenta: "/activar-cuenta",

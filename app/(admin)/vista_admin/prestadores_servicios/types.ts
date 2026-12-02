@@ -67,6 +67,7 @@ export interface Guia extends PrestadorBase {
   especialidades: string[]
   fecha_registro: string
   numero_tarjeta: string
+  genero?: string
 }
 
 export type Prestador = Restaurante | Hotel | Agencia;

@@ -138,6 +138,7 @@ export function normalizeProvider(item: any, category: ProviderCategory): Provid
       item.num_tarjeta_profesional ??
       item.tarjeta ??
       undefined,
+    genero: item.genero ?? item.sexo ?? undefined,
     idiomas,
     especialidades,
   } as Provider

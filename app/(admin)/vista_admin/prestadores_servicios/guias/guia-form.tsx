@@ -83,6 +83,7 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
 
         principales_atractivos: (guia as any)?.principales_atractivos || "",
         asociacion: (guia as any)?.asociacion || "",
+        genero: (guia as any)?.genero || (guia as any)?.sexo || "",
         descripcion: (guia as any)?.descripcion || "",
     })
 
@@ -114,6 +115,7 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
         if (!getString("correo").trim()) newErrors.correo = true
         if (data.idiomas.length === 0) newErrors.idiomas = true
         if (!getString("id_especialidad").trim()) newErrors.id_especialidad = true
+        if (!getString("genero").trim()) newErrors.genero = true
         if (!getString("id_disponibilidad").trim()) newErrors.id_disponibilidad = true
         if (!getString("id_tipo_publico").trim()) newErrors.id_tipo_publico = true
 
@@ -131,7 +133,7 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
 
         if (guia) {
             const isConfirmed = await confirm({
-                title: "Actualizar guía turístico",
+                title: "Actualizar guía turismo",
                 message: "Se guardarán todos los cambios realizados en el perfil del guía.",
                 confirmText: "Actualizar",
                 cancelText: "Cancelar",
@@ -155,7 +157,7 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                 mapaClaves: {
                     nombre: "nombre", n_cedula: "n_cedula", rnt: "rnt",
                     num_tarjeta_profesional: "num_tarjeta_profesional", celular: "celular",
-                    correo: "correo", rango_anios_experiencia: "rango_anios_experiencia",
+                    correo: "correo", genero: "genero", rango_anios_experiencia: "rango_anios_experiencia",
                     idiomas: "idiomas", id_especialidad: "id_especialidad",
                     id_disponibilidad: "id_disponibilidad", id_tipo_publico: "id_tipo_publico",
                     descripcion: "descripcion", principales_atractivos: "principales_atractivos",
@@ -164,7 +166,7 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                 etiquetas: {
                     nombre: "Nombre", n_cedula: "Cédula", rnt: "RNT",
                     num_tarjeta_profesional: "Tarjeta profesional", celular: "Celular",
-                    correo: "Correo", rango_anios_experiencia: "Experiencia",
+                    correo: "Correo", genero: "Género", rango_anios_experiencia: "Experiencia",
                     idiomas: "Idiomas", id_especialidad: "Especialidad",
                     id_disponibilidad: "Disponibilidad", id_tipo_publico: "Público dirigido",
                     descripcion: "Descripción", principales_atractivos: "Atractivos",
@@ -199,7 +201,7 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                     <div className="min-w-0">
                         <h2 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-2 break-words">
                             <Compass className="h-7 w-7" />
-                            {guia ? "Editar Guía Turístico" : "Nuevo Guía Turístico"}
+                            {guia ? "Editar Guía Turismo" : "Nuevo Guía Turismo"}
                         </h2>
                         <p className="text-white/80 mt-1">
                             Gestión del talento humano y guianzas
@@ -304,6 +306,25 @@ export function GuiaForm({ guia, nextIdNum, existingIds, onBack, onSave }: GuiaF
                                 onChange={(e) => setField("correo", e.target.value)}
                                 className={`h-11 rounded-xl placeholder:text-gray-300 ${errors.correo ? "border-red-500" : ""}`}
                             />
+                        </motion.div>
+
+                        <motion.div variants={item} className="space-y-2">
+                            <Label className="flex items-center gap-1.5 text-sm font-medium"><Users className="h-4 w-4 text-[#6b1d1d]" /> Género <span className="text-red-500">*</span></Label>
+                            <Select
+                                value={getString("genero") || undefined}
+                                onValueChange={(v) => setField("genero", v)}
+                            >
+                                <SelectTrigger className={`h-11 w-full rounded-xl bg-white border px-3 text-sm ${errors.genero ? "border-red-500" : "border-gray-200"}`}>
+                                    <SelectValue placeholder="Seleccione Masculino o Femenino" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="Masculino">Masculino</SelectItem>
+                                    <SelectItem value="Femenino">Femenino</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            {errors.genero && (
+                                <p className="text-red-500 text-xs">Seleccione el género.</p>
+                            )}
                         </motion.div>
 
                         <motion.div variants={item} className="space-y-2">

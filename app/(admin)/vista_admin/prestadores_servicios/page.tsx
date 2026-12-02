@@ -480,7 +480,7 @@ export default function AdminPrestadoresPage() {
         Hotel: "Hoteles",
         Restaurante: "Restaurantes",
         Agencia: "Agencias",
-        Guia: "Guías",
+        Guia: "Guía Turismo",
     }
     const prestadorStats = useMemo(() => {
         if (summaries) {
@@ -641,7 +641,7 @@ export default function AdminPrestadoresPage() {
                                         onClick={() => handleTabChange(tab)}
                                         className={activeTab === tab ? "shrink-0 bg-[#6b1d1d] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#551717] border-[#6b1d1d]" : "shrink-0 bg-white px-5 py-2.5 text-sm font-semibold"}
                                     >
-                                        {tab === "Guia" ? "Guías" : tab === "Agencia" ? "Agencias" : tab === "Restaurante" ? "Restaurantes" : "Hoteles"}
+                                        {tab === "Guia" ? "Guía Turismo" : tab === "Agencia" ? "Agencias" : tab === "Restaurante" ? "Restaurantes" : "Hoteles"}
                                     </Button>
                                 ))}
                             </div>
@@ -766,7 +766,7 @@ const categories = [
     { value: "Hotel", label: "Hoteles" },
     { value: "Restaurante", label: "Restaurantes" },
     { value: "Agencia", label: "Agencias de Viaje" },
-    { value: "Guia", label: "Guías Turísticos" },
+    { value: "Guia", label: "Guía Turismo" },
 ]
 
 const categoryColors: Record<string, string> = {
@@ -856,7 +856,7 @@ export function PrestadoresTable({
         }
 
         const isConfirmed = await confirm({
-            title: `Eliminar ${type === "guia" ? "guía turístico" : "prestador de servicios"}`,
+            title: `Eliminar ${type === "guia" ? "guía turismo" : "prestador de servicios"}`,
             message: `¿Estás seguro de que deseas eliminar a "${name}"? Esta acción no se puede deshacer.`,
             confirmText: "Eliminar",
             cancelText: "Cancelar",
@@ -882,7 +882,7 @@ export function PrestadoresTable({
                             Gestión de Prestadores de Servicios
                         </h2>
                         <p className="text-white/70 text-sm">
-                            Administra hoteles, restaurantes, agencias y guías turísticos
+                            Administra hoteles, restaurantes, agencias y guía turismo
                         </p>
                     </div>
                     <Button
@@ -1023,7 +1023,7 @@ export function PrestadoresTable({
                                     <TableCell colSpan={7} className="h-32 text-center">
                                         <div className="flex flex-col items-center justify-center text-gray-500">
                                             <ImageIcon className="h-10 w-10 mb-2 text-gray-300" />
-                                            <p className="font-medium">No se encontraron guías turísticos</p>
+                                            <p className="font-medium">No se encontró guía turismo</p>
                                             <p className="text-sm">Intenta con otros términos de búsqueda</p>
                                         </div>
                                     </TableCell>

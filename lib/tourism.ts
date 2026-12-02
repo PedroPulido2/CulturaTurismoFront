@@ -82,6 +82,21 @@ export async function getTourismPage(opts?: {
 }
 
 /**
+ * Barrido público completo (todas las páginas de 50, tope 40) para
+ * orden aleatorio en la vitrina: se mezcla en cliente y se pagina localmente. */
+export async function fetchAllTourism(): Promise<TourismItem[]> {
+  const all: TourismItem[] = [];
+  const MAX_PAGES = 40;
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const paged = await getTourismPage({ page, perPage: 50 });
+    if (!Array.isArray(paged.data) || paged.data.length === 0) break;
+    all.push(...paged.data);
+    if (paged.meta.last_page > 0 && page >= paged.meta.last_page) break;
+  }
+  return all;
+}
+
+/**
  * Todos los IDs de atractivo (admin, sin filtros) para calcular el consecutivo
  * global: el sugerido al crear es uno más que el último registrado, no el
  * máximo de la página actual. Recorre páginas de 50 (tope 40).

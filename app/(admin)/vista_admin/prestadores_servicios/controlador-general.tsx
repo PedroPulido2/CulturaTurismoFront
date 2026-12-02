@@ -184,6 +184,7 @@ export function mapGuiaItem(g: any): Guia {
                 : (g.especialidad?.nombre ? [g.especialidad.nombre] : [])),
         fecha_registro: g.created_at || new Date().toISOString(),
         numero_tarjeta: g.num_tarjeta_profesional ?? g.rnt ?? "",
+        genero: g.genero ?? g.sexo ?? "",
     } as Guia;
 }
 

@@ -35,6 +35,7 @@ export interface Provider {
   numero_tarjeta?: string
   idiomas?: string[]
   especialidades?: string[]
+  genero?: string
   tipo_documento?: string
   documento?: string
   fecha_registro?: string
@@ -44,7 +45,17 @@ export const categoryLabels: Record<ProviderCategory, string> = {
   hotel: "Hotel",
   restaurante: "Restaurante",
   agencia: "Agencia de Viajes",
-  guia: "Guía Turístico",
+  guia: "Guía Turismo",
+}
+
+/** Foto por defecto de guía según género (archivos en public/images). */
+export function fotoGuiaPorGenero(genero?: string | null): string {
+  const g = String(genero ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (g.includes("femen")) return "/images/guiaturismofemenino.jpeg";
+  return "/images/guiaturismomasculino.jpeg";
 }
 
 export const categoryColors: Record<ProviderCategory, string> = {
@@ -107,7 +118,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
                 </span>
               </div>
               <Badge className="bg-[#d4a84b] text-white border-0 text-[10px] shadow-md group-hover:bg-yellow-500 transition-colors">
-                GUÍA TURÍSTICO
+                GUÍA TURISMO
               </Badge>
             </div>
           </div>
@@ -115,16 +126,16 @@ export function ProviderCard({ provider }: ProviderCardProps) {
           {/* Cuerpo de la tarjeta */}
           <div className="p-6">
             <div className="flex gap-4">
-              {/* Placeholder de Foto con animación */}
+              {/* Foto por defecto según género */}
               <div className="flex-shrink-0">
-                <div className="w-24 h-28 bg-gradient-to-b from-gray-100 to-gray-200 rounded-xl border-2 border-gray-300 flex items-center justify-center overflow-hidden transition-all duration-500 group-hover:scale-105 group-hover:border-[#d4a84b]/50 group-hover:shadow-lg">
-                  <svg
-                    className="w-14 h-14 text-gray-400 group-hover:text-[#6b1d1d]/60 transition-colors duration-500"
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                  </svg>
+                <div className="w-24 h-28 rounded-xl border-2 border-gray-300 flex items-center justify-center overflow-hidden transition-all duration-500 group-hover:scale-105 group-hover:border-[#d4a84b]/50 group-hover:shadow-lg bg-gray-100">
+                  <img
+                    src={fotoGuiaPorGenero(provider.genero)}
+                    alt={`Foto de ${fullName || "guía turismo"}`}
+                    loading="lazy"
+                    className="h-full w-full object-cover"
+                    onError={(e) => { e.currentTarget.src = "/images/guiaturismomasculino.jpeg" }}
+                  />
                 </div>
                 {provider.numero_tarjeta && (
                   <div className="mt-3 text-center">

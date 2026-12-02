@@ -11,6 +11,7 @@ import {
   CalendarDays,
   Building2,
   Palette,
+  FileText,
   ChevronRight,
   Sparkles,
 } from "lucide-react"
@@ -28,6 +29,7 @@ const navKeys = [
   { href: ROUTES.eventos, labelKey: "nav.events", icon: CalendarDays },
   { href: ROUTES.prestadores, labelKey: "nav.providers", icon: Building2 },
   { href: ROUTES.serviciosCulturales, labelKey: "nav.culture", icon: Palette },
+  { href: ROUTES.documentos, labelKey: "nav.documents", icon: FileText },
 ]
 
 export function Header() {

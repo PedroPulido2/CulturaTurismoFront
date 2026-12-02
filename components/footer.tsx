@@ -20,6 +20,7 @@ export function Footer() {
       { label: t("nav.attractions"), href: "/atractivos" },
       { label: t("nav.events"), href: "/eventos" },
       { label: t("nav.culture"), href: "/servicios_culturales" },
+      { label: t("nav.documents"), href: "/documentos" },
     ],
     services: [
       { label: t("footer.linkHotels"), href: "/prestadores_servicios?category=hoteles" },

@@ -28,7 +28,7 @@ const categories: { value: PrestadorTab; label: string; icon: any }[] = [
   { value: "hoteles", label: "Hoteles", icon: Hotel },
   { value: "restaurantes", label: "Restaurantes", icon: Utensils },
   { value: "agencias", label: "Agencias", icon: BriefcaseBusiness },
-  { value: "guias", label: "Guías turísticos", icon: UserRound },
+  { value: "guias", label: "Guía Turismo", icon: UserRound },
 ]
 
 const DEFAULT_TAB: PrestadorTab = "hoteles"
@@ -92,30 +92,42 @@ function PrestadoresContent() {
   const [selectedTipoPublico, setSelectedTipoPublico] = useState<string>("all")
   const debouncedSearch = useDebouncedValue(searchQuery, 400)
 
-  // Pool aleatorio de guías: solo tab "guias" sin búsqueda ni filtros.
-  // Se (re)mezcla al entrar al tab o cambiar búsqueda/filtros; paginar o
-  // cambiar perPage solo rebana el mismo pool (no remezcla).
-  const guiaPoolActive =
-    selectedCategory === "guias" &&
-    !debouncedSearch.trim() &&
-    selectedEspecialidad === "all" &&
-    selectedDisponibilidad === "all" &&
-    selectedTipoPublico === "all"
-  const [guiasPool, setGuiasPool] = useState<Provider[]>([])
+  // Pool aleatorio por tab: sin búsqueda ni filtros exactos se muestra todo
+  // mezclado (igual que servicios culturales y atractivos). Se (re)mezcla al
+  // entrar al tab o cambiar búsqueda/filtros; paginar o cambiar perPage solo
+  // rebana el mismo pool (no remezcla). Recomendados no se tocan.
+  const poolActivo =
+    selectedCategory === "hoteles"
+      ? !debouncedSearch.trim()
+      : selectedCategory === "restaurantes"
+        ? !debouncedSearch.trim() && selectedTipoCocina === "all"
+        : selectedCategory === "agencias"
+          ? !debouncedSearch.trim() && selectedTipoAgencia === "all"
+          : !debouncedSearch.trim() &&
+            selectedEspecialidad === "all" &&
+            selectedDisponibilidad === "all" &&
+            selectedTipoPublico === "all"
+  const [pools, setPools] = useState<Record<PrestadorTab, Provider[]>>({
+    hoteles: [],
+    restaurantes: [],
+    agencias: [],
+    guias: [],
+  })
+  const activePool = pools[selectedCategory]
 
   useEffect(() => {
-    if (!guiaPoolActive) {
-      setGuiasPool([])
+    if (!poolActivo) {
       return
     }
     let cancelled = false
+    const tab = selectedCategory
     const cargarPool = async () => {
       try {
         setIsLoading(true)
         setError(null)
         setProviders([])
-        setMetas((prev) => ({ ...prev, guias: EMPTY_META }))
-        const all = await fetchAllProviders("guias")
+        setMetas((prev) => ({ ...prev, [tab]: EMPTY_META }))
+        const all = await fetchAllProviders(tab)
         if (cancelled) return
         // Fisher-Yates
         const mezclados = [...all]
@@ -123,11 +135,11 @@ function PrestadoresContent() {
           const j = Math.floor(Math.random() * (i + 1))
           ;[mezclados[i], mezclados[j]] = [mezclados[j], mezclados[i]]
         }
-        setGuiasPool(mezclados)
-        setPages((prev) => (prev.guias === 1 ? prev : { ...prev, guias: 1 }))
+        setPools((prev) => ({ ...prev, [tab]: mezclados }))
+        setPages((prev) => (prev[tab] === 1 ? prev : { ...prev, [tab]: 1 }))
       } catch (err: unknown) {
         if (!cancelled) {
-          setGuiasPool([])
+          setPools((prev) => ({ ...prev, [tab]: [] }))
           setError(err instanceof Error ? err.message : "Error de conexión con el servidor municipal.")
         }
       } finally {
@@ -139,7 +151,7 @@ function PrestadoresContent() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guiaPoolActive, debouncedSearch, selectedEspecialidad, selectedDisponibilidad, selectedTipoPublico])
+  }, [poolActivo, selectedCategory, debouncedSearch, selectedTipoCocina, selectedTipoAgencia, selectedEspecialidad, selectedDisponibilidad, selectedTipoPublico])
 
   /* Catálogos públicos (sin token) para los filtros exactos */
   useEffect(() => {
@@ -178,19 +190,18 @@ function PrestadoresContent() {
   // Contrato B: 1 query paginada por cambio con ?search= + filtros exactos del tab.
   // hotel: search(nombre) · restaurant: +id_tipo_cocina · agency: +id_tipo_agencia
   // guide: +id_especialidad/id_disponibilidad/id_tipo_publico. Nunca is_visible.
+  // Con pool aleatorio activo solo se rebana por página.
   useEffect(() => {
-    // Pool aleatorio de guías: solo se rebana por página (el otro efecto
-    // carga y mezcla). Si el pool aún está vacío, ese efecto maneja loading/error.
-    if (guiaPoolActive) {
-      if (guiasPool.length === 0) return
-      setProviders(guiasPool.slice((currentPage - 1) * perPage, currentPage * perPage))
+    if (poolActivo) {
+      if (activePool.length === 0) return
+      setProviders(activePool.slice((currentPage - 1) * perPage, currentPage * perPage))
       setMetas((prev) => ({
         ...prev,
-        guias: {
+        [selectedCategory]: {
           current_page: currentPage,
           per_page: perPage,
-          total: guiasPool.length,
-          last_page: Math.max(1, Math.ceil(guiasPool.length / perPage)),
+          total: activePool.length,
+          last_page: Math.max(1, Math.ceil(activePool.length / perPage)),
         },
       }))
       return
@@ -228,7 +239,7 @@ function PrestadoresContent() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCategory, currentPage, perPage, debouncedSearch, selectedTipoCocina, selectedTipoAgencia, selectedEspecialidad, selectedDisponibilidad, selectedTipoPublico, guiaPoolActive, guiasPool])
+  }, [selectedCategory, currentPage, perPage, debouncedSearch, selectedTipoCocina, selectedTipoAgencia, selectedEspecialidad, selectedDisponibilidad, selectedTipoPublico, poolActivo, activePool])
 
   // Al cambiar search (debounced), tab o filtro exacto → page=1 de ese tab + scroll.
   useEffect(() => {
@@ -340,7 +351,7 @@ function PrestadoresContent() {
             </h1>
 
             <p className="mt-4 max-w-4xl text-sm leading-relaxed text-white/80 sm:text-base">
-              Encuentra hoteles, restaurantes, agencias y guías turísticos autorizados para disfrutar Sogamoso y sus alrededores.
+              Encuentra hoteles, restaurantes, agencias y guía turismo autorizado para disfrutar Sogamoso y sus alrededores.
             </p>
           </div>
         </section>

@@ -94,7 +94,7 @@ export function PrestadorForm({ prestador, nextIds, existingIds, onBack, onSaveP
                             <SelectItem value="Hotel" className="py-3 text-base">🏨 Hotel / Alojamiento</SelectItem>
                             <SelectItem value="Restaurante" className="py-3 text-base">🍴 Restaurante / Gastronomía</SelectItem>
                             <SelectItem value="Agencia" className="py-3 text-base">💼 Agencia de Viajes / Operadora</SelectItem>
-                            <SelectItem value="Guia" className="py-3 text-base">🤠 Guía de Turismo</SelectItem> {/* <-- Nueva opción */}
+                            <SelectItem value="Guia" className="py-3 text-base">🤠 Guía Turismo</SelectItem> {/* <-- Nueva opción */}
                         </SelectContent>
                     </Select>
                 </div>
