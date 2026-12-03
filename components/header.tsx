@@ -18,26 +18,22 @@ import {
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { ROUTES } from "@/lib/routes"
-import { useLang, translate } from "@/lib/i18n"
 import { MuiscaSunIcon } from "./icon-sol"
 import { cn } from "@/lib/utils"
 
 
-const navKeys = [
-  { href: ROUTES.home, labelKey: "nav.home", icon: Home },
-  { href: ROUTES.atractivos, labelKey: "nav.attractions", icon: MapPin },
-  { href: ROUTES.eventos, labelKey: "nav.events", icon: CalendarDays },
-  { href: ROUTES.prestadores, labelKey: "nav.providers", icon: Building2 },
-  { href: ROUTES.serviciosCulturales, labelKey: "nav.culture", icon: Palette },
-  { href: ROUTES.documentos, labelKey: "nav.documents", icon: FileText },
+const navLinks = [
+  { href: ROUTES.home, label: "Inicio", icon: Home },
+  { href: ROUTES.atractivos, label: "Atractivos", icon: MapPin },
+  { href: ROUTES.eventos, label: "Eventos", icon: CalendarDays },
+  { href: ROUTES.prestadores, label: "Prestadores", icon: Building2 },
+  { href: ROUTES.serviciosCulturales, label: "Servicios Culturales", icon: Palette },
+  { href: ROUTES.documentos, label: "Documentos del sector", icon: FileText },
 ]
 
 export function Header() {
   const [isOpen, setIsOpen] = useState(false)
   const pathname = usePathname()
-  const lang = useLang()
-  const t = (key: string): string => translate(lang, key)
-  const navLinks = navKeys.map((l) => ({ ...l, label: translate(lang, l.labelKey) }))
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname?.startsWith(href)
@@ -56,7 +52,7 @@ export function Header() {
                   className="h-11 w-11 rounded-xl border border-white/15 bg-white/5 text-white hover:bg-white/15 hover:text-[#e1bd45] active:scale-95 transition-all"
                 >
                   <Menu className="h-6 w-6" />
-                  <span className="sr-only">{t("nav.openMenu")}</span>
+                  <span className="sr-only">{"Abrir menú"}</span>
                 </Button>
               </SheetTrigger>
 
@@ -65,9 +61,9 @@ export function Header() {
                 side="left"
                 className="w-[86%] max-w-xs overflow-y-auto rounded-r-3xl border-r border-white/10 bg-gradient-to-b from-[#60150F] via-[#4d110c] to-[#3a0d09] p-0 text-white [&>button]:hidden"
               >
-                <SheetTitle className="sr-only">{t("nav.menuTitle")}</SheetTitle>
+                <SheetTitle className="sr-only">{"Menú de navegación"}</SheetTitle>
                 <SheetDescription className="sr-only">
-                  {t("nav.menuDesc")}
+                  {"Navegación principal del sitio de turismo de Sogamoso"}
                 </SheetDescription>
 
                 {/* Encabezado del menú */}
@@ -83,7 +79,7 @@ export function Header() {
                         Sogamoso
                       </p>
                       <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-white/60">
-                        {t("nav.cityOfSun")}
+                        {"Ciudad del Sol"}
                       </p>
                     </div>
                   </div>
@@ -92,7 +88,7 @@ export function Header() {
                 {/* Links con iconos */}
                 <div className="px-3 pb-3">
                   <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-white/50">
-                    {t("nav.explore")}
+                    {"Explorar"}
                   </p>
                   <div className="flex flex-col gap-1">
                     {navLinks.map((link) => {
@@ -126,7 +122,7 @@ export function Header() {
                             </span>
                             {active && (
                               <span className="mt-0.5 flex items-center gap-1 text-[11px] font-medium opacity-70">
-                                <Sparkles className="h-3 w-3" /> {t("nav.youAreHere")}
+                                <Sparkles className="h-3 w-3" /> {"Estás aquí"}
                               </span>
                             )}
                           </span>
@@ -145,7 +141,7 @@ export function Header() {
                 {/* Footer del menú (sin botón de acceso: la ruta /autenticacion sigue activa) */}
                 <div className="mt-auto border-t border-white/10 bg-black/20 px-5 py-5">
                   <p className="text-center text-[11px] font-medium text-white/50">
-                    {t("nav.footerNote")}
+                    {"Alcaldía de Sogamoso · Turismo"}
                   </p>
                 </div>
               </SheetContent>
@@ -175,7 +171,7 @@ export function Header() {
             <Link
               href="/"
               className="shrink-0"
-              aria-label={t("nav.goHome")}
+              aria-label={"Ir al inicio"}
             >
               <Image
                 src="/images/LogoSogamoso.png"

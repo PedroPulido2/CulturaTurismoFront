@@ -10,7 +10,6 @@ import {
   RotateCcw,
 } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
-import { useLang, translate } from "@/lib/i18n"
 
 /* Niveles de tamaño de letra (% sobre el font-size raíz) */
 const FONT_LEVELS = [87.5, 100, 112.5, 125, 137.5]
@@ -66,8 +65,6 @@ export function AccessibilityWidget() {
   const [dark, setDark] = useState(false)
   const [resetKey, setResetKey] = useState(0)
   const panelRef = useRef<HTMLDivElement>(null)
-  const lang = useLang()
-  const t = (key: string): string => translate(lang, `a11y.${key}`)
 
   /* Aplicar preferencias guardadas al montar */
   useEffect(() => {
@@ -146,19 +143,19 @@ export function AccessibilityWidget() {
         {open && (
           <div
             role="dialog"
-            aria-label={t("title")}
+            aria-label={"Accesibilidad"}
             className="w-64 overflow-hidden rounded-2xl border border-gray-200 bg-white text-gray-900 shadow-2xl"
           >
             <div className="border-b border-gray-100 bg-[#60150F] px-4 py-3">
-              <p className="text-sm font-bold text-white">{t("title")}</p>
-              <p className="text-[11px] text-white/70">{t("subtitle")}</p>
+              <p className="text-sm font-bold text-white">{"Accesibilidad"}</p>
+              <p className="text-[11px] text-white/70">{"Ajusta la página a tus necesidades"}</p>
             </div>
 
             <div className="space-y-1 p-2">
               <div className="flex items-center justify-between gap-2 rounded-xl px-2 py-2">
                 <span className="inline-flex items-center gap-2 text-sm font-medium">
                   <ALargeSmall className="h-4 w-4 shrink-0 text-[#b8912f]" />
-                  {t("bigger")}
+                  {"Texto más grande"}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="min-w-[42px] text-center text-xs font-semibold text-gray-500">
@@ -168,7 +165,7 @@ export function AccessibilityWidget() {
                     type="button"
                     onClick={() => changeFont(1)}
                     disabled={fontLevel >= FONT_LEVELS.length - 1}
-                    aria-label={t("bigger")}
+                    aria-label={"Texto más grande"}
                     className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 text-gray-700 transition hover:border-[#6b1d1d] hover:bg-[#6b1d1d] hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:bg-transparent disabled:hover:text-gray-700"
                   >
                     <Plus className="h-4 w-4" />
@@ -179,14 +176,14 @@ export function AccessibilityWidget() {
               <div className="flex items-center justify-between gap-2 rounded-xl px-2 py-2">
                 <span className="inline-flex items-center gap-2 text-sm font-medium">
                   <ALargeSmall className="h-4 w-4 shrink-0 text-[#b8912f]" />
-                  {t("smaller")}
+                  {"Texto más pequeño"}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <button
                     type="button"
                     onClick={resetFont}
-                    aria-label={t("resetSize")}
-                    title={t("resetSize")}
+                    aria-label={"Restablecer tamaño de letra"}
+                    title={"Restablecer tamaño de letra"}
                     className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 text-gray-500 transition hover:border-[#6b1d1d] hover:text-[#6b1d1d]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
@@ -195,7 +192,7 @@ export function AccessibilityWidget() {
                     type="button"
                     onClick={() => changeFont(-1)}
                     disabled={fontLevel <= 0}
-                    aria-label={t("smaller")}
+                    aria-label={"Texto más pequeño"}
                     className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 text-gray-700 transition hover:border-[#6b1d1d] hover:bg-[#6b1d1d] hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:bg-transparent disabled:hover:text-gray-700"
                   >
                     <Minus className="h-4 w-4" />
@@ -206,9 +203,9 @@ export function AccessibilityWidget() {
               <div className="flex items-center justify-between gap-2 rounded-xl px-2 py-2">
                 <span className="inline-flex items-center gap-2 text-sm font-medium">
                   <Moon className="h-4 w-4 shrink-0 text-[#b8912f]" />
-                  {t("contrast")}
+                  {"Cambio de contraste"}
                 </span>
-                <Switch checked={dark} onCheckedChange={toggleDark} aria-label={t("contrast")} />
+                <Switch checked={dark} onCheckedChange={toggleDark} aria-label={"Cambio de contraste"} />
               </div>
 
               {/* Interruptor de idioma deshabilitado temporalmente.
@@ -222,7 +219,7 @@ export function AccessibilityWidget() {
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          aria-label={open ? t("close") : t("open")}
+          aria-label={open ? "Cerrar opciones de accesibilidad" : "Abrir opciones de accesibilidad"}
           className="flex h-12 w-12 items-center justify-center rounded-full bg-[#60150F] text-white shadow-xl transition hover:scale-105 hover:bg-[#7a1a12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4a84b]"
         >
           <PersonStanding className="h-6 w-6" />

@@ -3,7 +3,6 @@
 import Link from "next/link"
 import Image from "next/image"
 import { Facebook, Instagram, Mail, MapPin } from "lucide-react"
-import { useLang, translate } from "@/lib/i18n"
 
 const socialLinks = [
   { icon: Facebook, href: "https://www.facebook.com/share/18Ts9CL5L1/?mibextid=wwXIfr", label: "Facebook" },
@@ -12,20 +11,17 @@ const socialLinks = [
 
 
 export function Footer() {
-  const lang = useLang()
-  const t = (key: string): string => translate(lang, key)
-
   const footerLinks = {
     explore: [
-      { label: t("nav.attractions"), href: "/atractivos" },
-      { label: t("nav.events"), href: "/eventos" },
-      { label: t("nav.culture"), href: "/servicios_culturales" },
-      { label: t("nav.documents"), href: "/documentos" },
+      { label: "Atractivos", href: "/atractivos" },
+      { label: "Eventos", href: "/eventos" },
+      { label: "Servicios Culturales", href: "/servicios_culturales" },
+      { label: "Documentos del sector", href: "/documentos" },
     ],
     services: [
-      { label: t("footer.linkHotels"), href: "/prestadores_servicios?category=hoteles" },
-      { label: t("footer.linkRestaurants"), href: "/prestadores_servicios?category=restaurantes" },
-      { label: t("footer.linkGuides"), href: "/prestadores_servicios?category=guias" },
+      { label: "Hospedaje", href: "/prestadores_servicios?category=hoteles" },
+      { label: "Restaurantes", href: "/prestadores_servicios?category=restaurantes" },
+      { label: "Guía Turismo", href: "/prestadores_servicios?category=guias" },
     ],
   }
 
@@ -65,7 +61,7 @@ export function Footer() {
               </Link>
             </div>
               <p className="mt-4 max-w-xs text-sm leading-relaxed text-background/70">
-                {t("footer.tagline")}
+                {"Descubre la magia de la Ciudad del Sol. Patrimonio cultural, naturaleza exuberante y la calidez de la gente boyacense te esperan."}
               </p>
 
               <div className="mt-6 space-y-2">
@@ -96,7 +92,7 @@ export function Footer() {
             {/* Explorar */}
             <div>
               <h3 className="text-sm font-semibold uppercase tracking-wider text-background">
-                {t("footer.explore")}
+                {"Explorar"}
               </h3>
               <ul className="mt-4 space-y-3">
                 {footerLinks.explore.map((link) => (
@@ -112,7 +108,7 @@ export function Footer() {
             {/* Servicios */}
             <div>
               <h3 className="text-sm font-semibold uppercase tracking-wider text-background">
-                {t("footer.services")}
+                {"Servicios"}
               </h3>
               <ul className="mt-4 space-y-3">
                 {footerLinks.services.map((link) => (
@@ -131,7 +127,7 @@ export function Footer() {
           <div className="border-t border-background/10 py-6">
             <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
               <p className="text-xs text-background/50">
-                © {new Date().getFullYear()} Alcaldía de Sogamoso. {t("footer.rights")}
+                © {new Date().getFullYear()} Alcaldía de Sogamoso. {"Todos los derechos reservados."}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 text-xs text-background/50">
                 <a
