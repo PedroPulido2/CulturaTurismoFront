@@ -15,7 +15,7 @@ import { getTourismPage } from "@/lib/tourism"
 import { ROUTES } from "@/lib/routes"
 
 // Única imagen local cuando el registro no trae foto (no genéricas externas)
-const FALLBACK = "/images/hero-sogamoso.jpg"
+const FALLBACK = "/images/portada.jpeg"
 const EVENT_FALLBACK = "/images/EVENTOS.webp"
 const CULTURE_FALLBACK = "/images/SERVICIOS_CULTURALES.jpg"
 
