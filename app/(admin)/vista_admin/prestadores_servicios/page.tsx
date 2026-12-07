@@ -21,6 +21,7 @@ import { useConfirmation } from "@/components/confirmacion-alert"
 import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
 import { retryOnDuplicateId } from "@/lib/ids"
+import { traducirMensajeServidor } from "@/lib/form-errors"
 import { gdriveUrl } from "@/lib/events"
 import { useDebouncedValue } from "@/lib/list-query"
 import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
@@ -542,7 +543,7 @@ export default function AdminPrestadoresPage() {
             // se re-lanza para que lo consuma sin duplicar la alerta genérica.
             if ((error as any)?.fields) throw error
             console.error(error)
-            showAlert("error", "Error al guardar", error.message || "Ocurrió un error al guardar el prestador.")
+            showAlert("error", "Error al guardar", traducirMensajeServidor(error?.message) || "Ocurrió un error al guardar el prestador.")
         }
     }
 
@@ -579,7 +580,7 @@ export default function AdminPrestadoresPage() {
         } catch (error: any) {
             if ((error as any)?.fields) throw error
             console.error(error)
-            showAlert("error", "Error al guardar", error.message || "Ocurrió un error al guardar el guía.")
+            showAlert("error", "Error al guardar", traducirMensajeServidor(error?.message) || "Ocurrió un error al guardar el guía.")
         }
     }
 

@@ -15,7 +15,8 @@ import { getTourismPage, fetchAllTourismIds } from "@/lib/tourism"
 import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pagination"
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
-import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
+import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
+import { ordenRedesDesdeIds, traducirMensajeServidor } from "@/lib/form-errors"
 
 // El formulario (con mapa Leaflet y galería) pesa mucho: se carga bajo demanda
 // para no frenar la tabla ni la apertura.
@@ -485,6 +486,13 @@ export default function AdminTourismPage() {
                     const err = new Error(firstMsg || "Revisa los campos marcados en el formulario.");
                     (err as any).fields = fields;
                     (err as any).status = response.status;
+                    // Orden real de envío de redes_sociales[] (por id) para que el
+                    // formulario nombre la red exacta (Facebook, Instagram...) si falla.
+                    if (Array.isArray(data.redes_sociales) && data.redes_sociales.length > 0) {
+                        (err as any).ordenRedes = ordenRedesDesdeIds(
+                            data.redes_sociales.map((rs) => rs?.id_redes_sociales),
+                        );
+                    }
                     throw err;
                 }
 
@@ -510,12 +518,12 @@ export default function AdminTourismPage() {
                 )
                 setCurrentAttraction(null)
             }
-        } catch (error: any) {
-            console.error("Error en la operación:", error)
-            showAlert("error", "Error al guardar", error.message)
-        }
-    }
-
+        } catch (error: any) {
+            console.error("Error en la operación:", error)
+            showAlert("error", "Error al guardar", traducirMensajeServidor(error?.message))
+        }
+    }
+
     // 4. ELIMINAR ATRACTIVO (DELETE /api/tourism/{id})
     const handleDelete = async (id: string) => {
         try {

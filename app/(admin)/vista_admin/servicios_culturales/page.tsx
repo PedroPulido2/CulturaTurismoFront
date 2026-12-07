@@ -32,6 +32,7 @@ import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } 
 import { useDebouncedValue } from "@/lib/list-query"
 import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
 import { getPublicoDirigidoCatalog, type CatalogItem } from "@/lib/catalogs"
+import { traducirMensajeServidor } from "@/lib/form-errors"
 
 import { CulturalServicesTable } from "../servicios_culturales/cultural-services-table"
 import { CulturalServiceForm } from "../servicios_culturales/cultural-service-form"
@@ -298,7 +299,7 @@ export default function CulturalServicesPage() {
       // Con errores por campo, el formulario ya marcó los campos y avisó:
       // se re-lanza para que lo consuma sin duplicar la alerta genérica.
       if ((err as any)?.fields) throw err
-      showAlert("error", "Error al guardar", err.message || "Hubo un problema procesando la solicitud.")
+      showAlert("error", "Error al guardar", traducirMensajeServidor(err?.message) || "Hubo un problema procesando la solicitud.")
     }
   }
 
@@ -362,7 +363,7 @@ export default function CulturalServicesPage() {
       setAreas(await getArtisticAreas())
       showAlert("success", "Creado", "Área artística agregada.")
     } catch (err: any) {
-      showAlert("error", "Error", err.message)
+      showAlert("error", "Error", traducirMensajeServidor(err?.message) || "No se pudo crear el registro.")
     } finally {
       setIsManagingSec(false)
     }
@@ -375,7 +376,7 @@ export default function CulturalServicesPage() {
       setAreas(await getArtisticAreas())
       showAlert("success", "Eliminado", "Área artística eliminada.")
     } catch (err: any) {
-      showAlert("error", "Error", err.message)
+      showAlert("error", "Error", traducirMensajeServidor(err?.message) || "No se pudo eliminar el registro.")
     } finally {
       setIsManagingSec(false)
     }
@@ -388,7 +389,7 @@ export default function CulturalServicesPage() {
       setProfiles(await getProfileTypesSc())
       showAlert("success", "Creado", "Tipo de servicio agregado.")
     } catch (err: any) {
-      showAlert("error", "Error", err.message)
+      showAlert("error", "Error", traducirMensajeServidor(err?.message) || "No se pudo crear el registro.")
     } finally {
       setIsManagingSec(false)
     }
@@ -401,7 +402,7 @@ export default function CulturalServicesPage() {
       setProfiles(await getProfileTypesSc())
       showAlert("success", "Eliminado", "Tipo de servicio eliminado.")
     } catch (err: any) {
-      showAlert("error", "Error", err.message)
+      showAlert("error", "Error", traducirMensajeServidor(err?.message) || "No se pudo eliminar el registro.")
     } finally {
       setIsManagingSec(false)
     }

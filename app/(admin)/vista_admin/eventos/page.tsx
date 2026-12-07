@@ -15,6 +15,7 @@ import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pag
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
 import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
+import { traducirMensajeServidor } from "@/lib/form-errors"
 
 
 
@@ -480,7 +481,7 @@ export default function AdminEventsPage() {
       // Con errores por campo, el formulario ya avisó: re-lanzar sin duplicar.
       if ((error as any)?.fields) throw error
       console.error(error)
-      const msg = error instanceof Error ? error.message : "Ocurrió un error al guardar el evento."
+      const msg = error instanceof Error ? traducirMensajeServidor(error.message) : "Ocurrió un error al guardar el evento."
       showAlert("error", "Error al guardar", msg)
     } finally {
 

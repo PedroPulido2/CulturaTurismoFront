@@ -9,6 +9,8 @@ import { useAlert } from "@/components/global-alert"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { X, Upload, ArrowLeft, Loader2, ImageIcon, Star, MapPin, Landmark, Phone, Clock, Tag, FileText, Globe, Instagram, Facebook, MessageCircle, Download } from "lucide-react"
 import { useConfirmation } from "@/components/confirmacion-alert"
+import type { OrdenRedes } from "@/lib/form-errors"
+import { traducirMensajeServidor } from "@/lib/form-errors"
 import { Attraction } from "./page"
 import { Coordinates, InteractiveMapPicker } from "../components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
@@ -215,7 +217,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
   }
 
   // Marca en rojo los campos que rechazó el backend y avisa con global-alert.
-  const aplicarErroresServidor = (fields: Record<string, string[] | string>) => {
+  const aplicarErroresServidor = (fields: Record<string, string[] | string>, ordenRedes?: OrdenRedes) => {
     const nuevosErrores: Record<string, boolean> = {}
     const mensajes: Record<string, string> = {}
     const detalles: string[] = []
@@ -223,9 +225,32 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
 
     for (const [clave, valor] of Object.entries(fields)) {
       const lista = Array.isArray(valor) ? valor : [String(valor)]
+      // `redes_sociales.0.url` -> red exacta (Facebook, Instagram...) usando el
+      // orden real en que se envió el arreglo, para marcar el input correcto.
+      const mRed = String(clave).match(/^redes_sociales[.\[](\d+)[.\]]\[?(url|id_redes_sociales)\]?$/i)
+      const entradaRed = mRed ? ordenRedes?.[Number(mRed[1])] : undefined
+      if (mRed && entradaRed) {
+        const texto = traducirMensajeLaravel(lista[0] ?? "")
+        const formKey = (entradaRed.formKeys?.[0] ?? entradaRed.formKey ?? "__redes__") as string
+        detalles.push(`${entradaRed.etiqueta}: ${texto}`)
+        nuevosErrores[formKey] = true
+        nuevosErrores["__redes__"] = true
+        mensajes[formKey] = mensajes[formKey] ? `${mensajes[formKey]} • ${texto}` : texto
+        if (!primerElementoId) {
+          const elId = { facebook: "facebook", instagram: "instagram", whatsapp: "whatsapp", website: "website", web: "website" }[formKey]
+          if (elId) primerElementoId = elId
+        }
+        continue
+      }
       const target = mapearErrorBackend(clave)
       const texto = traducirMensajeLaravel(lista[0] ?? "")
-      detalles.push(`${target.label}: ${texto}`)
+      // "Galería de imágenes" + índice -> "Galería de imágenes (foto 2)".
+      let etiqueta = target.label
+      const mFoto = String(clave).match(/[.\[](\d+)(?:[\].]|$)/)
+      if (mFoto && (target.formKey === "__galeria__" || /^fotos|nuevas_fotos|imagen|galeria/i.test(String(clave)))) {
+        etiqueta = `${target.label} (foto ${Number(mFoto[1]) + 1})`
+      }
+      detalles.push(`${etiqueta}: ${texto}`)
       if (target.formKey) {
         nuevosErrores[target.formKey] = true
         mensajes[target.formKey] = mensajes[target.formKey] ? `${mensajes[target.formKey]} • ${texto}` : texto
@@ -407,9 +432,9 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
       const fields = (error as any)?.fields as Record<string, string[] | string> | undefined
       if (fields && typeof fields === "object" && Object.keys(fields).length > 0) {
         // El backend indicó exactamente qué campos fallaron: se marcan en rojo.
-        aplicarErroresServidor(fields)
+        aplicarErroresServidor(fields, (error as any)?.ordenRedes as OrdenRedes | undefined)
       } else {
-        showAlert("error", "Error de conexión", (error as Error)?.message || "Ocurrió un problema al intentar guardar los datos. Inténtalo nuevamente.")
+        showAlert("error", "Error al guardar", traducirMensajeServidor(error instanceof Error ? error.message : "Ocurrió un error al guardar el atractivo."))
       }
     } finally {
       setIsSubmitting(false)
@@ -613,6 +638,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                   handleInputChange("whatsapp", limpio)
                 }}
                 placeholder="Ej: 3100000000"
+                className={errors.whatsapp ? "border-red-500" : ""}
               />
             </div>
 
@@ -627,6 +653,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 onChange={(e) => handleInputChange("instagram", e.target.value)}
                 placeholder="@usuario"
                 maxLength={255}
+                className={errors.instagram ? "border-red-500" : ""}
               />
             </div>
 
@@ -641,6 +668,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 onChange={(e) => handleInputChange("facebook", e.target.value)}
                 placeholder="https://www.facebook.com/pagina"
                 maxLength={255}
+                className={errors.facebook ? "border-red-500" : ""}
               />
             </div>
 
@@ -655,6 +683,7 @@ export function AttractionForm({ attraction, nextIdNum, existingIds, onBack, onS
                 onChange={(e) => handleInputChange("website", e.target.value)}
                 placeholder="https://www.ejemplo.com"
                 maxLength={255}
+                className={errors.website ? "border-red-500" : ""}
               />
             </div>
           </div>

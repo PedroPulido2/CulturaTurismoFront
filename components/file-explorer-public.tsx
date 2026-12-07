@@ -175,17 +175,6 @@ export function FileExplorerPublic() {
               Atrás
             </Button>
           )}
-          <button
-            type="button"
-            onClick={() => entrarCarpeta("")}
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition-colors",
-              carpetaActual === "" ? "bg-[#6b1d1d]/10 text-[#6b1d1d]" : "text-gray-600 hover:bg-gray-100",
-            )}
-          >
-            <Home className="size-4" />
-            Inicio
-          </button>
           {segmentos.map((seg, i) => {
             const ruta = segmentos.slice(0, i + 1).join("/");
             const esActual = i === segmentos.length - 1;
@@ -207,17 +196,6 @@ export function FileExplorerPublic() {
             );
           })}
         </nav>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void cargarExplorador(carpetaActual, true)}
-          disabled={cargando || refrescando}
-          className="self-start sm:self-auto"
-        >
-          <RefreshCw className={cn("mr-1.5 size-4", refrescando && "animate-spin")} />
-          Actualizar
-        </Button>
       </div>
 
       {/* Buscador */}
@@ -229,7 +207,7 @@ export function FileExplorerPublic() {
             setSearch(e.target.value);
             setPage(1);
           }}
-          placeholder={`Buscar en ${carpetaActual || "la raíz"}…`}
+          placeholder={`Buscar documentos del sector`}
           className="bg-white pl-9"
           aria-label="Buscar documentos"
         />

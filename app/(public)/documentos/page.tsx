@@ -38,8 +38,8 @@ export default function DocumentosPage() {
             </h1>
 
             <p className="mt-4 max-w-4xl text-sm leading-relaxed text-white/80 sm:text-base">
-              Explora las carpetas y descarga los documentos públicos. La consulta es libre y no requiere
-              iniciar sesión.
+              Consulta y descarga documentos de interés del sector, publicados para garantizar la transparencia, 
+              facilitar el acceso a la información y permitir que cualquier ciudadano conozca y supervise la gestión del sector.
             </p>
           </div>
         </section>
@@ -48,8 +48,7 @@ export default function DocumentosPage() {
           <div className="mb-4 flex items-center gap-2 text-sm text-gray-600">
             <FileText className="size-4 text-[#6b1d1d]" />
             <p>
-              Navega por las carpetas y usa <span className="font-semibold">Descargar</span> para guardar
-              un archivo. No puedes subir ni eliminar contenido desde aquí.
+              Navega por las carpetas para encontrar documentos, informes y archivos de interés.
             </p>
           </div>
           <FileExplorerPublic />

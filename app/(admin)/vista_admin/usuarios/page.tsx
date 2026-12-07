@@ -63,6 +63,7 @@ import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { cn } from "@/lib/utils"
 import { gdriveUrl } from "@/lib/events"
+import { traducirMensajeServidor } from "@/lib/form-errors"
 
 /* Módulos sobre los que se pueden asignar permisos */
 const MODULES = [
@@ -184,7 +185,7 @@ export default function UsuariosPage() {
       setPermUser(null)
       await loadUsers()
     } catch (err) {
-      showAlert("error", "Error al guardar", err instanceof Error ? err.message : "No se pudieron guardar los permisos.")
+      showAlert("error", "Error al guardar", traducirMensajeServidor(err instanceof Error ? err.message : "No se pudieron guardar los permisos."))
     } finally {
       setIsSavingPerms(false)
     }

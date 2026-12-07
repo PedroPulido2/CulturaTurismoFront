@@ -6,6 +6,7 @@ import { apiUrl, API_BASE as API_URL, getAuthHeaders } from "@/lib/api"
 import { cachedQuery } from "@/lib/query-cache"
 import { RED_SOCIAL_IDS, mapearRedesSociales } from "@/lib/redes-sociales"
 import type { OrdenRedes } from "@/lib/form-errors"
+import { ordenRedesDesdeIds } from "@/lib/form-errors"
 import { parseMeta, type PageMeta, type Paged } from "@/lib/pagination"
 import { buildListQuery } from "@/lib/list-query"
 
@@ -509,23 +510,28 @@ export async function savePrestadorService(
     let ordenRedes: OrdenRedes | undefined
     const redes = data.redes_sociales || data.redesSociales
     if (Array.isArray(redes)) {
+        ordenRedes = []
         redes.forEach((rs: any, index: number) => {
             const url = typeof rs === "string" ? rs : (rs?.url || rs?.pivot?.url || "")
             const idRed = typeof rs === "object" ? (rs?.id_redes_sociales ?? rs?.id ?? "") : ""
             if (url) {
                 formData.append(`redes_sociales[${index}][id_redes_sociales]`, String(idRed))
                 formData.append(`redes_sociales[${index}][url]`, String(url))
+                // Se resuelve qué red va en cada posición (Facebook, Instagram...)
+                // para nombrar el input exacto si el backend la rechaza.
+                ordenRedes![index] = ordenRedesDesdeIds([idRed])[0]
             }
         })
+        if (ordenRedes.length === 0) ordenRedes = undefined
     } else if (data.facebook || data.instagram || data.web || data.whatsapp) {
         // Compat: campos individuales del form legacy. Se usan IDs reales de la
         // tabla redes_sociales (1-8; WhatsApp reutiliza el slot genérico "Otro"=3)
         // porque el backend valida exists y rechaza IDs vacíos/inexistentes (400).
-        const legacy: Array<{ id: number; url: unknown; formKey: string; etiqueta: string }> = [
-            { id: RED_SOCIAL_IDS.FACEBOOK, url: data.facebook, formKey: "facebook", etiqueta: "Facebook" },
-            { id: RED_SOCIAL_IDS.INSTAGRAM, url: data.instagram, formKey: "instagram", etiqueta: "Instagram" },
-            { id: RED_SOCIAL_IDS.WEBSITE, url: data.web, formKey: "web", etiqueta: "Sitio web" },
-            { id: RED_SOCIAL_IDS.WHATSAPP, url: data.whatsapp, formKey: "whatsapp", etiqueta: "WhatsApp" },
+        const legacy: Array<{ id: number; url: unknown; formKey: string; formKeys: string[]; etiqueta: string }> = [
+            { id: RED_SOCIAL_IDS.FACEBOOK, url: data.facebook, formKey: "facebook", formKeys: ["facebook"], etiqueta: "Facebook" },
+            { id: RED_SOCIAL_IDS.INSTAGRAM, url: data.instagram, formKey: "instagram", formKeys: ["instagram"], etiqueta: "Instagram" },
+            { id: RED_SOCIAL_IDS.WEBSITE, url: data.web, formKey: "web", formKeys: ["web", "website"], etiqueta: "Sitio web" },
+            { id: RED_SOCIAL_IDS.WHATSAPP, url: data.whatsapp, formKey: "whatsapp", formKeys: ["whatsapp"], etiqueta: "WhatsApp" },
         ]
         let idx = 0
         ordenRedes = []
@@ -533,7 +539,7 @@ export async function savePrestadorService(
             if (item.url) {
                 formData.append(`redes_sociales[${idx}][id_redes_sociales]`, String(item.id))
                 formData.append(`redes_sociales[${idx}][url]`, String(item.url))
-                ordenRedes.push({ formKey: item.formKey, etiqueta: item.etiqueta })
+                ordenRedes.push({ formKey: item.formKey, formKeys: item.formKeys, etiqueta: item.etiqueta })
                 idx += 1
             }
         }

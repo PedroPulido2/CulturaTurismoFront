@@ -11,11 +11,10 @@ import { MuiscaSunIcon } from "@/components/icon-sol"
 import { coverImage } from "@/lib/cover-image"
 import { apiUrl } from "@/lib/api"
 import { fetchAllPublicEvents } from "@/lib/events"
-import { getTourismPage } from "@/lib/tourism"
 import { ROUTES } from "@/lib/routes"
 
-// Única imagen local cuando el registro no trae foto (no genéricas externas)
-const FALLBACK = "/images/portada.jpeg"
+// Imágenes fijas del inicio (sin carrusel)
+const HERO_IMAGES = ["/images/portada.jpeg", "/images/santa-barbara.jpg", "/images/museo.jpg"]
 const EVENT_FALLBACK = "/images/EVENTOS.webp"
 const CULTURE_FALLBACK = "/images/SERVICIOS_CULTURALES.jpg"
 
@@ -60,7 +59,7 @@ const categoryCards = [
   { title: "Atractivos", text: "Museos, plazas, miradores y rutas naturales.", image: "/images/museo.jpg", icon: Mountain, href: ROUTES.atractivos },
   { title: "Eventos", text: "Fechas, lugares y entradas.", image: "/images/EVENTOS.webp", icon: CalendarDays, href: ROUTES.eventos },
   { title: "Prestadores", text: "Hospedajes, restaurantes y guías.", image: "/images/santa-barbara.jpg", icon: Hotel, href: ROUTES.prestadores },
-  { title: "Cultura", text: "Cursos y talleres con creadores locales.", image: "/images/gastronomia.jpg", icon: GraduationCap, href: ROUTES.serviciosCulturales },
+  { title: "Cultura", text: "Cursos y talleres con creadores locales.", image: "/images/servicios_culturales.jpg", icon: GraduationCap, href: ROUTES.serviciosCulturales },
 ]
 
 const stories = [
@@ -181,16 +180,16 @@ async function fetchRecords(endpoint: string): Promise<ApiRecord[]> {
   }
 }
 
-function ImageWithFallback({ src, alt, className = "", fallback = FALLBACK }: { src: string; alt: string; className?: string; fallback?: string }) {
-  const [imageSrc, setImageSrc] = useState(src || fallback)
-  useEffect(() => setImageSrc(src || fallback), [src, fallback])
+function ImageWithFallback({ src, alt, className = "", fallback }: { src: string; alt: string; className?: string; fallback?: string }) {
+  const [imageSrc, setImageSrc] = useState(src || fallback || "")
+  useEffect(() => setImageSrc(src || fallback || ""), [src, fallback])
   return (
     <img
       src={imageSrc}
       alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => { if (imageSrc !== fallback) setImageSrc(fallback) }}
+      onError={() => { if (fallback && imageSrc !== fallback) setImageSrc(fallback) }}
       className={className}
     />
   )
@@ -209,34 +208,12 @@ function SectionHeading({ kicker, title, accent, description }: { kicker: string
 }
 
 export default function HomePage() {
-  const [heroImages, setHeroImages] = useState<string[]>([FALLBACK])
   const [current, setCurrent] = useState(0)
   const [paused, setPaused] = useState(false)
   const [events, setEvents] = useState<ApiRecord[]>([])
   const [culturalServices, setCulturalServices] = useState<ApiRecord[]>([])
   const [eventsLoading, setEventsLoading] = useState(true)
   const [cultureLoading, setCultureLoading] = useState(true)
-
-  useEffect(() => {
-    let active = true
-    getTourismPage({ page: 1, perPage: 8 })
-      .then((paged) => {
-        const urls = paged.data.map((item) => getImage(item as unknown as ApiRecord)).filter(Boolean)
-        const unique = [...new Set(urls)].slice(0, 3)
-        if (active && unique.length) {
-          setHeroImages(unique)
-          setCurrent(0)
-        }
-      })
-      .catch((error) => console.error("Error al cargar atractivos:", error))
-    return () => { active = false }
-  }, [])
-
-  useEffect(() => {
-    if (heroImages.length < 2 || paused) return
-    const timer = window.setInterval(() => setCurrent((value) => (value + 1) % heroImages.length), 5000)
-    return () => window.clearInterval(timer)
-  }, [heroImages.length, paused])
 
   useEffect(() => {
     let active = true
@@ -278,6 +255,12 @@ export default function HomePage() {
   }, [])
 
   useEffect(() => {
+    if (paused) return
+    const timer = window.setInterval(() => setCurrent((value) => (value + 1) % HERO_IMAGES.length), 9000)
+    return () => window.clearInterval(timer)
+  }, [paused])
+
+  useEffect(() => {
     const nodes = document.querySelectorAll(".reveal")
     const observer = new IntersectionObserver(
       (entries) => entries.forEach((entry) => {
@@ -292,25 +275,17 @@ export default function HomePage() {
     return () => observer.disconnect()
   }, [events.length, culturalServices.length])
 
-  const collage = [
-    { titleKey: "home.c1Title", tagKey: "home.c1Tag", image: heroImages[0] || FALLBACK, size: "bento-main" },
-    { titleKey: "home.c2Title", tagKey: "home.c2Tag", image: heroImages[1] || FALLBACK, size: "bento-small" },
-    { titleKey: "home.c3Title", tagKey: "home.c3Tag", image: heroImages[2] || FALLBACK, size: "bento-small" },
-    { titleKey: "home.c4Title", tagKey: "home.c4Tag", image: heroImages[3] || FALLBACK, size: "bento-wide" },
-  ]
-
   return (
     <main className="text-gray-900 bg-gray-50 font-sans overflow-hidden">
       {/* HERO SECTION */}
       <section className="min-h-[92svh] sm:min-h-[min(1250px,100svh)] relative flex items-center bg-[#1c3329] text-white overflow-hidden">
         <div className="absolute inset-0 w-full h-full" aria-hidden="true">
-          {heroImages.map((image, index) => (
+          {HERO_IMAGES.map((image, index) => (
             <img
               key={`${image}-${index}`}
               src={image}
               alt=""
               className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-in-out ${index === current ? "opacity-100 scale-100" : "opacity-0 scale-105"}`}
-              onError={(event) => { event.currentTarget.src = FALLBACK }}
             />
           ))}
           <div className="absolute inset-0 w-full h-full bg-[image:linear-gradient(90deg,rgba(14,27,23,0.78)_0%,rgba(14,27,23,0.48)_48%,rgba(14,27,23,0.15)_100%),linear-gradient(0deg,rgba(12,24,20,0.56),transparent_40%)]" />
@@ -342,33 +317,31 @@ export default function HomePage() {
           <span>{"Descubre lo que nos hace únicos"}</span>
           <div className="w-[65px] h-[1px] bg-[#d6ad58]" />
         </div>
-        {heroImages.length > 1 && (
-          <div className="absolute z-[3] bottom-[38px] left-1/2 -translate-x-1/2 flex items-center gap-[10px]">
-            <div className="flex gap-[8px]">
-              {heroImages.map((_, index) => (
-                <button
-                  key={index}
-                  aria-label={`${"Mostrar imagen"} ${index + 1}`}
-                  aria-current={index === current}
-                  className={`h-[7px] border-0 rounded-[99px] cursor-pointer p-0 transition-all duration-300 ${index === current ? "w-[26px] bg-[#d6ad58]" : "w-[7px] bg-[rgba(255,255,255,.48)]"}`}
-                  onClick={() => setCurrent(index)}
-                />
-              ))}
-            </div>
-            <button
-              aria-label={paused ? "Reanudar carrusel" : "Pausar carrusel"}
-              title={paused ? "Reanudar carrusel" : "Pausar carrusel"}
-              onClick={() => setPaused((v) => !v)}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-[rgba(255,255,255,.45)] bg-[rgba(0,0,0,.35)] text-white backdrop-blur-sm transition-colors hover:bg-[rgba(0,0,0,.55)]"
-            >
-              {paused ? <Play size={14} /> : <Pause size={14} />}
-            </button>
+        <div className="absolute z-[3] bottom-[38px] left-1/2 -translate-x-1/2 flex items-center gap-[10px]">
+          <div className="flex gap-[8px]">
+            {HERO_IMAGES.map((image, index) => (
+              <button
+                key={`${image}-${index}`}
+                aria-label={`${"Mostrar imagen"} ${index + 1}`}
+                aria-current={index === current}
+                className={`h-[7px] border-0 rounded-[99px] cursor-pointer p-0 transition-all duration-300 ${index === current ? "w-[26px] bg-[#d6ad58]" : "w-[7px] bg-[rgba(255,255,255,.48)]"}`}
+                onClick={() => setCurrent(index)}
+              />
+            ))}
           </div>
-        )}
+          <button
+            aria-label={paused ? "Reanudar carrusel" : "Pausar carrusel"}
+            title={paused ? "Reanudar carrusel" : "Pausar carrusel"}
+            onClick={() => setPaused((v) => !v)}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[rgba(255,255,255,.45)] bg-[rgba(0,0,0,.35)] text-white backdrop-blur-sm transition-colors hover:bg-[rgba(0,0,0,.55)]"
+          >
+            {paused ? <Play size={14} /> : <Pause size={14} />}
+          </button>
+        </div>
         <div className="absolute z-[2] right-[max(32px,calc((100%-1280px)/2))] bottom-[32px] hidden md:flex gap-[10px] items-center text-[rgba(255,255,255,.6)] text-[.75rem]">
           <span className="text-white text-[1.2rem]">0{current + 1}</span>
           <i className="block h-[1px] w-[35px] bg-[rgba(255,255,255,.45)] not-italic" />
-          0{heroImages.length}
+          0{HERO_IMAGES.length}
         </div>
       </section>
 
@@ -499,7 +472,7 @@ export default function HomePage() {
             </Link>
           </div>
           <Link href="/prestadores_servicios?category=hoteles" className="relative min-h-[380px] lg:min-h-[540px] overflow-hidden text-white bg-[#4c514b] block rounded-2xl group">
-            <ImageWithFallback src="/images/museo-estatua.png" alt="Hospedaje en Sogamoso" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+            <ImageWithFallback src="/images/museo-estatua.jpeg" alt="Hospedaje en Sogamoso" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
             <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(15,24,20,0.88),rgba(15,24,20,0.1)_70%)]" />
             <div className="absolute z-[1] bottom-[36px] left-[32px] right-[32px]">
               <span className="flex gap-[8px] items-center text-[#e1bd45] text-[.75rem] uppercase tracking-[.15em] font-bold mb-[10px]">

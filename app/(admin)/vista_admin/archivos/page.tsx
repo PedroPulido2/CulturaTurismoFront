@@ -380,7 +380,7 @@ export default function GestorArchivosPage() {
         <div>
           <h2 className="text-xl font-bold tracking-tight text-gray-900">Gestor de Archivos</h2>
           <p className="text-sm text-gray-500">
-            Carpetas y archivos privados del backend. Todo viaja por la API con tu sesión.
+            Carpetas y archivos privados del backend.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -435,17 +435,6 @@ export default function GestorArchivosPage() {
             Atrás
           </Button>
         )}
-        <button
-          type="button"
-          onClick={() => entrarCarpeta("")}
-          className={cn(
-            "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition-colors",
-            carpetaActual === "" ? "bg-[#6b1d1d]/10 text-[#6b1d1d]" : "text-gray-600 hover:bg-gray-100",
-          )}
-        >
-          <Home className="size-4" />
-          Inicio
-        </button>
         {segmentos.map((seg, i) => {
           const ruta = segmentos.slice(0, i + 1).join("/");
           const esActual = i === segmentos.length - 1;
@@ -477,7 +466,7 @@ export default function GestorArchivosPage() {
             setSearch(e.target.value);
             setPage(1);
           }}
-          placeholder={`Buscar en ${carpetaActual || "la raíz"}…`}
+          placeholder={`Buscar documentos del sector`}
           className="bg-white pl-9"
           aria-label="Buscar archivos"
         />

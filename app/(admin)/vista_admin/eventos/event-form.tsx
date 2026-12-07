@@ -15,7 +15,7 @@ import { useAlert } from "@/components/global-alert"
 import { useConfirmation } from "@/components/confirmacion-alert"
 import { gdriveUrl, normalizeStatus, normalizeTipo, EVENT_TIPOS, type EventPayload, type EventRecord } from "@/lib/events"
 import { downloadSavedImage } from "@/lib/download-image"
-import { extraerCamposError, traducirMensajeLaravel } from "@/lib/form-errors"
+import { extraerCamposError, traducirMensajeLaravel, traducirMensajeServidor, etiquetaCampoBackend } from "@/lib/form-errors"
 import type { Coordinates } from "@/app/(admin)/vista_admin/components/interactive-map-picker"
 import { extractCoords } from "@/lib/coordenadas"
 
@@ -295,13 +295,12 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
     try {
       await onSave(payload)
     } catch (err) {
-      // Errores 400 de Laravel: resumen en español (réplica de Atracciones).
+      // Errores 400 de Laravel: resumen en español con el campo exacto
+      // (p. ej. "Foto 2: solo se aceptan..."). Réplica de Atracciones.
       const fields = extraerCamposError(err)
       if (fields) {
-        const etiquetaEvento = (k: string) =>
-          k === "latitud" || k === "longitud" ? "Ubicación en el mapa" : k.replace(/_/g, " ")
         const detalles = Object.entries(fields).map(([k, lista]) => {
-          return `${etiquetaEvento(k)}: ${traducirMensajeLaravel(lista[0] ?? "")}`
+          return `${etiquetaCampoBackend(k)}: ${traducirMensajeLaravel(lista[0] ?? "")}`
         })
         const resumen = detalles.slice(0, 4).join(" • ")
         showAlert(
@@ -311,7 +310,7 @@ export function EventForm({ editingEvent, nextIdNum, existingIds, onSave, isSavi
         )
         return
       }
-      showAlert("error", "Error al guardar", (err as Error)?.message || "Ocurrió un error al guardar el evento.")
+      showAlert("error", "Error al guardar", traducirMensajeServidor(err instanceof Error ? err.message : "Ocurrió un error al guardar el evento."))
     }
   }
 

@@ -25,9 +25,9 @@ import { cn } from "@/lib/utils"
 const navLinks = [
   { href: ROUTES.home, label: "Inicio", icon: Home },
   { href: ROUTES.atractivos, label: "Atractivos", icon: MapPin },
-  { href: ROUTES.eventos, label: "Eventos", icon: CalendarDays },
   { href: ROUTES.prestadores, label: "Prestadores", icon: Building2 },
   { href: ROUTES.serviciosCulturales, label: "Servicios Culturales", icon: Palette },
+  { href: ROUTES.eventos, label: "Eventos", icon: CalendarDays },
   { href: ROUTES.documentos, label: "Documentos del sector", icon: FileText },
 ]
 
@@ -149,7 +149,7 @@ export function Header() {
           </div>
 
           {/* ===== MÓVIL: logos centrados ===== */}
-          <div className="inline-flex flex-1 items-center justify-center gap-2 sm:gap-2.5 lg:flex-none lg:justify-start">
+          <div className="relative -left-7 inline-flex flex-1 items-center justify-center gap-2 sm:gap-2.5 lg:flex-none lg:justify-start">
             <Link
               href="https://www.sogamoso-boyaca.gov.co"
               target="_blank"
