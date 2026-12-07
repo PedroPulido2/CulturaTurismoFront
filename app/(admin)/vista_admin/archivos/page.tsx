@@ -62,6 +62,7 @@ import { useDebouncedValue } from "@/lib/list-query";
 import { logout } from "@/lib/auth";
 import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
+import { setAdminTrail } from "@/lib/admin-trail";
 
 function iconoPorMime(mime: string, nombre: string) {
   const m = String(mime || "").toLowerCase();
@@ -192,7 +193,25 @@ export default function GestorArchivosPage() {
 
   const subirNivel = () => {
     entrarCarpeta(rutaPadre(carpetaActual));
-  };
+  };
+  // Migas de pan: Inicio > Gestor de Archivos (> subcarpeta actual).
+  useEffect(() => {
+    if (!carpetaActual) {
+      setAdminTrail([{ label: "Gestor de Archivos" }]);
+    } else {
+      const segs = carpetaActual.split("/");
+      setAdminTrail([
+        { label: "Gestor de Archivos", onSelect: () => entrarCarpeta("") },
+        ...segs.map((seg, i) =>
+          i < segs.length - 1
+            ? { label: seg, onSelect: () => entrarCarpeta(segs.slice(0, i + 1).join("/")) }
+            : { label: seg },
+        ),
+      ]);
+    }
+    return () => { setAdminTrail([]); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carpetaActual]);
 
   const segmentos = carpetaActual ? carpetaActual.split("/") : [];
 

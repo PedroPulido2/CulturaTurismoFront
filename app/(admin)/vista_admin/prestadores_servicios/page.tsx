@@ -22,6 +22,7 @@ import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pag
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
 import { retryOnDuplicateId } from "@/lib/ids"
 import { traducirMensajeServidor } from "@/lib/form-errors"
+import { setAdminTrail } from "@/lib/admin-trail"
 import { gdriveUrl } from "@/lib/events"
 import { useDebouncedValue } from "@/lib/list-query"
 import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
@@ -92,9 +93,28 @@ export default function AdminPrestadoresPage() {
     const [currentPrestador, setCurrentPrestador] = useState<Prestador | null>(null)
     const [currentGuia, setCurrentGuia] = useState<Guia | null>(null)
     const [formType, setFormType] = useState<"prestador" | "guia">("prestador")
-    const [fetchingPrestadorId, setFetchingPrestadorId] = useState<string | null>(null)
-    const [fetchingGuiaId, setFetchingGuiaId] = useState<string | null>(null)
-    const { showAlert } = useAlert()
+    const [fetchingPrestadorId, setFetchingPrestadorId] = useState<string | null>(null)
+    const [fetchingGuiaId, setFetchingGuiaId] = useState<string | null>(null)
+    const { showAlert } = useAlert()
+
+    // Migas de pan: Inicio > Prestadores de Servicios (> nombre en edición).
+    const backToTable = useCallback(() => {
+        setView("table")
+        setCurrentPrestador(null)
+        setCurrentGuia(null)
+    }, [])
+    useEffect(() => {
+        if (view === "form") {
+            const nombre = currentPrestador?.nombre?.trim() || currentGuia?.nombre?.trim() || "Nuevo registro"
+            setAdminTrail([
+                { label: "Prestadores de Servicios", onSelect: backToTable },
+                { label: nombre },
+            ])
+        } else {
+            setAdminTrail([{ label: "Prestadores de Servicios" }])
+        }
+        return () => { setAdminTrail([]) }
+    }, [view, currentPrestador, currentGuia, backToTable])
 
     // Consecutivos globales (todos los IDs del servidor por ruta) + estadísticas
     // globales por categoría (no limitadas por la página actual ni los filtros).

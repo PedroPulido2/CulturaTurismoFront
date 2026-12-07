@@ -21,6 +21,8 @@ import { InactivityLogout } from "./vista_admin/inactivity-logout"
 
 
 import { useConfirmation } from "@/components/confirmacion-alert"
+import { AdminBreadcrumbs } from "./vista_admin/admin-breadcrumbs"
+import { useAdminTrail } from "@/lib/admin-trail"
 
 const ADMIN_ACTIVE_ITEM_KEY = "adminActiveItem";
 
@@ -37,6 +39,7 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
     })
     const [collapsed, setCollapsed] = useState(false)
     const [profile, setProfile] = useState<AuthProfile | null>(null)
+    const trail = useAdminTrail()
     const [isCheckingSession, setIsCheckingSession] = useState(true)
     const [perfilOpen, setPerfilOpen] = useState(false)
     const router = useRouter()
@@ -236,6 +239,13 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
 
                 <div className="flex flex-1 flex-col overflow-hidden">
                     <main className="flex-1 overflow-y-auto overscroll-y-contain">
+                        <div className="sticky top-0 z-30">
+                            <AdminBreadcrumbs
+                                onHome={() => handleNavigate("bienvenida")}
+                                isHome={activeItem === "bienvenida"}
+                                trail={trail}
+                            />
+                        </div>
                         <div className="mx-auto max-w-7xl animate-fade-in transition-all duration-300">
                             {renderContent()}
                         </div>

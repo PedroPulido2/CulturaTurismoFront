@@ -14,7 +14,7 @@ import { fetchAllPublicEvents } from "@/lib/events"
 import { ROUTES } from "@/lib/routes"
 
 // Imágenes fijas del inicio (sin carrusel)
-const HERO_IMAGES = ["/images/portada.jpeg", "/images/santa-barbara.jpg", "/images/museo.jpg"]
+const HERO_IMAGES = ["/images/portada.jpeg", "/images/plaza-villa.jpg", "/images/paramo-siscunsi.jpg"]
 const EVENT_FALLBACK = "/images/EVENTOS.webp"
 const CULTURE_FALLBACK = "/images/SERVICIOS_CULTURALES.jpg"
 

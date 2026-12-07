@@ -33,6 +33,7 @@ import { useDebouncedValue } from "@/lib/list-query"
 import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
 import { getPublicoDirigidoCatalog, type CatalogItem } from "@/lib/catalogs"
 import { traducirMensajeServidor } from "@/lib/form-errors"
+import { setAdminTrail } from "@/lib/admin-trail"
 
 import { CulturalServicesTable } from "../servicios_culturales/cultural-services-table"
 import { CulturalServiceForm } from "../servicios_culturales/cultural-service-form"
@@ -75,6 +76,24 @@ export default function CulturalServicesPage() {
   const [manageAreasOpen, setManageAreasOpen] = useState(false)
   const [manageProfilesOpen, setManageProfilesOpen] = useState(false)
   const [editingService, setEditingService] = useState<CulturalService | null>(null)
+
+  // Migas de pan: Inicio > Servicios Culturales (> nombre en edición).
+  const backToTable = useCallback(() => {
+    setView("table")
+    setEditingService(null)
+  }, [])
+  useEffect(() => {
+    if (view === "form") {
+      const nombre = editingService?.nombre_artistico?.trim() || editingService?.nombre?.trim() || "Nuevo registro"
+      setAdminTrail([
+        { label: "Servicios Culturales", onSelect: backToTable },
+        { label: nombre },
+      ])
+    } else {
+      setAdminTrail([{ label: "Servicios Culturales" }])
+    }
+    return () => { setAdminTrail([]) }
+  }, [view, editingService, backToTable])
 
   // Consecutivo global (todos los IDs del servidor) + estadísticas globales
   // (todos los registros, sin página ni filtros).

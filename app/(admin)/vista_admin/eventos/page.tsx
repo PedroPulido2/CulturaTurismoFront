@@ -16,6 +16,7 @@ import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } 
 import { useDebouncedValue } from "@/lib/list-query"
 import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
 import { traducirMensajeServidor } from "@/lib/form-errors"
+import { setAdminTrail } from "@/lib/admin-trail"
 
 
 
@@ -145,6 +146,24 @@ export default function AdminEventsPage() {
 
   // Estados de edición
   const [currentEvent, setCurrentEvent] = useState<EventRecord | null>(null)
+
+  // Migas de pan: Inicio > Eventos (> nombre en edición).
+  const backToTable = useCallback(() => {
+    setView("table")
+    setCurrentEvent(null)
+  }, [])
+  useEffect(() => {
+    if (view === "form" || view === "post-event") {
+      const nombre = currentEvent?.nombre?.trim() || "Nuevo evento"
+      setAdminTrail([
+        { label: "Eventos", onSelect: backToTable },
+        { label: nombre },
+      ])
+    } else {
+      setAdminTrail([{ label: "Eventos" }])
+    }
+    return () => { setAdminTrail([]) }
+  }, [view, currentEvent, backToTable])
 
   const handleEditEvent = async (event: EventRecord) => {
 

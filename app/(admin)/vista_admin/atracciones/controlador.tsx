@@ -16,7 +16,8 @@ import { Paginator, TableToolbar, type VisibilityFilter } from "@/components/pag
 import { DEFAULT_PER_PAGE, EMPTY_META, clampPage, clampPerPage, type PageMeta } from "@/lib/pagination"
 import { useDebouncedValue } from "@/lib/list-query"
 import { bustQuery, bustQueryPrefix, cachedQuery } from "@/lib/query-cache"
-import { ordenRedesDesdeIds, traducirMensajeServidor } from "@/lib/form-errors"
+import { ordenRedesDesdeIds, traducirMensajeServidor } from "@/lib/form-errors"
+import { setAdminTrail } from "@/lib/admin-trail"
 
 // El formulario (con mapa Leaflet y galería) pesa mucho: se carga bajo demanda
 // para no frenar la tabla ni la apertura.
@@ -136,14 +137,32 @@ export default function AdminTourismPage() {
         byTipo: Record<string, number>
     } | null>(null)
 
-    const ATTRACTION_TYPES = [
-        "Arqueología",
-        "Museo",
-        "Parque Tematico",
-        "Patrimonio",
-        "Sitio Turistico Cultural",
-        "Sitio Turistico Natural",
-    ]
+    const ATTRACTION_TYPES = [
+        "Arqueología",
+        "Museo",
+        "Parque Tematico",
+        "Patrimonio",
+        "Sitio Turistico Cultural",
+        "Sitio Turistico Natural",
+    ]
+
+    // Migas de pan: Inicio > Atractivos Turísticos (> nombre en edición).
+    const backToTable = useCallback(() => {
+        setView("table")
+        setCurrentAttraction(null)
+    }, [])
+    useEffect(() => {
+        if (view === "form") {
+            const nombre = currentAttraction?.name?.trim() || "Nuevo atractivo"
+            setAdminTrail([
+                { label: "Atractivos Turísticos", onSelect: backToTable },
+                { label: nombre },
+            ])
+        } else {
+            setAdminTrail([{ label: "Atractivos Turísticos" }])
+        }
+        return () => { setAdminTrail([]) }
+    }, [view, currentAttraction, backToTable])
 
     // Estadísticas globales (9 consultas en paralelo). Se cachean 60s:
     // las mutaciones usan loadStats (fresco + invalida).
