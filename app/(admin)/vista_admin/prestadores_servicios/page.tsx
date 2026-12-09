@@ -275,6 +275,10 @@ export default function AdminPrestadoresPage() {
             if (listRequestId.current !== reqId) return
             console.error("Error al cargar datos:", error)
             showAlert("error", "Error de conexión", "No se pudieron cargar los prestadores y guías.")
+            // Sin datos del tab nuevo: no conservar filas del tab anterior.
+            setPrestadores([])
+            setGuias([])
+            setMeta(EMPTY_META)
         } finally {
             if (listRequestId.current === reqId) setIsLoading(false)
         }
@@ -353,11 +357,17 @@ export default function AdminPrestadoresPage() {
         listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
     }
 
-    const handleTabChange = (tab: AdminPrestadorTab) => {
-        setActiveTab(tab)
-        setPage(1)
-        syncUrl(tab, 1, perPage, visibility, debouncedSearch, currentFilters)
-        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    const handleTabChange = (tab: AdminPrestadorTab) => {
+        if (tab === activeTab) return
+        setActiveTab(tab)
+        // Limpieza inmediata: nunca mostrar filas del tab anterior bajo el
+        // nuevo (si la consulta falla o tarda, se ve skeleton, no datos viejos).
+        // El reseteo de página + URL lo hace el efecto de reseteo (fuente única).
+        setPrestadores([])
+        setGuias([])
+        setMeta(EMPTY_META)
+        setIsLoading(true)
+        listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
     }
 
     const handleFilter = (kind: "cocina" | "agencia" | "esp" | "disp" | "pub", v: string) => {
