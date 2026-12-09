@@ -299,7 +299,7 @@ export default function PrestadorDetailPage() {
         <div className="space-y-6">
           <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
             <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]"><BedDouble className="h-4 w-4 text-[#e1bd45]" /><span>Habitaciones disponibles</span></div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-4">
               {[{ label: "Total", value: prestador.n_habitaciones_totales || 0, color: "text-[#6b1d1d]" }, { label: "Simples", value: prestador.n_habitaciones_simples || 0, color: "text-gray-700" }, { label: "Dobles", value: prestador.n_habitaciones_dobles || 0, color: "text-gray-700" }, { label: "Suites", value: prestador.n_habitaciones_suites || 0, color: "text-[#d4a84b]" }].map((item, i) => (
                 <div key={i} className="bg-gray-50 rounded-xl p-4 text-center border border-gray-100">
                   <p className={`text-3xl font-bold ${item.color}`}>{item.value}</p>
@@ -310,7 +310,7 @@ export default function PrestadorDetailPage() {
           </div>
           <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
             <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]"><Sparkles className="h-4 w-4 text-[#e1bd45]" /><span>Servicios y amenidades</span></div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
               {[{ icon: PawPrint, label: prestador.petfriendly ? "Pet Friendly" : "Sin mascotas", active: prestador.petfriendly }, { icon: Accessibility, label: prestador.acceso_discapacidad ? "Accesible" : "Sin accesibilidad", active: prestador.acceso_discapacidad }, { icon: Car, label: prestador.parqueadero ? "Parqueadero" : "Sin parqueadero", active: prestador.parqueadero }, { icon: UtensilsCrossed, label: prestador.restaurante ? "Restaurante" : "Sin restaurante", active: prestador.restaurante }].map((item, i) => {
                 const Icon = item.icon
                 return (<div key={i} className={`flex items-center gap-2 p-3 rounded-xl ${item.active ? "bg-emerald-50" : "bg-gray-100"}`}><Icon className={`h-5 w-5 ${item.active ? "text-emerald-600" : "text-gray-400"}`} /><span className={`text-sm ${item.active ? "text-emerald-700" : "text-gray-500"}`}>{item.label}</span></div>)
@@ -418,7 +418,7 @@ export default function PrestadorDetailPage() {
             <MuiscaSunIcon className="h-56 w-56 text-white" />
           </div>
           <div className="relative z-10 mx-auto max-w-4xl">
-            <nav className="mb-6 flex items-center gap-2 text-xs font-medium text-white/70">
+          <nav className="mb-6 flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 text-xs font-medium text-white/70 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden">
               <Link href="/" className="transition-colors hover:text-white">Inicio</Link>
               <ChevronRight className="h-3.5 w-3.5 text-white/40" />
               <Link href="/prestadores_servicios" className="transition-colors hover:text-white">Prestadores de Servicios</Link>
@@ -429,7 +429,7 @@ export default function PrestadorDetailPage() {
             {/* Tarjeta de presentación */}
             <div className="overflow-hidden rounded-3xl bg-white text-gray-900 shadow-2xl">
               <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-5 py-4 sm:px-8">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase tracking-[0.18em] text-white/90">Sogamoso · Ciudad del Sol</span>
                   <span className="rounded bg-[#d4a84b] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Guía turismo</span>
                 </div>
@@ -513,15 +513,15 @@ export default function PrestadorDetailPage() {
 
         {/* CONTENIDO: PERFIL + CONTACTO */}
         <main className="mx-auto max-w-[1200px] px-4 py-14 sm:px-6 lg:px-8">
-          <div className="grid gap-10 lg:grid-cols-[1fr_360px]">
-            <div className="space-y-8">
+          <div className="grid min-w-0 gap-10 lg:grid-cols-[1fr_360px]">
+            <div className="min-w-0 space-y-8">
               {prestador.descripcion && (
                 <section className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
                   <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                     <MuiscaSunIcon className="h-4 w-4 text-[#e1bd45]" />
                     <span>Sobre el guía turismo</span>
                   </div>
-                  <p className="whitespace-pre-line text-base leading-relaxed text-gray-700">{prestador.descripcion}</p>
+                  <p className="whitespace-pre-line break-words text-base leading-relaxed text-gray-700 [overflow-wrap:anywhere]">{prestador.descripcion}</p>
                 </section>
               )}
 
@@ -667,7 +667,7 @@ export default function PrestadorDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen overflow-x-clip bg-white">
       {/* SECCIÓN HERO / PORTADA PRINCIPAL */}
       <section className="relative min-h-[620px] w-full overflow-hidden bg-black text-white pt-24 pb-12 lg:min-h-[680px]">
         {/* Fondo dinámico basado en el cartel del atractivo */}
@@ -692,7 +692,7 @@ export default function PrestadorDetailPage() {
         </div>
 
         <div className="relative z-10 mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
-          <nav className="mb-6 flex items-center gap-2 text-xs font-medium text-white/70">
+          <nav className="mb-6 flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 text-xs font-medium text-white/70 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden">
             <Link href="/" className="hover:text-white transition-colors">
               Inicio
             </Link>
@@ -829,7 +829,7 @@ export default function PrestadorDetailPage() {
               </div>
 
               <div className="flex items-center gap-3">
-                <h1 className="text-3xl font-black uppercase tracking-tight text-white sm:text-5xl lg:text-6xl leading-none drop-shadow-md">
+                <h1 className="break-words text-3xl font-black uppercase tracking-tight text-white [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl leading-none drop-shadow-md">
                   {prestador.nombre}
                 </h1>
               </div>
@@ -841,7 +841,7 @@ export default function PrestadorDetailPage() {
 
               {/* WIDGET / ESTADÍSTICAS DE CATEGORÍA */}
               {prestador.categoria === "hotel" && (
-                <div className="inline-flex items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
+                <div className="inline-flex max-w-full flex-wrap items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
                   <div className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-[#1e293b] border border-white/15 text-white shadow-inner shrink-0">
                     <BedDouble className="h-6 w-6 text-blue-300" />
                   </div>
@@ -856,7 +856,7 @@ export default function PrestadorDetailPage() {
               )}
 
               {prestador.categoria === "restaurante" && (
-                <div className="inline-flex items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
+                <div className="inline-flex max-w-full flex-wrap items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
                   <div className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-[#1e293b] border border-white/15 text-white shadow-inner shrink-0">
                     <ChefHat className="h-6 w-6 text-amber-300" />
                   </div>
@@ -871,7 +871,7 @@ export default function PrestadorDetailPage() {
               )}
 
               {prestador.categoria === "agencia" && (
-                <div className="inline-flex items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
+                <div className="inline-flex max-w-full flex-wrap items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
                   <div className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-[#1e293b] border border-white/15 text-white shadow-inner shrink-0">
                     <Briefcase className="h-6 w-6 text-indigo-300" />
                   </div>
@@ -902,8 +902,8 @@ export default function PrestadorDetailPage() {
 
       {/* CONTENIDO INFERIOR: DESCRIPCIÓN, FICHA TÉCNICA, GALERÍA Y GOOGLE MAPS */}
       <main className="mx-auto max-w-[1600px] px-4 py-16 sm:px-6 lg:px-8">
-        <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
-          <div className="space-y-12">
+        <div className="grid min-w-0 gap-10 lg:grid-cols-[1fr_380px]">
+          <div className="min-w-0 space-y-12">
 
             {/* SECCIÓN GALERÍA FOTOGRÁFICA */}
             <section className="rounded-3xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm">
@@ -938,7 +938,7 @@ export default function PrestadorDetailPage() {
                   {esRestaurante ? "Platos principales" : "Descripcion"}
                 </h2>
 
-                <div className="w-full min-w-0 max-w-full whitespace-pre-line break-all text-base leading-relaxed text-gray-700">
+                <div className="w-full min-w-0 max-w-full whitespace-pre-line break-words text-base leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
                   {texto || "No hay descripción disponible."}
                 </div>
               </section>
@@ -950,9 +950,9 @@ export default function PrestadorDetailPage() {
 
             {/* Las agencias no manejan ubicación (la BD no tiene campos de mapa): se oculta la sección. */}
             {prestador.categoria !== "agencia" && (
-            <section className="rounded-3xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm">
-              <div className="mb-4 flex items-center justify-between">
-                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+            <section className="min-w-0 rounded-3xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm">
+              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="inline-flex min-w-0 flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                   <MapPin className="h-4 w-4 text-[#e1bd45]" />
                   <span>Ubicacion</span>
                   {hasCoords && coordsDetalle && (
@@ -969,12 +969,12 @@ export default function PrestadorDetailPage() {
                 <button
                   type="button"
                   onClick={() => window.open(comoLlegarUrl, "_blank")}
-                  className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:bg-[#6b1d1d] hover:text-white"
+                  className="inline-flex items-center gap-2 self-start rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:bg-[#6b1d1d] hover:text-white sm:self-auto"
                 >
                   <ExternalLink className="h-4 w-4" />Abrir en Google Maps
                 </button>
               </div>
-              <div className="overflow-hidden rounded-2xl border border-gray-200 shadow-inner h-[380px] w-full">
+              <div className="overflow-hidden rounded-2xl border border-gray-200 shadow-inner h-[280px] sm:h-[380px] w-full">
                 <iframe
                   title={`Ubicacion de ${prestador.nombre}`}
                   width="100%"
@@ -990,7 +990,7 @@ export default function PrestadorDetailPage() {
           </div>
 
           {/* FICHA TÉCNICA LATERAL (SIDEBAR) */}
-          <aside className="space-y-6">
+          <aside className="min-w-0 space-y-6">
             <div className="sticky top-28 space-y-6">
               <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
                 <div className="mb-4 flex items-center justify-between border-b border-gray-100 pb-4">

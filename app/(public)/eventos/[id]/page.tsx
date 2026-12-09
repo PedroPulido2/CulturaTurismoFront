@@ -274,7 +274,7 @@ export default function EventDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen overflow-x-clip bg-white">
       {/* =========================================================================
           HERO SECTION
       ========================================================================= */}
@@ -282,7 +282,7 @@ export default function EventDetailPage() {
 
         <div className="relative z-10 mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-10">
           {/* Breadcrumbs en la parte superior izquierda */}
-          <nav className="mb-6 flex items-center gap-2 text-xs font-medium text-white/70">
+          <nav className="mb-6 flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 text-xs font-medium text-white/70 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden">
             <Link href="/" className="hover:text-white transition-colors">
               Inicio
             </Link>
@@ -472,9 +472,9 @@ export default function EventDetailPage() {
           CONTENIDO INFERIOR: DESCRIPCIÓN, FICHA TÉCNICA, GALERÍA Y GOOGLE MAPS
       ========================================================================= */}
       <main className="mx-auto max-w-[1600px] px-4 py-16 sm:px-6 lg:px-8">
-        <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
+        <div className="grid min-w-0 gap-10 lg:grid-cols-[1fr_380px]">
           {/* COLUMNA PRINCIPAL */}
-          <div className="space-y-12">
+          <div className="min-w-0 space-y-12">
 
             {/* 1. Galería de Fotos del Evento */}
             <section className="rounded-3xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm">
@@ -497,7 +497,7 @@ export default function EventDetailPage() {
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 mb-6">
                 Descripción del Evento
               </h2>
-              <div className="prose prose-gray max-w-none text-base leading-relaxed text-gray-700 whitespace-pre-line">
+              <div className="prose prose-gray max-w-none break-words text-base leading-relaxed text-gray-700 [overflow-wrap:anywhere] whitespace-pre-line">
                 {event.descripcion ||
                   "Este evento no cuenta con una descripción detallada en este momento. Te invitamos a comunicarte con el organizador o revisar los detalles en la ficha técnica."}
               </div>
@@ -507,7 +507,7 @@ export default function EventDetailPage() {
                   <h3 className="text-sm font-bold uppercase tracking-wide text-amber-900 mb-2">
                     Observaciones importantes
                   </h3>
-                  <p className="text-sm leading-relaxed text-amber-800 whitespace-pre-line">
+                  <p className="break-words text-sm leading-relaxed text-amber-800 [overflow-wrap:anywhere] whitespace-pre-line">
                     {event.observaciones}
                   </p>
                 </div>
@@ -551,7 +551,7 @@ export default function EventDetailPage() {
                 </button>
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-gray-200 shadow-inner h-[380px] w-full">
+              <div className="overflow-hidden rounded-2xl border border-gray-200 shadow-inner h-[280px] sm:h-[380px] w-full">
                 <iframe
                   title={`Ubicación de ${event.nombre}`}
                   width="100%"
@@ -566,7 +566,7 @@ export default function EventDetailPage() {
           </div>
 
           {/* ASIDE / FICHA TÉCNICA */}
-          <aside className="space-y-6">
+          <aside className="min-w-0 space-y-6">
             <div className="sticky top-28 space-y-6">
               {/* Tarjeta de Ficha Técnica */}
               <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
@@ -727,7 +727,7 @@ function InfoItem({
       <div className="mt-0.5 shrink-0">{icon}</div>
       <div className="min-w-0">
         <p className="text-xs font-medium text-gray-500">{label}</p>
-        <p className="mt-0.5 text-sm font-semibold text-gray-900 truncate">
+        <p className="mt-0.5 break-words text-sm font-semibold text-gray-900 [overflow-wrap:anywhere]">
           {value}
         </p>
       </div>

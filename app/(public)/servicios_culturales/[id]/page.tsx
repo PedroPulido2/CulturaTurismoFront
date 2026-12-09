@@ -132,7 +132,7 @@ export default function ServicioCulturalDetailPage() {
   const whatsappUrl = telefonoStr ? `https://wa.me/57${telefonoStr}` : null
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen overflow-x-clip bg-white">
       {/* SECCIÓN HERO / PORTADA PRINCIPAL */}
       <section className="relative min-h-[620px] w-full overflow-hidden bg-black text-white pt-24 pb-12 lg:min-h-[680px]">
         {/* Fondo dinámico basado en la foto de portada */}
@@ -157,7 +157,7 @@ export default function ServicioCulturalDetailPage() {
         </div>
 
         <div className="relative z-10 mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
-          <nav className="mb-6 flex items-center gap-2 text-xs font-medium text-white/70">
+          <nav className="mb-6 flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 text-xs font-medium text-white/70 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden">
             <Link href="/" className="hover:text-white transition-colors">
               Inicio
             </Link>
@@ -259,7 +259,7 @@ export default function ServicioCulturalDetailPage() {
               </div>
 
               <div className="flex items-center gap-3">
-                <h1 className="text-3xl font-black uppercase tracking-tight text-white sm:text-5xl lg:text-6xl leading-none drop-shadow-md">
+                <h1 className="break-words text-3xl font-black uppercase tracking-tight text-white [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl leading-none drop-shadow-md">
                   {service.nombre}
                 </h1>
               </div>
@@ -272,7 +272,7 @@ export default function ServicioCulturalDetailPage() {
               )}
 
               {/* WIDGET / TIPO DE SERVICIO + PÚBLICO */}
-              <div className="inline-flex items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
                 <div className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-[#1e293b] border border-white/15 text-white shadow-inner shrink-0">
                   <Palette className="h-6 w-6 text-amber-300" />
                 </div>
@@ -315,8 +315,8 @@ export default function ServicioCulturalDetailPage() {
 
       {/* CONTENIDO INFERIOR: GALERÍA, BIOGRAFÍA, FICHA TÉCNICA */}
       <main className="mx-auto max-w-[1600px] px-4 py-16 sm:px-6 lg:px-8">
-        <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
-          <div className="space-y-12">
+        <div className="grid min-w-0 gap-10 lg:grid-cols-[1fr_380px]">
+          <div className="min-w-0 space-y-12">
 
             {/* SECCIÓN GALERÍA FOTOGRÁFICA */}
             <section className="rounded-3xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm">
@@ -388,14 +388,14 @@ export default function ServicioCulturalDetailPage() {
                     <Award className="h-4 w-4 text-[#e1bd45]" />
                     <span>Reconocimientos</span>
                   </div>
-                  <p className="text-gray-700 leading-relaxed whitespace-pre-line">{service.reconocimientos}</p>
+                  <p className="break-words text-gray-700 leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">{service.reconocimientos}</p>
                 </div>
               )}
             </div>
           </div>
 
           {/* FICHA TÉCNICA LATERAL (SIDEBAR) */}
-          <aside className="space-y-6">
+          <aside className="min-w-0 space-y-6">
             <div className="sticky top-28 space-y-6">
               <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
                 <div className="mb-4 flex items-center justify-between border-b border-gray-100 pb-4">

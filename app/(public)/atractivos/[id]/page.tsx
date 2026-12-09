@@ -189,7 +189,7 @@ export default function AtractivoDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen overflow-x-clip bg-white">
       {/* SECCIÓN HERO / PORTADA PRINCIPAL */}
       <section className="relative min-h-[620px] w-full overflow-hidden bg-black text-white pt-24 pb-12 lg:min-h-[680px]">
 
@@ -215,7 +215,7 @@ export default function AtractivoDetailPage() {
         </div>
 
         <div className="relative z-10 mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
-          <nav className="mb-6 flex items-center gap-2 text-xs font-medium text-white/70">
+          <nav className="mb-6 flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 text-xs font-medium text-white/70 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden">
             <Link href="/" className="hover:text-white transition-colors">Inicio</Link>
             <ChevronRight className="h-3.5 w-3.5 text-white/40" />
             <Link href="/atractivos" className="hover:text-white transition-colors">Atractivos Turisticos</Link>
@@ -328,7 +328,7 @@ export default function AtractivoDetailPage() {
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <h1 className="text-3xl font-black uppercase tracking-tight text-white sm:text-5xl lg:text-6xl leading-none drop-shadow-md">
+                <h1 className="break-words text-3xl font-black uppercase tracking-tight text-white [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl leading-none drop-shadow-md">
                   {atractivo.nombre}
                 </h1>
               </div>
@@ -338,7 +338,7 @@ export default function AtractivoDetailPage() {
               </div>
 
               {/* WIDGET / TICKET DE FECHA Y HORA */}
-              <div className="inline-flex items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-4 rounded-2xl border border-white/20 bg-white/10 p-3 sm:p-4 backdrop-blur-xl shadow-2xl">
                 <div className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-[#1e293b] border border-white/15 text-white shadow-inner shrink-0">
                   <Clock className="h-6 w-6 text-blue-300" />
                 </div>
@@ -367,8 +367,8 @@ export default function AtractivoDetailPage() {
 
       {/* CONTENIDO INFERIOR: DESCRIPCIÓN, FICHA TÉCNICA, GALERÍA Y GOOGLE MAPS */}
       <main className="mx-auto max-w-[1600px] px-4 py-16 sm:px-6 lg:px-8">
-        <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
-          <div className="space-y-12">
+        <div className="grid min-w-0 gap-10 lg:grid-cols-[1fr_380px]">
+          <div className="min-w-0 space-y-12">
 
             {/* SECCIÓN GALERÍA FOTOGRÁFICA */}
             <section className="rounded-3xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm">
@@ -388,7 +388,7 @@ export default function AtractivoDetailPage() {
                 <span>Acerca de este lugar</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 mb-6">Descripcion</h2>
-              <div className="prose prose-gray max-w-none text-base leading-relaxed text-gray-700 whitespace-pre-line">
+              <div className="prose prose-gray max-w-none break-words text-base leading-relaxed text-gray-700 [overflow-wrap:anywhere] whitespace-pre-line">
                 {atractivo.descripcion || "Este atractivo turistico no cuenta con una descripcion detallada en este momento."}
               </div>
             </section>
@@ -400,23 +400,23 @@ export default function AtractivoDetailPage() {
                   <Clock className="h-4 w-4 text-[#e1bd45]" />
                   <span>Horario de atencion</span>
                 </div>
-                <p className="text-gray-700 leading-relaxed whitespace-pre-line">{atractivo.horario}</p>
+                <p className="break-words text-gray-700 leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">{atractivo.horario}</p>
               </div>
               <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
                 <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                   <DollarSign className="h-4 w-4 text-[#e1bd45]" />
                   <span>Tarifas y precios</span>
                 </div>
-                <p className="text-gray-700 leading-relaxed whitespace-pre-line">{atractivo.precio}</p>
+                <p className="break-words text-gray-700 leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">{atractivo.precio}</p>
               </div>
             </section>
 
 
 
             {/* SECCIÓN UBICACIÓN / GOOGLE MAPS */}
-            <section className="rounded-3xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm">
-              <div className="mb-4 flex items-center justify-between">
-                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
+            <section className="min-w-0 rounded-3xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm">
+              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="inline-flex min-w-0 flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                   <MapPin className="h-4 w-4 text-[#e1bd45]" />
                   <span>Ubicacion</span>
                   {hasCoords && coordsDetalle && (
@@ -433,12 +433,12 @@ export default function AtractivoDetailPage() {
                 <button
                   type="button"
                   onClick={() => window.open(comoLlegarUrl, "_blank")}
-                  className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:bg-[#6b1d1d] hover:text-white"
+                  className="inline-flex items-center gap-2 self-start rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-800 transition-all hover:bg-[#6b1d1d] hover:text-white sm:self-auto"
                 >
                   <ExternalLink className="h-4 w-4" />Abrir en Google Maps
                 </button>
               </div>
-              <div className="overflow-hidden rounded-2xl border border-gray-200 shadow-inner h-[380px] w-full">
+              <div className="overflow-hidden rounded-2xl border border-gray-200 shadow-inner h-[280px] sm:h-[380px] w-full">
                 <iframe
                   title={`Ubicacion de ${atractivo.nombre}`}
                   width="100%"
@@ -453,7 +453,7 @@ export default function AtractivoDetailPage() {
           </div>
 
           {/* FICHA TÉCNICA LATERAL (SIDEBAR) */}
-          <aside className="space-y-6">
+          <aside className="min-w-0 space-y-6">
             <div className="sticky top-28 space-y-6">
               <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
                 <div className="mb-4 flex items-center justify-between border-b border-gray-100 pb-4">
