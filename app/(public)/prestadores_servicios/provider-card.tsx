@@ -97,10 +97,10 @@ export function ProviderCard({ provider }: ProviderCardProps) {
         <div className="relative bg-gradient-to-br from-white to-gray-50 rounded-3xl border border-gray-200 overflow-hidden transition-all duration-500 hover:-translate-y-2 h-full">
           {/* Header tipo carnet institucional */}
           <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-5 py-4 transition-colors duration-500 group-hover:from-[#8b2d2d] group-hover:to-[#6b1d1d]">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <svg
-                  className="h-6 w-6 text-[#d4a84b] group-hover:rotate-180 transition-transform duration-700"
+                  className="h-6 w-6 shrink-0 text-[#d4a84b] group-hover:rotate-180 transition-transform duration-700"
                   viewBox="0 0 24 24"
                   fill="currentColor"
                 >
@@ -113,11 +113,11 @@ export function ProviderCard({ provider }: ProviderCardProps) {
                     fill="none"
                   />
                 </svg>
-                <span className="text-xs font-semibold text-white/90 tracking-wider">
+                <span className="truncate text-xs font-semibold text-white/90 tracking-wider">
                   SOGAMOSO - CIUDAD DEL SOL
                 </span>
               </div>
-              <Badge className="bg-[#d4a84b] text-white border-0 text-[10px] shadow-md group-hover:bg-yellow-500 transition-colors">
+              <Badge className="shrink-0 bg-[#d4a84b] text-white border-0 text-[10px] shadow-md group-hover:bg-yellow-500 transition-colors">
                 GUÍA TURISMO
               </Badge>
             </div>
@@ -138,8 +138,8 @@ export function ProviderCard({ provider }: ProviderCardProps) {
                   />
                 </div>
                 {provider.numero_tarjeta && (
-                  <div className="mt-3 text-center">
-                    <Badge variant="outline" className="text-[10px] font-mono bg-white text-gray-600 border-gray-200 shadow-sm">
+                  <div className="mt-3 max-w-[6rem] text-center">
+                    <Badge variant="outline" className="max-w-full text-[10px] font-mono bg-white text-gray-600 border-gray-200 shadow-sm break-all">
                       ID: {provider.numero_tarjeta}
                     </Badge>
                   </div>
@@ -148,25 +148,25 @@ export function ProviderCard({ provider }: ProviderCardProps) {
 
               {/* Información General */}
               <div className="flex-1 min-w-0 flex flex-col justify-center">
-                <h3 className="font-bold text-gray-900 text-xl leading-tight group-hover:text-[#6b1d1d] transition-colors duration-300 break-words line-clamp-2">
+                <h3 className="font-bold text-gray-900 text-xl leading-tight group-hover:text-[#6b1d1d] transition-colors duration-300 break-words [overflow-wrap:anywhere] line-clamp-2">
                   {fullName}
                 </h3>
 
                 <div className="mt-4 space-y-2.5">
                   {contactoTelefono && (
-                    <div className="flex items-center gap-3 text-sm text-gray-600 group-hover:text-gray-900 transition-colors">
-                      <div className="p-1.5 rounded-full bg-green-50/80 text-green-600 group-hover:bg-green-100 group-hover:scale-110 transition-all">
+                    <div className="flex min-w-0 items-center gap-3 text-sm text-gray-600 group-hover:text-gray-900 transition-colors">
+                      <div className="shrink-0 p-1.5 rounded-full bg-green-50/80 text-green-600 group-hover:bg-green-100 group-hover:scale-110 transition-all">
                         <Phone className="h-3.5 w-3.5" />
                       </div>
-                      <span className="truncate">{contactoTelefono}</span>
+                      <span className="min-w-0 truncate">{contactoTelefono}</span>
                     </div>
                   )}
                   {contactoCorreo && (
-                    <div className="flex items-center gap-3 text-sm text-gray-600 group-hover:text-gray-900 transition-colors">
-                      <div className="p-1.5 rounded-full bg-blue-50/80 text-blue-600 group-hover:bg-blue-100 group-hover:scale-110 transition-all">
+                    <div className="flex min-w-0 items-center gap-3 text-sm text-gray-600 group-hover:text-gray-900 transition-colors">
+                      <div className="shrink-0 p-1.5 rounded-full bg-blue-50/80 text-blue-600 group-hover:bg-blue-100 group-hover:scale-110 transition-all">
                         <Mail className="h-3.5 w-3.5" />
                       </div>
-                      <span className="truncate">{contactoCorreo}</span>
+                      <span className="min-w-0 truncate" title={contactoCorreo}>{contactoCorreo}</span>
                     </div>
                   )}
                 </div>
@@ -220,7 +220,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
           {/* Franja animada inferior */}
           <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#d4a84b] via-[#6b1d1d] to-[#d4a84b] transform origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-700 ease-out" />
           
-          <div className="absolute bottom-4 right-4 opacity-0 group-hover:opacity-100 transform translate-x-4 group-hover:translate-x-0 transition-all duration-500">
+          <div className="absolute bottom-4 right-4 opacity-100 translate-x-0 transition-all duration-500 lg:opacity-0 lg:translate-x-4 lg:group-hover:opacity-100 lg:group-hover:translate-x-0">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#6b1d1d] text-white shadow-lg">
               <ArrowRight className="h-4 w-4" />
             </div>

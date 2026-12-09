@@ -16,10 +16,10 @@ export function GuiaCard({ guia, onEdit, onDelete }: GuiaCardProps) {
     <div className="relative bg-gradient-to-br from-white to-gray-50 rounded-xl shadow-lg border border-gray-200 overflow-hidden group hover:shadow-xl transition-shadow">
       {/* Card Header - ID Card Style */}
       <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-4 py-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <div className="flex min-w-0 items-center gap-2">
             <svg
-              className="h-6 w-6 text-[#d4a84b]"
+              className="h-6 w-6 shrink-0 text-[#d4a84b]"
               viewBox="0 0 24 24"
               fill="currentColor"
             >
@@ -32,11 +32,11 @@ export function GuiaCard({ guia, onEdit, onDelete }: GuiaCardProps) {
                 fill="none"
               />
             </svg>
-            <span className="text-xs font-semibold text-white/90 tracking-wider">
+            <span className="truncate text-xs font-semibold text-white/90 tracking-wider">
               SOGAMOSO - CIUDAD DEL SOL
             </span>
           </div>
-          <Badge className="bg-[#d4a84b] text-white border-0 text-[10px]">
+          <Badge className="shrink-0 bg-[#d4a84b] text-white border-0 text-[10px]">
             GUÍA TURISMO
           </Badge>
         </div>
@@ -65,21 +65,21 @@ export function GuiaCard({ guia, onEdit, onDelete }: GuiaCardProps) {
 
           {/* Info */}
           <div className="flex-1 min-w-0">
-            <h3 className="font-bold text-gray-900 text-lg leading-tight">
+            <h3 className="font-bold text-gray-900 text-lg leading-tight break-words [overflow-wrap:anywhere]">
               {guia.nombre} {guia.apellido}
             </h3>
-            <p className="text-xs text-gray-500 mt-0.5 font-mono">
+            <p className="text-xs text-gray-500 mt-0.5 font-mono break-all">
               {guia.tipo_documento}: {guia.documento}
             </p>
 
             <div className="mt-3 space-y-1.5">
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <Phone className="h-3.5 w-3.5 text-[#d4a84b]" />
-                <span className="truncate">{guia.telefono}</span>
+              <div className="flex min-w-0 items-center gap-2 text-sm text-gray-600">
+                <Phone className="h-3.5 w-3.5 shrink-0 text-[#d4a84b]" />
+                <span className="min-w-0 truncate">{guia.telefono}</span>
               </div>
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <Mail className="h-3.5 w-3.5 text-[#d4a84b]" />
-                <span className="truncate">{guia.email}</span>
+              <div className="flex min-w-0 items-center gap-2 text-sm text-gray-600">
+                <Mail className="h-3.5 w-3.5 shrink-0 text-[#d4a84b]" />
+                <span className="min-w-0 truncate" title={guia.email}>{guia.email}</span>
               </div>
               {/*<div className="flex items-center gap-2 text-sm text-gray-600">
                 <MapPin className="h-3.5 w-3.5 text-[#d4a84b]" />
@@ -139,7 +139,7 @@ export function GuiaCard({ guia, onEdit, onDelete }: GuiaCardProps) {
         </div>
 
         {/* Footer */}
-        <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between">
+        <div className="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs text-gray-500">
             <Calendar className="h-3.5 w-3.5" />
             <span>Registro: {new Date(guia.fecha_registro).toLocaleDateString('es-CO')}</span>
