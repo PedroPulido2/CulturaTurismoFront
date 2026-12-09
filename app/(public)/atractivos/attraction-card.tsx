@@ -44,8 +44,17 @@ export function AttractionCard({ attraction, onLearnMore }: AttractionCardProps)
       onClick={() => setIsExpanded(!isExpanded)}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsHovered(true)}
+      onBlur={() => setIsHovered(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          setIsExpanded((v) => !v)
+        }
+      }}
+      tabIndex={0}
       className={cn(
-        "group relative overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 cursor-pointer",
+        "group relative overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 cursor-pointer",
         featured && "md:col-span-2"
       )}
       role="article"
@@ -77,7 +86,7 @@ export function AttractionCard({ attraction, onLearnMore }: AttractionCardProps)
             isExpanded
               ? "opacity-100 translate-y-0"
               : "opacity-0 -translate-y-2",
-            "group-hover:opacity-100 group-hover:translate-y-0"
+            "group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0"
           )}
         >
           <Badge className="border border-white/10 bg-[#60150F]/90 text-white backdrop-blur-md px-4 py-1 text-xs font-semibold shadow-md">
@@ -89,8 +98,8 @@ export function AttractionCard({ attraction, onLearnMore }: AttractionCardProps)
       {/* Título */}
       <div className={cn(
         "absolute left-6 right-6 z-20 transition-all duration-500",
-        isExpanded ? "bottom-64" : "bottom-6",
-        "group-hover:bottom-64"
+        isExpanded ? "bottom-[200px] sm:bottom-64" : "bottom-6",
+        "group-hover:bottom-[200px] sm:group-hover:bottom-64 group-focus-within:bottom-[200px] sm:group-focus-within:bottom-64"
       )}>
         <h3
           className={cn(
@@ -104,16 +113,16 @@ export function AttractionCard({ attraction, onLearnMore }: AttractionCardProps)
       </div>
 
       {/* Contenido principal */}
-      <div className="absolute inset-x-0 bottom-0 p-8">
-        <div className=" space-y-4 transition-all duration-500 group-hover:-translate-y-5" >
+      <div className="absolute inset-x-0 bottom-0 p-6">
+        <div className=" space-y-4 transition-all duration-500 group-hover:-translate-y-5 group-focus-within:-translate-y-5" >
 
           {/* Descripción Glass */}
           <div className={cn(
             "rounded-2xl border border-white/10 bg-black/30 p-4 backdrop-blur-xl overflow-hidden transition-all duration-500",
             isExpanded
-              ? "max-h-60 opacity-100 mt-4"
+              ? "max-h-60 sm:max-h-80 opacity-100 mt-4"
               : "max-h-0 opacity-0",
-            "group-hover:max-h-80 group-hover:opacity-100 group-hover:mt-4"
+            "group-hover:max-h-60 sm:group-hover:max-h-80 group-hover:opacity-100 group-hover:mt-4 group-focus-within:max-h-60 sm:group-focus-within:max-h-80 group-focus-within:opacity-100 group-focus-within:mt-4"
             )}>
             <p className="line-clamp-3 text-sm leading-relaxed text-white/85">
               {description}
@@ -134,7 +143,7 @@ export function AttractionCard({ attraction, onLearnMore }: AttractionCardProps)
           isExpanded
             ? "opacity-100 translate-y-0"
             : "opacity-0 translate-y-4",
-          "group-hover:opacity-100 group-hover:translate-y-0"
+          "group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0"
         )} >
 
           {/* Texto pequeño */}

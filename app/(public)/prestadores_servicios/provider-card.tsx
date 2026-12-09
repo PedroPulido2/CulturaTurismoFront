@@ -176,7 +176,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
             {/* Habilidades e Idiomas */}
             {(idiomas.length > 0 || especialidades.length > 0) && (
               <div className="mt-6 pt-5 border-t border-dashed border-gray-200">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
                   {idiomas.length > 0 && (
                     <div className="transform transition-all duration-500 group-hover:translate-x-1">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 mb-2">
@@ -248,7 +248,16 @@ export function ProviderCard({ provider }: ProviderCardProps) {
       onClick={() => setIsExpanded(!isExpanded)}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className="group relative overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 cursor-pointer h-[300px] sm:h-[380px]"
+      onFocus={() => setIsHovered(true)}
+      onBlur={() => setIsHovered(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          setIsExpanded((v) => !v)
+        }
+      }}
+      tabIndex={0}
+      className="group relative overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e1bd45] cursor-pointer h-[300px] sm:h-[380px]"
     >
       <div className="relative h-full overflow-hidden">
         {/* Imagen */}
@@ -281,7 +290,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
           className={cn(
             "absolute left-5 top-5 flex flex-wrap items-center gap-2 transition-all duration-500",
             isExpanded ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2",
-            "group-hover:opacity-100 group-hover:translate-y-0"
+            "group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0"
           )}
         >
           <Badge className={cn("text-white border-0", categoryColors[normalizedCategory])}>
@@ -299,8 +308,8 @@ export function ProviderCard({ provider }: ProviderCardProps) {
         <div
           className={cn(
             "absolute left-6 right-6 z-20 transition-all duration-500",
-            isExpanded ? "bottom-68" : "bottom-6",
-            "group-hover:bottom-68"
+            isExpanded ? "bottom-[200px] sm:bottom-68" : "bottom-6",
+            "group-hover:bottom-[200px] sm:group-hover:bottom-68 group-focus-within:bottom-[200px] sm:group-focus-within:bottom-68"
           )}
         >
           <h3
@@ -319,8 +328,8 @@ export function ProviderCard({ provider }: ProviderCardProps) {
           <div
             className={cn(
               "rounded-2xl border border-white/10 bg-white/10 backdrop-blur-md p-4 overflow-hidden transition-all duration-500",
-              isExpanded ? "max-h-80 opacity-100 mt-4" : "max-h-0 opacity-0",
-              "group-hover:max-h-80 group-hover:opacity-100 group-hover:mt-4"
+              isExpanded ? "max-h-60 sm:max-h-80 opacity-100 mt-4" : "max-h-0 opacity-0",
+              "group-hover:max-h-60 sm:group-hover:max-h-80 group-hover:opacity-100 group-hover:mt-4 group-focus-within:max-h-60 sm:group-focus-within:max-h-80 group-focus-within:opacity-100 group-focus-within:mt-4"
             )}
           >
             {/* Contacto y Tipo de Cocina */}
@@ -383,7 +392,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
             className={cn(
               "flex items-center justify-between pt-3 transition-all duration-500",
               isExpanded ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4",
-              "group-hover:opacity-100 group-hover:translate-y-0"
+              "group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0"
             )}
           >
             <span className="text-xs uppercase tracking-widest text-white/50">Mas información</span>

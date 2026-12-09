@@ -98,7 +98,7 @@ function EventCarouselCard({ event, index }: EventCarouselCardProps) {
     <Link
       href={`/eventos/${event.id}`}
       style={{ backgroundColor: dominantColor }}
-      className="group relative block h-[480px] w-full overflow-hidden rounded-[32px] border border-white/10 transition-all duration-500 hover:-translate-y-2"
+      className="group relative block h-[420px] sm:h-[480px] w-full overflow-hidden rounded-[32px] border border-white/10 transition-all duration-500 hover:-translate-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
     >
       {/* Imagen de fondo */}
       <img

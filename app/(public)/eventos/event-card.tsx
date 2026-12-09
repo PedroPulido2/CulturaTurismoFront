@@ -105,7 +105,16 @@ export function EventCard({
       onClick={() => setIsExpanded(!isExpanded)}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className="group relative h-[320px] overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 cursor-pointer sm:h-[390px]"
+      onFocus={() => setIsHovered(true)}
+      onBlur={() => setIsHovered(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          setIsExpanded((v) => !v)
+        }
+      }}
+      tabIndex={0}
+      className="group relative h-[320px] overflow-hidden rounded-3xl border border-white/10 bg-transparent p-0 transition-all duration-500 hover:-translate-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e1bd45] cursor-pointer sm:h-[390px]"
       role="article"
     >
       <div className="relative h-full overflow-hidden">
@@ -139,7 +148,7 @@ export function EventCard({
           className={cn(
             "absolute left-5 top-5 flex flex-wrap items-center gap-2 z-20 transition-all duration-500",
             isExpanded ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2",
-            "group-hover:opacity-100 group-hover:translate-y-0"
+            "group-hover:opacity-100 group-hover:translate-y-0 focus-within:opacity-100 focus-within:translate-y-0"
           )}
         >
           <Badge
@@ -162,8 +171,8 @@ export function EventCard({
         <div
           className={cn(
             "absolute left-6 right-6 z-20 transition-all duration-500",
-            isExpanded ? "bottom-[260px]" : "bottom-6",
-            "group-hover:bottom-[260px]"
+            isExpanded ? "bottom-[200px] sm:bottom-[260px]" : "bottom-6",
+            "group-hover:bottom-[200px] sm:group-hover:bottom-[260px] group-focus-within:bottom-[200px] sm:group-focus-within:bottom-[260px]"
           )}
         >
           <h3
@@ -182,8 +191,8 @@ export function EventCard({
           <div
             className={cn(
               "rounded-2xl border border-white/10 bg-black/40 backdrop-blur-xl p-4 overflow-hidden transition-all duration-500",
-              isExpanded ? "max-h-80 opacity-100 mt-4" : "max-h-0 opacity-0",
-              "group-hover:max-h-80 group-hover:opacity-100 group-hover:mt-4"
+              isExpanded ? "max-h-60 sm:max-h-80 opacity-100 mt-4" : "max-h-0 opacity-0",
+              "group-hover:max-h-60 sm:group-hover:max-h-80 group-hover:opacity-100 group-hover:mt-4 group-focus-within:max-h-60 sm:group-focus-within:max-h-80 group-focus-within:opacity-100 group-focus-within:mt-4"
             )}
           >
             <div className="space-y-2.5 text-sm text-white/90">
@@ -227,7 +236,7 @@ export function EventCard({
             className={cn(
               "flex items-center justify-between pt-3 transition-all duration-500 delay-75",
               isExpanded ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4",
-              "group-hover:opacity-100 group-hover:translate-y-0"
+              "group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0"
             )}
           >
             <span className="text-xs uppercase tracking-widest text-white/60">
