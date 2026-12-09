@@ -89,7 +89,7 @@ export function MobileSidebar({
     }
 
     if (item.alwaysShow) {
-      return !allowedItems || allowedItems.length > 0
+      return true
     }
 
     return !allowedItems || allowedItems.includes(item.href)

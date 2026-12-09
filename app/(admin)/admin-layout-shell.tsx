@@ -67,11 +67,13 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
         let initial: string
         try {
             const saved = sessionStorage.getItem(ADMIN_ACTIVE_ITEM_KEY)
+            // Sin módulos asignados se aterriza en el inicio (aviso + gestor
+            // de archivos), no en una pantalla sin salida.
             initial = saved && (saved === "bienvenida" || saved === "archivos" || initialSections.includes(saved))
                 ? saved
-                : (initialSections.length > 0 ? "bienvenida" : "sin-permisos")
+                : "bienvenida"
         } catch {
-            initial = initialSections.length > 0 ? "bienvenida" : "sin-permisos"
+            initial = "bienvenida"
         }
         setActiveItem(initial)
         setIsCheckingSession(false)
@@ -137,11 +139,11 @@ export function AdminLayoutShell({ children }: { children: React.ReactNode }) {
     }
 
     // Si los permisos cambian (refresh) y la sección activa deja de estar
-    // permitida, se vuelve a bienvenida para no mostrar un módulo denegado.
+    // permitida, se vuelve al inicio (el inicio y archivos son universales).
     useEffect(() => {
         if (isCheckingSession) return
         if (activeItem !== "bienvenida" && activeItem !== "archivos" && activeItem !== "sin-permisos" && !allowedSections.includes(activeItem)) {
-            setActiveItem(allowedSections.length > 0 ? "bienvenida" : "sin-permisos")
+            setActiveItem("bienvenida")
         }
     }, [allowedSections.join("|"), isCheckingSession]) // eslint-disable-line react-hooks/exhaustive-deps
 

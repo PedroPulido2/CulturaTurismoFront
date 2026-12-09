@@ -91,20 +91,18 @@ export function BienvenidaAdmin({ profile, allowedSections, isSuperadmin = false
   )
 
   // El Gestor de Archivos es visible para todo logueado con acceso admin
-  // (no depende de módulos): se agrega tras las secciones por módulo.
-  const tarjetas: WelcomeSection[] =
-    visibleSections.length > 0
-      ? [
-          ...visibleSections,
-          {
-            key: "archivos",
-            title: "Gestor de Archivos",
-            description: "Carpetas y archivos privados del backend",
-            icon: FolderOpen,
-            iconClass: "bg-amber-100 text-amber-700",
-          },
-        ]
-      : visibleSections;
+  // (no depende de módulos): siempre va tras las secciones por módulo,
+  // incluso si el usuario aún no tiene módulos asignados.
+  const tarjetas: WelcomeSection[] = [
+    ...visibleSections,
+    {
+      key: "archivos",
+      title: "Gestor de Archivos",
+      description: "Carpetas y archivos privados del backend",
+      icon: FolderOpen,
+      iconClass: "bg-amber-100 text-amber-700",
+    },
+  ]
 
   const today = new Intl.DateTimeFormat("es-CO", {    weekday: "long",
     day: "numeric",
@@ -112,7 +110,8 @@ export function BienvenidaAdmin({ profile, allowedSections, isSuperadmin = false
     year: "numeric",
   }).format(new Date())
 
-  // Sin módulos asignados: se conserva el aviso original
+  // Sin módulos asignados: se conserva el aviso original, pero con acceso
+  // directo al Gestor de Archivos (universal, no depende de módulos).
   if (visibleSections.length === 0) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -135,6 +134,25 @@ export function BienvenidaAdmin({ profile, allowedSections, isSuperadmin = false
             Contacta al administrador del sistema y solicita que habilite los módulos que necesitas desde la sección{" "}
             <span className="font-semibold text-foreground">Gestión de Roles</span>.
           </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("archivos")}
+            className="group mx-auto flex w-full items-center gap-4 rounded-2xl border border-gray-200 bg-white p-5 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#6b1d1d]/30 hover:shadow-md"
+          >
+            <div className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-xl", "bg-amber-100 text-amber-700")}>
+              <FolderOpen className="h-6 w-6" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-bold text-gray-900 transition-colors group-hover:text-[#6b1d1d]">
+                Gestor de Archivos
+              </p>
+              <p className="mt-0.5 text-sm text-gray-500">Carpetas y archivos privados del backend</p>
+              <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#6b1d1d]">
+                Entrar
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+              </span>
+            </div>
+          </button>
         </div>
       </div>
     )

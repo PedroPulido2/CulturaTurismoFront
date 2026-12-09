@@ -688,5 +688,6 @@ export function getInitialAdminSection(profile: AuthProfile | null) {
   }
 
   const allowed = getAllowedAdminSections(profile);
-  return allowed[0] || "sin-permisos";
+  // Sin módulos: al inicio (aviso + gestor de archivos), nunca a un callejón sin salida.
+  return allowed[0] || "bienvenida";
 }

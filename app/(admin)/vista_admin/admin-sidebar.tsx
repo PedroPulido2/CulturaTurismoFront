@@ -84,8 +84,10 @@ export function AdminSidebar({
       return isSuperadmin
     }
 
+    // Inicio y Gestor de Archivos: visibles para todo logueado con acceso
+    // admin, incluso sin módulos asignados.
     if (item.alwaysShow) {
-      return !allowedItems || allowedItems.length > 0
+      return true
     }
 
     return !allowedItems || allowedItems.includes(item.href)

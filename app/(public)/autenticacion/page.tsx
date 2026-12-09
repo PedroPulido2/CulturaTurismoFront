@@ -251,9 +251,7 @@ export default function Autenticacion() {
                   <button type="button" onClick={() => router.push(ROUTES.peticionCambioContrasena)} className="text-sm text-[#00A859] hover:text-[#008f4c] transition-colors focus:outline-none focus:underline text-left">
                     ¿Olvidaste tu contraseña?
                   </button>
-                  <button type="button" onClick={() => router.push(ROUTES.reenviarActivacion)} className="text-sm text-[#00A859] hover:text-[#008f4c] transition-colors focus:outline-none focus:underline text-left">
-                    ¿No recibiste el correo de activación? Reenviarlo
-                  </button>
+                  {/* Reenvío de activación oculto por el momento (ruta intacta). */}
                 </div>
               )}
               {!isLogin && (
