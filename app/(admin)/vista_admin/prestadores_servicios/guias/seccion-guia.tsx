@@ -103,7 +103,7 @@ export function GuiaCard({ guia, onEdit, onDelete }: GuiaCardProps) {
                   <Badge
                     key={idioma}
                     variant="outline"
-                    className="text-[10px] bg-blue-50 text-blue-700 border-blue-200"
+                    className="max-w-full text-[10px] bg-blue-50 text-blue-700 border-blue-200 whitespace-normal text-left break-words [overflow-wrap:anywhere]"
                   >
                     {idioma}
                   </Badge>
@@ -120,7 +120,7 @@ export function GuiaCard({ guia, onEdit, onDelete }: GuiaCardProps) {
                   <Badge
                     key={esp}
                     variant="outline"
-                    className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200"
+                    className="max-w-full text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 whitespace-normal text-left break-words [overflow-wrap:anywhere]"
                   >
                     {esp}
                   </Badge>

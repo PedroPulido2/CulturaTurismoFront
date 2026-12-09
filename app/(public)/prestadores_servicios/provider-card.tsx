@@ -93,7 +93,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
     const contactoCorreo = provider.correo || provider.email
 
     return (
-      <Link href={`/prestadores_servicios/${cleanId}?type=guia`} className="block group">
+      <Link href={`/prestadores_servicios/${cleanId}?type=guia`} className="block min-w-0 max-w-full group">
         <div className="relative bg-gradient-to-br from-white to-gray-50 rounded-3xl border border-gray-200 overflow-hidden transition-all duration-500 hover:-translate-y-2 h-full">
           {/* Header tipo carnet institucional */}
           <div className="bg-gradient-to-r from-[#6b1d1d] to-[#8b2d2d] px-5 py-4 transition-colors duration-500 group-hover:from-[#8b2d2d] group-hover:to-[#6b1d1d]">
@@ -124,8 +124,8 @@ export function ProviderCard({ provider }: ProviderCardProps) {
           </div>
 
           {/* Cuerpo de la tarjeta */}
-          <div className="p-6">
-            <div className="flex gap-4">
+          <div className="p-6 min-w-0">
+            <div className="flex min-w-0 gap-4">
               {/* Foto por defecto según género */}
               <div className="flex-shrink-0">
                 <div className="w-24 h-28 rounded-xl border-2 border-gray-300 flex items-center justify-center overflow-hidden transition-all duration-500 group-hover:scale-105 group-hover:border-[#d4a84b]/50 group-hover:shadow-lg bg-gray-100">
@@ -139,7 +139,7 @@ export function ProviderCard({ provider }: ProviderCardProps) {
                 </div>
                 {provider.numero_tarjeta && (
                   <div className="mt-3 max-w-[6rem] text-center">
-                    <Badge variant="outline" className="max-w-full text-[10px] font-mono bg-white text-gray-600 border-gray-200 shadow-sm break-all">
+                    <Badge variant="outline" className="max-w-full text-[10px] font-mono bg-white text-gray-600 border-gray-200 shadow-sm whitespace-normal break-all">
                       ID: {provider.numero_tarjeta}
                     </Badge>
                   </div>
@@ -178,14 +178,14 @@ export function ProviderCard({ provider }: ProviderCardProps) {
               <div className="mt-6 pt-5 border-t border-dashed border-gray-200">
                 <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
                   {idiomas.length > 0 && (
-                    <div className="transform transition-all duration-500 group-hover:translate-x-1">
+                    <div className="min-w-0 transform transition-all duration-500 group-hover:translate-x-1">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 mb-2">
-                        <Languages className="h-4 w-4 text-[#6b1d1d]" />
+                        <Languages className="h-4 w-4 shrink-0 text-[#6b1d1d]" />
                         Idiomas
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {idiomas.map((idioma) => (
-                          <Badge key={idioma} variant="secondary" className="text-[10px] bg-blue-50 text-blue-700 border border-blue-100 hover:bg-blue-100 transition-colors">
+                          <Badge key={idioma} variant="secondary" className="max-w-full text-[10px] bg-blue-50 text-blue-700 border border-blue-100 hover:bg-blue-100 transition-colors whitespace-normal text-left break-words [overflow-wrap:anywhere]">
                             {idioma}
                           </Badge>
                         ))}
@@ -193,14 +193,14 @@ export function ProviderCard({ provider }: ProviderCardProps) {
                     </div>
                   )}
                   {especialidades.length > 0 && (
-                    <div className="transform transition-all duration-500 group-hover:translate-x-1 delay-75">
+                    <div className="min-w-0 transform transition-all duration-500 group-hover:translate-x-1 delay-75">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 mb-2">
-                        <Award className="h-4 w-4 text-[#6b1d1d]" />
+                        <Award className="h-4 w-4 shrink-0 text-[#6b1d1d]" />
                         Especialidades
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {especialidades.slice(0, 2).map((esp) => (
-                          <Badge key={esp} variant="secondary" className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-100 transition-colors">
+                          <Badge key={esp} variant="secondary" className="max-w-full text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-100 transition-colors whitespace-normal text-left break-words [overflow-wrap:anywhere]">
                             {esp}
                           </Badge>
                         ))}
