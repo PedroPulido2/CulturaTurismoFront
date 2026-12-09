@@ -319,7 +319,7 @@ export default function ServicioCulturalDetailPage() {
           <div className="space-y-12">
 
             {/* SECCIÓN GALERÍA FOTOGRÁFICA */}
-            <section className="rounded-3xl border border-gray-100 bg-white p-8 shadow-sm">
+            <section className="rounded-3xl border border-gray-100 bg-white p-6 sm:p-8 shadow-sm">
               <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6b1d1d]">
                 <Sparkles className="h-4 w-4 text-[#e1bd45]" />
                 <span>Galeria fotografica</span>

@@ -916,8 +916,8 @@ export function PrestadoresTable({
                 </div>
             </div>
             {toolbar}
-            {/*  SECCIÓN DE MÉTRICAS: solo la categoría activa (tab actual) */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-5 mr-5 ml-5 mt-5">
+            {/*  SECCIÓN DE MÉTRICAS: solo la categoría activa (tab actual) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-5 mr-5 ml-5 mt-5">
                 <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
                     <p className="text-sm font-medium text-gray-500 mb-1">Total {activeLabel}</p>
                     <p className="text-2xl font-bold text-gray-900">

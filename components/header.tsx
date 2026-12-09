@@ -149,7 +149,7 @@ export function Header() {
           </div>
 
           {/* ===== MÓVIL: logos centrados ===== */}
-          <div className="relative -left-7 inline-flex flex-1 items-center justify-center gap-2 sm:gap-2.5 lg:flex-none lg:justify-start">
+          <div className="inline-flex min-w-0 flex-1 items-center justify-center gap-2 sm:gap-2.5 lg:flex-none lg:justify-start">
             <Link
               href="https://www.sogamoso-boyaca.gov.co"
               target="_blank"

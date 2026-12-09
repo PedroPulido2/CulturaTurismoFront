@@ -162,7 +162,7 @@ export function AttractionsTable({
         </div>
       </div>
       {toolbar}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5 mr-5 ml-5 mt-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-5 mr-5 ml-5 mt-5">
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm">
           <p className="text-sm text-gray-500 mb-1">Total Atractivos</p>
           <p className="text-2xl font-bold text-gray-900">

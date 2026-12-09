@@ -28,7 +28,7 @@ export function Footer() {
   return (
     <footer id="contacto" className="bg-foreground text-background">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-8 py-12 sm:grid-cols-2 lg:grid-cols-5 lg:py-16">
+          <div className="grid grid-cols-1 gap-8 py-12 sm:grid-cols-2 lg:grid-cols-4 lg:py-16">
             {/* Brand Column */}
             <div className="lg:col-span-2">
               <div className="flex items-center gap-2.5">
@@ -65,9 +65,9 @@ export function Footer() {
               </p>
 
               <div className="mt-6 space-y-2">
-                <a href="mailto:culturaypatrimonio@sogamoso-boyaca.gov.co" className="flex items-center gap-2 text-sm text-background/70 transition-colors hover:text-gold">
-                  <Mail className="h-4 w-4" />
-                  culturaypatrimonio@sogamoso-boyaca.gov.co
+                <a href="mailto:culturaypatrimonio@sogamoso-boyaca.gov.co" className="flex min-w-0 items-center gap-2 text-sm text-background/70 transition-colors hover:text-gold">
+                  <Mail className="h-4 w-4 shrink-0" />
+                  <span className="break-all">culturaypatrimonio@sogamoso-boyaca.gov.co</span>
                 </a>
                 <div className="flex items-start gap-2 text-sm text-background/70">
                   <MapPin className="h-4 w-4 shrink-0" />

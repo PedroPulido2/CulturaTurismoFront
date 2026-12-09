@@ -113,7 +113,7 @@ export function CulturalServicesTable({
       {toolbar}
 
       {/* Tarjetas de Métricas (globales: todos los registros) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-5 mx-5 mt-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 mb-5 mx-5 mt-5">
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
           <p className="text-sm font-medium text-gray-500 mb-1">Total Registros</p>
           <p className="text-2xl font-bold text-gray-900">

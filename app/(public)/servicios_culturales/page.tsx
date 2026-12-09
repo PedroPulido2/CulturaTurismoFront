@@ -369,7 +369,7 @@ export default function CulturalServicesPublicPage() {
 
                 {/* FILTROS ACTIVOS */}
                 {(selectedArea !== null || selectedTipo !== null || selectedPublico !== null) && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {selectedArea !== null && (
                       <div className="flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm">
                         <span className="h-1.5 w-1.5 rounded-full bg-[#6b1d1d]" />

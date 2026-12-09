@@ -235,7 +235,7 @@ export function InteractiveMapPicker({ value, onChange, addressHint }: Interacti
   return (
     <div className="space-y-4">
       {/* Buscador */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <div className="flex-1">
           <Input
             placeholder="Buscar dirección, barrio o lugar en Sogamoso..."
@@ -305,7 +305,7 @@ export function InteractiveMapPicker({ value, onChange, addressHint }: Interacti
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label className="text-xs text-gray-500">Latitud</Label>
             <Input

@@ -130,7 +130,7 @@ export default function Autenticacion() {
       <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-[#00A859] rounded-full mix-blend-multiply blur-3xl opacity-10" />
       <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-[#7B1B1B] rounded-full mix-blend-multiply blur-3xl opacity-10" />
 
-      <div className={`${isLogin ? "max-w-md" : "max-w-2xl"} w-full space-y-8 bg-white p-10 rounded-2xl shadow-xl z-10 relative border border-gray-100 transition-all duration-300`}>
+      <div className={`${isLogin ? "max-w-md" : "max-w-2xl"} w-full space-y-8 bg-white p-6 sm:p-10 rounded-2xl shadow-xl z-10 relative border border-gray-100 transition-all duration-300`}>
         <div className="text-center">
           <motion.div
             initial={{ scale: 0 }}

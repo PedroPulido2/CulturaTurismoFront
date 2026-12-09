@@ -73,7 +73,7 @@ export default function EstadisticasPage() {
           <h1 className="text-2xl font-bold text-slate-900 lg:text-3xl">
             Panel de Estadísticas y Métricas
           </h1>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Select value={year} onValueChange={setYear}>
               <SelectTrigger className="w-[100px] bg-white">
                 <SelectValue placeholder="Año" />
@@ -282,6 +282,7 @@ export default function EstadisticasPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
+            <div className="-mx-2 overflow-x-auto px-2 sm:mx-0 sm:px-0">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -328,6 +329,7 @@ export default function EstadisticasPage() {
                 ))}
               </TableBody>
             </Table>
+            </div>
           </CardContent>
         </Card>
       </main>

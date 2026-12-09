@@ -164,7 +164,7 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
       {toolbar}
 
       {/* Tarjetas de Métricas (globales: todos los registros) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-5 mr-5 ml-5 mt-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 mb-5 mr-5 ml-5 mt-5">
         <div className="bg-white rounded-xl p-4 border border-gray-200 shadow-sm transition-all hover:shadow-md">
           <p className="text-sm font-medium text-gray-500 mb-1">Total Eventos</p>
           <p className="text-2xl font-bold text-gray-900">{isLoading ? "..." : countTotal}</p>
@@ -429,7 +429,7 @@ export function EventsTable({ events, isLoading, fetchingEventId, onEdit, onDele
                 <p className="mt-1 text-xs text-gray-400">{motivo.length}/300</p>
               </div>
             )}
-            <div className="mt-5 flex items-center justify-end gap-2">
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
               <Button type="button" variant="outline" onClick={() => { setCancelTarget(null); setMotivo("") }} disabled={savingCancel}>
                 Volver
               </Button>

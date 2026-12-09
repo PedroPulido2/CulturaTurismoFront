@@ -138,7 +138,7 @@ export function ImageGallery({ images, nombre, autoPlayInterval = 7000, fallback
               variant="ghost"
               size="icon"
               onClick={() => api?.scrollPrev()}
-              className="absolute left-4 top-1/2 -translate-y-1/2 h-12 w-12 rounded-full bg-white/90 hover:bg-white shadow-lg opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+              className="absolute left-4 top-1/2 -translate-y-1/2 h-12 w-12 rounded-full bg-white/90 hover:bg-white shadow-lg opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100 focus:opacity-100 transition-opacity"
               aria-label="Imagen anterior"
             >
               <ChevronLeft className="h-6 w-6 text-[#6b1d1d]" />
@@ -147,7 +147,7 @@ export function ImageGallery({ images, nombre, autoPlayInterval = 7000, fallback
               variant="ghost"
               size="icon"
               onClick={() => api?.scrollNext()}
-              className="absolute right-4 top-1/2 -translate-y-1/2 h-12 w-12 rounded-full bg-white/90 hover:bg-white shadow-lg opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+              className="absolute right-4 top-1/2 -translate-y-1/2 h-12 w-12 rounded-full bg-white/90 hover:bg-white shadow-lg opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100 focus:opacity-100 transition-opacity"
               aria-label="Imagen siguiente"
             >
               <ChevronRight className="h-6 w-6 text-[#6b1d1d]" />

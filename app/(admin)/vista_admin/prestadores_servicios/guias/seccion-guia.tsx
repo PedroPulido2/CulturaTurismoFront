@@ -92,7 +92,7 @@ export function GuiaCard({ guia, onEdit, onDelete }: GuiaCardProps) {
 
         {/* Skills Section */}
         <div className="mt-4 pt-3 border-t border-dashed border-gray-200">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
             <div>
               <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 mb-1.5">
                 <Languages className="h-3.5 w-3.5 text-[#6b1d1d]" />

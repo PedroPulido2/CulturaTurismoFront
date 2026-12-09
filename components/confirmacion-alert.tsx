@@ -181,7 +181,7 @@ export const ConfirmationProvider = ({
                 </div>
               </div>
 
-              <div className="flex justify-end gap-3 px-6 py-4 bg-gray-50/80 border-t border-gray-100">
+              <div className="flex flex-col-reverse gap-3 px-6 py-4 bg-gray-50/80 border-t border-gray-100 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={handleCancel}
