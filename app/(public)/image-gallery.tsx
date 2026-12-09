@@ -25,7 +25,7 @@ interface ImageGalleryProps {
   fallbackImage?: string
 }
 
-const DEFAULT_FALLBACK_IMAGE = "/images/hero-sogamoso.jpg"
+const DEFAULT_FALLBACK_IMAGE = "/images/portada.jpeg"
 
 function withFallback(e: React.SyntheticEvent<HTMLImageElement>, fallback: string) {
   const img = e.currentTarget

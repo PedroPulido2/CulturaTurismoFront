@@ -10,7 +10,7 @@ export const categories: AttractionCategory[] = ["Todos" , "Arqueología" , "Mus
 export const mapBackendToFrontend = (backendData: BackendAtractivo[]): Attraction[] => {
   return backendData.map((item, index) => {
     // Portada: url_foto (top-level) > foto is_portada > fotos[0].
-    const imageUrl = coverImage(item as unknown as Record<string, unknown>) || "/images/attraction-catedral.jpg";
+    const imageUrl = coverImage(item as unknown as Record<string, unknown>) || "/images/museo.jpg";
 
     return {
       id: item.id_atractivo_turistico,

@@ -5,10 +5,10 @@ import { parseMeta, type Paged } from "./pagination";
 import { buildListQuery } from "./list-query";
 
 /** Única imagen local cuando el evento no trae foto (sin genéricas externas). */
-export const FALLBACK_IMAGES = ["/images/hero-sogamoso.jpg"];
+export const FALLBACK_IMAGES = ["/images/EVENTOS.webp"];
 
 /** Una sola foto para eventos sin portada ni fotos (como Atractivos). */
-export const EVENT_FALLBACK_IMAGE = "/images/hero-sogamoso.jpg";
+export const EVENT_FALLBACK_IMAGE = "/images/EVENTOS.webp";
 
 export const FALLBACK_IMAGE = EVENT_FALLBACK_IMAGE;
 
