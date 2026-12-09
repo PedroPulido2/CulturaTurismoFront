@@ -59,7 +59,7 @@ const categoryCards = [
   { title: "Atractivos", text: "Museos, plazas, miradores y rutas naturales.", image: "/images/museo.jpg", icon: Mountain, href: ROUTES.atractivos },
   { title: "Eventos", text: "Fechas, lugares y entradas.", image: "/images/EVENTOS.webp", icon: CalendarDays, href: ROUTES.eventos },
   { title: "Prestadores", text: "Hospedajes, restaurantes y guías.", image: "/images/santa-barbara.jpg", icon: Hotel, href: ROUTES.prestadores },
-  { title: "Cultura", text: "Cursos y talleres con creadores locales.", image: "/images/servicios_culturales.jpg", icon: GraduationCap, href: ROUTES.serviciosCulturales },
+  { title: "Cultura", text: "Cursos y talleres con creadores locales.", image: "/images/SERVICIOS_CULTURALES.jpg", icon: GraduationCap, href: ROUTES.serviciosCulturales },
 ]
 
 const stories = [
